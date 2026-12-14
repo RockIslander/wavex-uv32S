@@ -10667,7 +10667,7 @@ static void fm_watch_arm(void)
 static void fm_watch(void)
 {
     uint32_t th = SQ_TH;
-    if (!fmw_open)                                 /* 9.2: the bars follow the FM chip's own reading while a station
+    if (!fmw_open)                                 /* 9.3: the bars follow the FM chip's own reading while a station
                                                       plays; before, the meter was drawn once, at the switch to FM */
         draw_meter(0);
     if (fmw_off)
