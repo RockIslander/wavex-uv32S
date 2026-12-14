@@ -363,8 +363,8 @@ Fix: `scan_tune()` steps a VFO with `move(1)`, as 9.0 did.
 
 **R3 — the display never updated during a scan.** S5 removed the repaint per hop, and nothing else
 painted. Fix (the final one): the screen does not repaint while the scan hops. The name line says
-SCANNING from the start of a scan and again each time the scan moves on after a signal, and the whole
-readout is drawn when a signal stops the scan (R6).
+SCANNING whenever the scan has no signal to show (R7), and the whole readout is drawn when a signal
+stops the scan (R6).
 
 **R4 — VOX could key on the scan.** `rf_tune()` sets `vox_hold = 120` on every channel change, which
 keeps VOX quiet. The fast tune did not, so the microphone could start a transmission while the scan
@@ -378,24 +378,33 @@ gave the repeater's input on every fast hop, while the screen showed the output.
 of the hop, so a signal could stop on one channel while the number and meter showed another. Fix: the
 scan draws the whole readout (`draw_all()`) once, when the squelch opens on a signal, and does not paint at
 all while it hops. A carrier alone is not enough: the scan waits for the tone or code with SCANNING still
-on the screen, so noise and a tone that does not match cost no paint. The word SCANNING (`note("SCANNING")`) fills the name line at the
-start of a scan and when the scan moves on again after a signal; the squelch message must not put the old
-channel back, so `sq_note` is ignored while `scanning`.
+on the screen, so noise and a tone that does not match cost no paint. The word SCANNING fills the name line through
+`scan_word()` (R7).
+
+**R7 — a channel name could stay on the screen during a scan.** `note("SCANNING")` put the word on the
+name line, but Up, Down and Back painted that line through `draw_name()` instead, and Back's "Skipped"
+stayed too (the squelch-message restore was suppressed while scanning). Fix: the word has one owner,
+`scan_word()`, which `draw_name()` asks before anything writes the name line. Every path that paints the
+name now ends with SCANNING: the start of a scan, Up and Down, Back, the priority look, the VFO hop and
+the end of a signal. The word steps aside for a held signal, a channel being checked for its tone, the
+three seconds after a signal, and an alert or a transmission. In both themes (the AU Light layout draws
+the name line in its own function). Back during a scan no longer says "Skipped" (it still leaves the
+channel out of the scan).
 
 Paying for it: the green SCAN pill in the top box is gone (the name line says SCANNING instead), which
-freed 40 bytes; the periodic repaint and the paint at a carrier went too. A VFO hop now tunes with
-`bump(1); ch_mp = 0; rp_match(); rf_tune()` instead of `move(1)`, so it does not paint either. The scan
-list is built in one place (`scan_start()`), and `scan_tune()` reads the frequency once. The image is
-122,868 bytes with 12 free.
+freed 40 bytes; the periodic repaint, the paint at a carrier and the `note()`/`sq_note` word went too. A
+VFO hop now tunes with `bump(1); ch_mp = 0; rp_match(); rf_tune()` instead of `move(1)`, so it does not
+paint either. The scan list is built in one place (`scan_start()`), and `scan_tune()` reads the frequency
+once. The image is 122,876 bytes with 4 free.
 
 Also changed: the settle after a hop is 3 looks with the factory squelch and 1 with Classic
 (`sq_fac ? 3 : 1`), not 1 for both. The 4819's own squelch decision needs longer than the RSSI reading.
 
 **Not tested:** the scan speed, and the tone, DCS, skip and priority behaviour are still unmeasured.
-They need the radio. See Part 5, items 2 to 4. The image has 12 bytes free with clang 19: the CI
+They need the radio. See Part 5, items 2 to 4. The image has 4 bytes free with clang 19: the CI
 compiler (clang 18) made the 9.0 image 112 bytes larger, so a CI build very likely will not fit.
 
 **The 9.1s build.** `FW_VER` is `9.1` and `FW_TAG` is `s`, so the radio, the Serial line (`#wx fw=9.1`)
 and Bluetooth say 9.1s in About. The file is `firmware/wavex-uv32-9.1s.bin`, 122,876 bytes
-(sha256 `a8033514581be625854a105d413a67a505df2d8bdc5d1faa36854c8eca56418a`). The tag shows in the About
+(sha256 `f41be14a293930f0fd3a060be0239df61c9ecc9afae161e2b5490102968e5687`). The tag shows in the About
 line only; the start-up screen and the Bluetooth hello show `9.1`.

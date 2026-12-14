@@ -2214,6 +2214,19 @@ static void note(const char *s)
 
 static void draw_freq(void);
 
+/* 9.1: one owner for the word on the name line. A scan that has no signal to show says SCANNING, and every
+   path that repaints the name (a hop, Up or Down, Back, a priority look) asks here, so none can leave a
+   channel name behind. A held signal, a channel being checked for its tone and the three seconds after a
+   signal keep the channel. */
+static uint32_t scan_word(void)
+{
+    if (!scanning || in_menu || is_open || scan_hold || wx_alarm || txing || ptt)
+        return 0;
+    ln_clear(21);
+    ln_str(0, "SCANNING");
+    return 1;
+}
+
 static void draw_name_std(void)
 {
     if (in_menu)
@@ -2440,7 +2453,10 @@ static void draw_freq_au(void)
    layout (the frequency large) */
 static void draw_name(void)
 {
-    if (theme == THEME_AU_LIGHT) draw_name_au(); else draw_name_std();
+    if (scan_word())                            /* 9.1: the one place the scan word is put on the screen, for both
+                                                   themes, before anything else writes the name line */
+        name_put(C_ORNG);
+    else if (theme == THEME_AU_LIGHT) draw_name_au(); else draw_name_std();
 }
 static void draw_freq(void)
 {
@@ -2815,8 +2831,7 @@ static void scan_start(void)                       /* 9.1: a scan from a key or 
         scan_list_build();
     scanning = 1;
     scan_hold = scan_wait = 0;
-    note("SCANNING");                              /* 9.1: the name line says what the radio is doing, not which channel
-                                                      it just passed; draw_all() puts the name back at a signal */
+    draw_name();                                   /* 9.1: the name line says SCANNING (scan_word) until a signal */
 }
 
 static void bump(uint32_t up)
@@ -11182,7 +11197,6 @@ static void on_key(uint32_t k)
         sc_ok[ch >> 3] &= (uint8_t)~(1u << (ch & 7u));   /* 9.1: and out of this scan's list */
         scan_hold = scan_wait = 0;
         move(1);
-        note("Skipped");
         return;
     }
     if (scanning && (k == K_UP || k == K_DOWN)) {  /* Up or Down during a scan: move on now, the scan goes on */
@@ -11526,7 +11540,7 @@ static void __attribute__((noinline)) listen(void)   /* 9.1: not inlined into th
     } else {
         if (scan_car)                              /* 9.1: the signal has gone: back to the word, not to a channel the
                                                       scan has already left */
-            note("SCANNING");
+            draw_name();
         scan_car = 0;
         if (scan_back) {                           /* back from the look at the priority channel */
             ch = scan_back - 1u;
@@ -11961,8 +11975,7 @@ void main_c(void)
                 draw_name();
                 draw_rx();
             }
-            if (sq_note && !--sq_note && !scanning)   /* the squelch message goes, the name comes back (a scan keeps
-                                                      its word until a signal stops it) */
+            if (sq_note && !--sq_note)            /* the squelch message goes, the name comes back */
                 draw_name();
             if (txing || ptt) {                   /* nothing else happens while the button is held... */
                 knob_turned = 0;
