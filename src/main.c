@@ -11515,6 +11515,8 @@ static void __attribute__((noinline)) listen(void)   /* 9.1: not inlined into th
     else if (car && !scan_car) {                   /* 9.0: something is here: give the squelch, and a CTCSS or DCS tone
                                                       (found after up to 0.4 s), time to decide before moving on */
         scan_car = 1;
+        draw_all();                                /* 9.1: the scan has stopped to check this channel: show it now, not
+                                                      when a tone or code has decided half a second later */
         scan_wait = need ? 60u : 3u;               /* 9.1: about 0.5 s for a tone or code, 24 ms without */
     } else {
         scan_car = 0;
@@ -11528,10 +11530,8 @@ static void __attribute__((noinline)) listen(void)   /* 9.1: not inlined into th
         } else
             bump(1);
         scan_tune();                               /* 9.1: frequency only when nothing else changed */
-        if ((++scan_rep & 31u) == 0u) {            /* about twice a second: the channel it is on */
-            draw_freq();
-            draw_name();
-        }
+        if ((++scan_rep & 63u) == 0u)              /* about twice a second: the whole readout of the channel it is on */
+            draw_all();
         scan_wait = sq_fac ? 3u : 1u;              /* 9.1: the chip's own squelch needs a little longer to decide */
     }
 }
