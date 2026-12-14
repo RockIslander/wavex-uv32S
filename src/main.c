@@ -869,7 +869,7 @@ static uint8_t ap_fi;                              /* 8.1b: APRS frequency by re
 static const uint32_t ap_fq[7] = { 14439000u, 14480000u, 14517500u, 14457500u, 14464000u, 14557000u, 43250000u };
 static const char *const ap_fn[7] = { "N America", "Europe", "Australia", "New Zealand", "Japan/China", "Brazil", "Europe 70 cm" };   /* 8.5d: 432.500 */
 #define AP_F (ap_fq[ap_fi < 7u ? ap_fi : 0])
-static uint32_t tick_seed, tx_plain_, up_s, prio, scan_n, scan_back, trip, scan_rep;
+static uint32_t tick_seed, tx_plain_, up_s, prio, scan_n, scan_back, trip;
 /* Screen light: goes off after a while without a key, to save the battery. bl_i: 0 = 30 s, 1 = 60 s,
    2 = always on, 3 = 15 s. The first key press in the dark only brings the light back. */
 static uint32_t bl_i, bl_idle, bl_dark, bl_swallow, no_speak;
@@ -2166,8 +2166,8 @@ static void draw_status(void)
         if (mon) ln_str(0, "MON");
         else { ln_str(0, "SQ "); ln[3] = (char)('0' + sql); ln[4] = 0; }
         x = pill(x, ln, C_ORNG);
-        x = pill(x, klock ? "LOCK" : scanning ? "SCAN" : rev ? "REV" : dual ? "DUAL" : ab ? "B" : "A",
-                 klock ? C_RED : scanning ? C_GREEN : rev ? C_ORNG : dual ? C_GREEN : C_GROUP);
+        x = pill(x, klock ? "LOCK" : rev ? "REV" : dual ? "DUAL" : ab ? "B" : "A",
+                 klock ? C_RED : rev ? C_ORNG : dual ? C_GREEN : C_GROUP);
     }
 }
 
@@ -2811,6 +2811,8 @@ static void scan_start(void)                       /* 9.1: a scan from a key or 
         scan_list_build();
     scanning = 1;
     scan_hold = scan_wait = 0;
+    note("SCANNING");                              /* 9.1: the screen says what the radio is doing, not which channel
+                                                      it just passed (the name comes back when a signal stops it) */
 }
 
 static void bump(uint32_t up)
@@ -9532,8 +9534,8 @@ static void apps_launch(uint32_t i)
     case 3:                                        /* scan from the home screen */
         if (mode == M_FM)
             set_mode(before_fm);
+        home_draw();                               /* the readout first: scan_start() puts SCANNING where the name goes */
         scan_start();
-        home_draw();
         break;
     case 5:
         dual ^= 1u;
@@ -11519,6 +11521,9 @@ static void __attribute__((noinline)) listen(void)   /* 9.1: not inlined into th
                                                       when a tone or code has decided half a second later */
         scan_wait = need ? 60u : 3u;               /* 9.1: about 0.5 s for a tone or code, 24 ms without */
     } else {
+        if (scan_car)                              /* 9.1: the signal has gone: back to the word, not to a channel the
+                                                      scan has already left */
+            note("SCANNING");
         scan_car = 0;
         if (scan_back) {                           /* back from the look at the priority channel */
             ch = scan_back - 1u;
@@ -11530,8 +11535,6 @@ static void __attribute__((noinline)) listen(void)   /* 9.1: not inlined into th
         } else
             bump(1);
         scan_tune();                               /* 9.1: frequency only when nothing else changed */
-        if ((++scan_rep & 63u) == 0u)              /* about twice a second: the whole readout of the channel it is on */
-            draw_all();
         scan_wait = sq_fac ? 3u : 1u;              /* 9.1: the chip's own squelch needs a little longer to decide */
     }
 }
@@ -11955,7 +11958,8 @@ void main_c(void)
                 draw_name();
                 draw_rx();
             }
-            if (sq_note && !--sq_note)            /* the squelch message goes, the name comes back */
+            if (sq_note && !--sq_note && !scanning)   /* the squelch message goes, the name comes back (a scan keeps
+                                                      its word until a signal stops it) */
                 draw_name();
             if (txing || ptt) {                   /* nothing else happens while the button is held... */
                 knob_turned = 0;

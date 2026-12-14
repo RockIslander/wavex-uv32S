@@ -362,8 +362,9 @@ the scan stayed on one frequency and never moved. (`#` in FM broadcast runs the 
 Fix: `scan_tune()` steps a VFO with `move(1)`, as 9.0 did.
 
 **R3 — the display never updated during a scan.** S5 removed the repaint per hop, and nothing else
-painted. Fix: the whole readout is painted every 64 hops (about twice a second), and at once when the
-scan stops on a signal (R6).
+painted. Fix (the final one): the screen does not repaint while the scan hops. The name line says
+SCANNING from the start of a scan and again each time the scan moves on after a signal, and the whole
+readout is drawn when a signal stops the scan (R6).
 
 **R4 — VOX could key on the scan.** `rf_tune()` sets `vox_hold = 120` on every channel change, which
 keeps VOX quiet. The fast tune did not, so the microphone could start a transmission while the scan
@@ -374,23 +375,24 @@ gave the repeater's input on every fast hop, while the screen showed the output.
 `retune()` on every hop. Fix: `scan_tune()` clears `rev`.
 
 **R6 — the readout could show the wrong channel when a signal stopped the scan.** S5 took the repaint out
-of the hop, and the twice-a-second repaint drew only the frequency and the name. The channel number in
-the top bar, the meter and the info line kept the values from when the scan started, so a signal could
-stop on one channel while the radio showed the number of another. Fix: the periodic repaint now draws
-the whole readout (`draw_all()`), and the scan draws it once more when it pauses on a carrier and when
-the squelch opens. The channel number, the meter and the info line now always belong to the channel on
-the screen. A side effect: the meter moves during a scan (9.0 kept it still). The scan list is also built
-in one place now (`scan_start()`), and `scan_tune()` reads the frequency once; together they paid for the
-new calls. The image has 0 bytes free with clang 19.
+of the hop, so a signal could stop on one channel while the number and meter showed another. Fix: the
+scan draws the whole readout (`draw_all()`) once, when it pauses on a carrier and when the squelch opens,
+and does not paint at all while it hops. The word SCANNING (`note("SCANNING")`) fills the name line at the
+start of a scan and when the scan moves on again after a signal; the squelch message must not put the old
+channel back, so `sq_note` is ignored while `scanning`.
+
+Paying for it: the green SCAN pill in the top box is gone (the name line says SCANNING instead), which
+freed 40 bytes, and the periodic repaint went, which freed 8 more. The scan list is built in one place
+(`scan_start()`), and `scan_tune()` reads the frequency once. The image is 122,872 bytes with 8 free.
 
 Also changed: the settle after a hop is 3 looks with the factory squelch and 1 with Classic
 (`sq_fac ? 3 : 1`), not 1 for both. The 4819's own squelch decision needs longer than the RSSI reading.
 
 **Not tested:** the scan speed, and the tone, DCS, skip and priority behaviour are still unmeasured.
-They need the radio. See Part 5, items 2 to 4. The image has 0 bytes free with clang 19: the CI
+They need the radio. See Part 5, items 2 to 4. The image has 8 bytes free with clang 19: the CI
 compiler (clang 18) made the 9.0 image 112 bytes larger, so a CI build very likely will not fit.
 
 **The 9.1s build.** `FW_VER` is `9.1` and `FW_TAG` is `s`, so the radio, the Serial line (`#wx fw=9.1`)
 and Bluetooth say 9.1s in About. The file is `firmware/wavex-uv32-9.1s.bin`, 122,876 bytes
-(sha256 `0295e52ec59d27ff99de988ec5b4cd561acb87ebf873d21db0094bc12114ed4f`). The tag shows in the About
+(sha256 `487b99db55ed9c7f85d316dd7b2cd42edf29fc1ec763906d74ec097e53ccd486`). The tag shows in the About
 line only; the start-up screen and the Bluetooth hello show `9.1`.
