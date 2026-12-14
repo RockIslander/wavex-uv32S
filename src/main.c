@@ -837,7 +837,7 @@ static inline const WxCfg *wxcfg(void)
     return p;
 }
 #define RX_LOCK (wxcfg()->flags & 1u)
-#define FW_VER "9.1"
+#define FW_VER "9.2"
 #define FW_TAG "s"                                 /* test build letter ("" for a release): 9.1s, the scan build */
 static uint32_t ch_hide(uint32_t i);
 static void pal_load(void);
@@ -2166,8 +2166,8 @@ static void draw_status(void)
         if (mon) ln_str(0, "MON");
         else { ln_str(0, "SQ "); ln[3] = (char)('0' + sql); ln[4] = 0; }
         x = pill(x, ln, C_ORNG);
-        x = pill(x, klock ? "LOCK" : rev ? "REV" : dual ? "DUAL" : ab ? "B" : "A",   /* 9.1: no SCAN pill: the name
-                                                                                          line says SCANNING */
+        x = pill(x, klock ? "LOCK" : rev ? "REV" : dual ? "DUAL" : ab ? "B" : "A",   /* 9.1: no SCAN pill: the screen
+                                                                                          says SCANNING */
                  klock ? C_RED : rev ? C_ORNG : dual ? C_GREEN : C_GROUP);
     }
 }
@@ -2214,10 +2214,9 @@ static void note(const char *s)
 
 static void draw_freq(void);
 
-/* 9.1: one owner for the word on the name line. A scan that has no signal to show says SCANNING, and every
-   path that repaints the name (a hop, Up or Down, Back, a priority look) asks here, so none can leave a
-   channel name behind. A held signal, a channel being checked for its tone and the three seconds after a
-   signal keep the channel. */
+/* 9.2: one owner for the word on the screen. A scan that has no signal to show says SCANNING where the name
+   and the frequency go, and every path that repaints them (a hop, Up or Down, Back, a priority look) asks
+   here, so none can leave a channel name or frequency behind. A held signal keeps the channel. */
 /* 9.1: the scan's own test for a channel it holds: the squelch is open on its own terms, with no monitor and a
    squelch level that can close. The stop branch in listen() and the word below both ask here. */
 static uint32_t scan_holds(void)
@@ -2227,11 +2226,16 @@ static uint32_t scan_holds(void)
 
 static uint32_t scan_word(void)
 {
-    if (!scanning || wx_alarm || txing || ptt || !scan_holds())
-        return 0;
-    ln_clear(21);
-    ln_str(0, "SCANNING");
-    return 1;
+    return scanning && !scan_hold && !wx_alarm && !txing && !ptt;
+}
+
+/* 9.2: while the scan looks for a signal, the word takes the place of the name and the frequency. The
+   channel's name and frequency come back when the scan holds a signal (scan_hold), and the word comes
+   back when the scan moves on. */
+static void scan_show(void)
+{
+    lcd_rect(14, 38, 214, 64, C_TILE);         /* the name card and the frequency card, one after the other */
+    text_c(&F_MED, 58, "SCANNING", C_ORNG, C_TILE);
 }
 
 static void draw_name_std(void)
@@ -2460,13 +2464,15 @@ static void draw_freq_au(void)
    layout (the frequency large) */
 static void draw_name(void)
 {
-    if (scan_word())                            /* 9.1: the one place the scan word is put on the screen, for both
-                                                   themes, before anything else writes the name line */
-        name_put(C_ORNG);
+    if (scan_word())                            /* 9.2: the one place the scan word is put on the screen, for both
+                                                   themes, over the name and the frequency */
+        scan_show();
     else if (theme == THEME_AU_LIGHT) draw_name_au(); else draw_name_std();
 }
 static void draw_freq(void)
 {
+    if (scan_word())                            /* 9.2: the scan word has this part of the screen while it looks */
+        return;
     if (theme == THEME_AU_LIGHT) draw_freq_au(); else draw_freq_std();
 }
 
@@ -2838,7 +2844,7 @@ static void scan_start(void)                       /* 9.1: a scan from a key or 
         scan_list_build();
     scanning = 1;
     scan_hold = scan_wait = 0;
-    draw_name();                                   /* 9.1: the name line says SCANNING (scan_word) until a signal */
+    draw_name();                                   /* 9.2: the screen says SCANNING (scan_word) until a signal */
 }
 
 static void bump(uint32_t up)
@@ -3666,7 +3672,7 @@ static void menu_row(uint32_t i)
     static const char *const label[MI_COUNT] = { "Bluetooth", "Mode", "Offset", "Squelch", "Step", "Modulation", "FM watch", "Monitor", "Size", "Colour", "TX power", "GPS", "Zone", "Saver", "Prio", "CTCSS", "DCS", "Light", "Speak", "Scan", "Skips", "WX alert", "Sq", "Roger", "MDC ID", "Caller ID", "1750 Hz", "Busy lock", "Tail cut", "VOX", "Wide RX", "Audio", "TX", "Chip", "Mic", "Sound", "Top knob", "Beep", "DCS TX", "Brightness", "Start-up" };
     static const char *const color[] = { "Cyan", "Green", "Yellow", "White", "Blue", "Studio", "AU Light" };
     static const uint16_t ico[MI_COUNT] = { C_BLUE, C_BLUE, C_ORNG, C_BLUE, C_GREEN, C_RED, C_BLUE, C_DIM, C_PURP, C_ORNG, C_ORNG, C_BLUE, C_GREEN, C_GREEN, C_RED, C_PURP, C_PURP, C_PURP, C_GREEN, C_GREEN, C_DIM, C_RED, C_BLUE, C_GREEN, C_ORNG, C_ORNG, C_BLUE, C_RED, C_PURP, C_GREEN, C_CYAN, C_RED, [MI_CHIP] = C_CYAN, [MI_MIC] = C_ORNG, [MI_SOUND] = C_GREEN, [MI_KNOB] = C_BLUE, [MI_BEEP] = C_GREEN, [MI_DCSI] = C_PURP, [MI_BRI] = C_YEL, [MI_BOOT] = C_PURP };
-    static const uint8_t glyph[MI_COUNT] = { 0, 0, 5, 1, 5, 6, 6, 3, 12, 16, 0, 7, 2, 17, 11, 10, 10, 17, 13, 5, 11, 6, 1, 13, 0, 0, 13, 11, 10, 13, 6, 0, [MI_CHIP] = 6, [MI_MIC] = 13, [MI_SOUND] = 13, [MI_KNOB] = 5, [MI_BEEP] = 13, [MI_DCSI] = 10, [MI_BRI] = 17, [MI_BOOT] = 16 };
+    static const uint8_t glyph[MI_COUNT] = { 0, 0, 5, 1, 5, 6, 6, 3, 5, 14, 0, 7, 2, 13, 10, 12, 12, 13, 11, 5, 10, 6, 1, 11, 0, 0, 11, 10, 12, 11, 6, 0, [MI_CHIP] = 6, [MI_MIC] = 11, [MI_SOUND] = 11, [MI_KNOB] = 5, [MI_BEEP] = 11, [MI_DCSI] = 12, [MI_BRI] = 13, [MI_BOOT] = 0 };   /* 9.2: the four game marks are gone from the icon set */
     uint32_t sel = i == menu_i, bg = sel ? C_SELR : C_TILE, n = 0;
     const char *v = "";
     char num[10] = { 0 };
@@ -5785,661 +5791,6 @@ static void wp_key(uint32_t k)
         wp_draw();
     }
 }
-
-static void game_over(void)
-{
-    text_c(&F_MED, 140, " GAME OVER  OK ", C_TEXT, C_RED);
-}
-
-/* ---- Snake --------------------------------------------------------------------------------------- */
-#define SN_W 20u
-#define SN_H 22u
-#define SN_MAX 240u
-#define sn_body ((uint16_t *)0x20002F10u)       /* 8.5: the games keep their boards in the spare memory (see CHX_KEY) */
-static uint32_t sn_head, sn_len, sn_dir, sn_want, sn_food, sn_div, sn_dead, sn_score, sn_seed;
-
-static void sn_cell(uint32_t c, uint32_t color)
-{
-    uint32_t x, y = udiv(c, SN_W, &x);
-    lcd_rect(x * 12u, 30u + y * 12u, 11, 11, color);
-}
-
-static uint32_t sn_on_body(uint32_t c)
-{
-    for (uint32_t i = 0; i < sn_len; i++) {
-        uint32_t r;
-        udiv(sn_head + SN_MAX - i, SN_MAX, &r);
-        if (sn_body[r] == c)
-            return 1;
-    }
-    return 0;
-}
-
-static void sn_place_food(void)
-{
-    do {
-        sn_seed = sn_seed * 1103515245u + 12345u;
-        udiv(sn_seed >> 16, SN_W * SN_H, &sn_food);
-    } while (sn_on_body(sn_food));
-    sn_cell(sn_food, C_RED);
-}
-
-static void sn_score_show(void)
-{
-    ln_clear(8);
-    ln_num(0, sn_score, 3, ' ');
-    text(&F_MED, 190, 3, ln, C_TEXT, C_BAR);
-}
-
-static void sn_new(void)
-{
-    tool_bar("SNAKE");
-    lcd_rect(0, 294, WIDTH, 2, C_BAR);
-    hint(4, 300, "arrows P1 P2 steer  back exit");
-    sn_len = 4;
-    sn_head = 3;
-    sn_dir = sn_want = 1;                          /* 0 up, 1 right, 2 down, 3 left */
-    sn_dead = sn_score = sn_div = 0;
-    for (uint32_t i = 0; i < 4; i++) {
-        sn_body[i] = (uint16_t)(10u * SN_W + 6u + i);
-        sn_cell(sn_body[i], C_GREEN);
-    }
-    sn_place_food();
-    sn_score_show();
-}
-
-static void sn_open(void)
-{
-    in_menu = SCR_SNAKE;
-    sn_new();
-}
-
-/* Called every 2 ms; the snake moves every 140 ms at first and faster as it grows. */
-static void sn_tick(void)
-{
-    uint32_t x, y, c, r, pace = sn_len < 44u ? 70u - sn_len : 26u;
-    sn_seed++;
-    if (sn_dead || ++sn_div < pace)
-        return;
-    sn_div = 0;
-    if (((sn_want + 2u) & 3u) != sn_dir)           /* no turning straight back into itself */
-        sn_dir = sn_want;
-    y = udiv(sn_body[sn_head], SN_W, &x);
-    if ((sn_dir == 0 && y == 0) || (sn_dir == 2 && y == SN_H - 1u) || (sn_dir == 3 && x == 0) || (sn_dir == 1 && x == SN_W - 1u))
-        sn_dead = 1;
-    else {
-        c = sn_dir == 0 ? sn_body[sn_head] - SN_W : sn_dir == 2 ? sn_body[sn_head] + SN_W : sn_dir == 1 ? sn_body[sn_head] + 1u : sn_body[sn_head] - 1u;
-        if (c != sn_food) {                        /* the tail moves on, unless food was eaten */
-            udiv(sn_head + SN_MAX - (sn_len - 1u), SN_MAX, &r);
-            sn_cell(sn_body[r], C_BG);
-            sn_len--;
-        }
-        if (sn_on_body(c))
-            sn_dead = 1;
-        else {
-            udiv(sn_head + 1u, SN_MAX, &sn_head);
-            sn_body[sn_head] = (uint16_t)c;
-            sn_len++;
-            sn_cell(c, C_GREEN);
-            if (c == sn_food) {
-                sn_score++;
-                sn_score_show();
-                if (sn_len < SN_MAX - 1u)
-                    sn_place_food();
-            }
-        }
-    }
-    if (sn_dead)
-        game_over();
-}
-
-static void sn_key(uint32_t k)
-{
-    uint32_t d = k < 20u ? digit_of[k] : 0xFFu;
-    if (k == K_BACK)
-        tool_close();
-    else if (k == K_OK) {
-        if (sn_dead)
-            sn_new();
-    } else if (k == K_UP || d == 2u)
-        sn_want = 0;
-    else if (k == K_P2 || d == 6u)
-        sn_want = 1;
-    else if (k == K_DOWN || d == 8u)
-        sn_want = 2;
-    else if (k == K_P1 || d == 4u)
-        sn_want = 3;
-}
-
-/* ---- Pac-Man: 19 x 21 maze of 12-pixel tiles, three ghosts --------------------------------------------
-   The maze is stored as its left half (columns 0-9, column 9 the middle) and mirrored. '#' wall, '.' dot,
-   'o' power pill, '-' the ghost-house door (ghosts only), ' ' empty. Row 9 wraps round at the sides. */
-#if !WX_PAGER                                      /* 9.0: the pager build leaves out Pac-Man too (room) */
-#define PM_W 19u
-#define PM_H 21u
-static const char pm_map[PM_H][11] = {
-    "##########", "#........#", "#o##.###.#", "#.........", "#.##.#.###", "#....#...#", "####.### #",
-    "   #.#    ", "####.# ##-", "    .  #  ", "####.# ###", "   #.#    ", "####.# ###", "#........#",
-    "#.##.###.#", "#o.#......", "##.#.#.###", "#....#...#", "#.######.#", "#.........", "##########" };
-#define pm_dots ((uint32_t *)0x200031B8u)
-static uint8_t pm_x[4], pm_y[4], pm_d[4];          /* 0 = Pac-Man, 1-3 ghosts; direction 0 up 1 right 2 down 3 left */
-static uint32_t pm_want, pm_div, pm_gdiv, pm_fright, pm_score, pm_lives, pm_left, pm_dead, pm_seed, pm_pace;
-static const uint16_t pm_col[4] = { 0xFFE0, 0xF800, 0xFC18, 0x07FF };
-static const uint8_t pm_disc[10] = { 4, 8, 10, 10, 10, 10, 10, 10, 8, 4 };
-
-static char pm_at(uint32_t x, uint32_t y)
-{
-    return pm_map[y][x < 10u ? x : 18u - x];
-}
-static uint32_t pm_wall(uint32_t x, uint32_t y, uint32_t ghost)
-{
-    char c = pm_at(x, y);
-    return c == '#' || (c == '-' && !ghost);
-}
-static void pm_cell(uint32_t x, uint32_t y)
-{
-    uint32_t px = 6u + x * 12u, py = 30u + y * 12u;
-    if (pm_at(x, y) == '#') {
-        lcd_rect(px, py, 12, 12, 0x18B7u);
-        return;
-    }
-    lcd_rect(px, py, 12, 12, 0);
-    if (pm_at(x, y) == '-')
-        lcd_rect(px, py + 5u, 12, 2, 0xFC18u);
-    if ((pm_dots[y] >> x) & 1u) {
-        if (pm_at(x, y) == 'o')
-            rbox(px + 1u, py, 10, 12, 0xFDB6u);
-        else
-            lcd_rect(px + 5u, py + 5u, 2, 2, 0xFDB6u);
-    }
-}
-static void pm_actor(uint32_t i)
-{
-    uint32_t px = 7u + pm_x[i] * 12u, py = 31u + pm_y[i] * 12u, c = i && pm_fright ? 0x211Fu : pm_col[i];
-    for (uint32_t r = 0; r < 10u; r++) {
-        uint32_t w = i && r > 3u ? 10u : pm_disc[r];
-        lcd_rect(px + ((10u - w) >> 1), py + r, w, 1, c);
-    }
-    if (!i) {                                      /* the mouth, towards where it is going */
-        uint32_t d = pm_d[0];
-        lcd_rect(d == 1u ? px + 5u : d == 3u ? px : px + 4u, d == 0u ? py : d == 2u ? py + 5u : py + 4u,
-                 d & 1u ? 5u : 2u, d & 1u ? 2u : 5u, 0);
-    } else {
-        lcd_rect(px + 2u, py + 9u, 2, 1, 0);
-        lcd_rect(px + 6u, py + 9u, 2, 1, 0);
-        lcd_rect(px + 2u, py + 3u, 2, 3, C_TEXT);
-        lcd_rect(px + 6u, py + 3u, 2, 3, C_TEXT);
-    }
-}
-static void pm_show(void)
-{
-    ln_clear(21);
-    ln_str(0, "SCORE");
-    ln_num(6, pm_score, 6, '0');
-    ln_str(14, "LIVES");
-    ln[20] = (char)('0' + pm_lives);
-    text(&F_MED, 4, 290, ln, C_TEXT, C_BG);
-}
-static void pm_home(void)                          /* everyone back to the start */
-{
-    static const uint8_t sx[4] = { 9, 9, 8, 10 }, sy[4] = { 15, 7, 9, 9 };
-    for (uint32_t i = 0; i < 4u; i++) {
-        pm_cell(pm_x[i], pm_y[i]);
-        pm_x[i] = sx[i];
-        pm_y[i] = sy[i];
-        pm_d[i] = i ? 0 : 3;
-    }
-    pm_want = 3;
-    pm_fright = 0;
-}
-static void pm_level(void)
-{
-    pm_left = 0;
-    for (uint32_t y = 0; y < PM_H; y++) {
-        pm_dots[y] = 0;
-        for (uint32_t x = 0; x < PM_W; x++) {
-            char c = pm_at(x, y);
-            if (c == '.' || c == 'o') {
-                pm_dots[y] |= 1u << x;
-                pm_left++;
-            }
-            pm_cell(x, y);
-        }
-    }
-    pm_home();
-}
-static void pm_new(void)
-{
-    lcd_clear();
-    tool_bar("PAC-MAN");
-    pm_score = pm_dead = 0;
-    pm_lives = 3;
-    pm_pace = 44;
-    pm_level();
-    pm_show();
-}
-static void pm_open(void)
-{
-    in_menu = SCR_PAC;
-    pm_new();
-}
-static uint32_t pm_next(uint32_t i, uint32_t d, uint32_t *nx, uint32_t *ny)   /* 1 if the way is open */
-{
-    uint32_t x = pm_x[i], y = pm_y[i];
-    if (d == 1u) x = x == PM_W - 1u ? 0 : x + 1u;
-    else if (d == 3u) x = x ? x - 1u : PM_W - 1u;
-    else if (d == 0u) y--;
-    else y++;
-    *nx = x;
-    *ny = y;
-    return !pm_wall(x, y, i);
-}
-static void pm_hit(void)                           /* ghosts caught, or Pac-Man caught */
-{
-    for (uint32_t g = 1; g < 4u; g++) {
-        if (pm_x[g] != pm_x[0] || pm_y[g] != pm_y[0])
-            continue;
-        if (pm_fright) {
-            pm_x[g] = 9;
-            pm_y[g] = 9;
-            pm_score += 200;
-            pm_show();
-        } else {
-            if (pm_lives) pm_lives--;
-            pm_show();
-            if (!pm_lives) {
-                pm_dead = 1;
-                game_over();
-                return;
-            }
-            pm_home();
-            return;
-        }
-    }
-}
-static void pm_tick(void)
-{
-    uint32_t nx, ny;
-    pm_seed++;
-    if (pm_dead)
-        return;
-    if (++pm_div >= pm_pace) {                     /* Pac-Man */
-        pm_div = 0;
-        if (pm_next(0, pm_want, &nx, &ny))
-            pm_d[0] = (uint8_t)pm_want;
-        if (pm_next(0, pm_d[0], &nx, &ny)) {
-            pm_cell(pm_x[0], pm_y[0]);
-            pm_x[0] = (uint8_t)nx;
-            pm_y[0] = (uint8_t)ny;
-            if ((pm_dots[ny] >> nx) & 1u) {
-                pm_dots[ny] &= ~(1u << nx);
-                pm_left--;
-                if (pm_at(nx, ny) == 'o') {
-                    pm_score += 50;
-                    pm_fright = 40;
-                } else
-                    pm_score += 10;
-                pm_show();
-                if (!pm_left) {
-                    if (pm_pace > 28u) pm_pace -= 4u;
-                    pm_level();
-                }
-            }
-        }
-        pm_actor(0);
-        pm_hit();
-    }
-    if (++pm_gdiv >= pm_pace + 6u + (pm_fright ? 30u : 0u)) {   /* ghosts, slower when blue */
-        pm_gdiv = 0;
-        if (pm_fright)
-            pm_fright--;
-        for (uint32_t g = 1; g < 4u; g++) {
-            uint32_t best = 9, bd = 0xFFFFFFFFu, tx = pm_x[0], ty = pm_y[0];
-            if (pm_y[g] == 9u && pm_x[g] >= 8u && pm_x[g] <= 10u) { tx = 9; ty = 7; }   /* leave the house */
-            else if (g == 2u) { tx = pm_x[0] + (pm_d[0] == 1u ? 4u : pm_d[0] == 3u ? (uint32_t)-4 : 0u); ty = pm_y[0] + (pm_d[0] == 2u ? 4u : pm_d[0] == 0u ? (uint32_t)-4 : 0u); }
-            else if (g == 3u && (pm_seed & 3u) == 0u) { tx = 18u - pm_x[0]; ty = 20u - pm_y[0]; }
-            for (uint32_t d = 0; d < 4u; d++) {
-                uint32_t dist;
-                if (((d + 2u) & 3u) == pm_d[g] || !pm_next(g, d, &nx, &ny))
-                    continue;
-                if (pm_fright) {
-                    pm_seed = pm_seed * 1103515245u + 12345u;
-                    dist = pm_seed >> 16;
-                } else {
-                    int32_t dx = (int32_t)nx - (int32_t)tx, dy = (int32_t)ny - (int32_t)ty;
-                    dist = (uint32_t)(dx * dx + dy * dy);
-                }
-                if (dist < bd) { bd = dist; best = d; }
-            }
-            if (best == 9u)
-                best = (pm_d[g] + 2u) & 3u;
-            if (pm_next(g, best, &nx, &ny)) {
-                pm_cell(pm_x[g], pm_y[g]);
-                pm_x[g] = (uint8_t)nx;
-                pm_y[g] = (uint8_t)ny;
-                pm_d[g] = (uint8_t)best;
-            }
-        }
-        for (uint32_t i = 0; i < 4u; i++)
-            pm_actor(i);
-        pm_hit();
-    }
-}
-static void pm_key(uint32_t k)
-{
-    uint32_t d = k < 20u ? digit_of[k] : 0xFFu;
-    if (k == K_BACK)
-        tool_close();
-    else if (k == K_OK) {
-        if (pm_dead)
-            pm_new();
-    } else if (k == K_UP || d == 2u)
-        pm_want = 0;
-    else if (k == K_P2 || d == 6u)
-        pm_want = 1;
-    else if (k == K_DOWN || d == 8u)
-        pm_want = 2;
-    else if (k == K_P1 || d == 4u)
-        pm_want = 3;
-}
-#endif
-
-/* ---- Flappy: like the real one. Any key flaps; fly through the gaps. Sky, green pipes with lips, ground.
-   Positions in 1/16 pixel; one frame every 9 main-loop passes. */
-#define FL_TOP 30
-#define FL_GND 290
-#define FL_SKY 0x4E39u
-#define FL_GAP 84u
-static int32_t fl_y, fl_v;
-static uint32_t fl_px, fl_gap, fl_div, fl_score, fl_dead, fl_seed, fl_best, fl_go;
-static void fl_bird(uint32_t on)
-{
-    uint32_t y = (uint32_t)(fl_y >> 4);
-    if (!on) {
-        lcd_rect(58, y, 22, 16, FL_SKY);
-        return;
-    }
-    rbox(58, y, 18, 15, 0xFEA0u);                  /* body */
-    lcd_rect(60, y + 7u, 8, 5, 0xFFF0u);           /* wing */
-    lcd_rect(69, y + 3u, 4, 4, C_TEXT);            /* eye */
-    lcd_rect(71, y + 4u, 2, 2, 0);
-    lcd_rect(74, y + 8u, 6, 4, 0xFA00u);           /* beak */
-}
-static void fl_pipes(uint32_t x, uint32_t old)    /* draw the pipe at x; clear what it left at old */
-{
-    if (old > x && x + 44u < 240u)                 /* the strip it moved off */
-        lcd_rect(x + 44u, FL_TOP, old - x, FL_GND - FL_TOP, FL_SKY);
-    if (x >= 240u)
-        return;
-    {
-        uint32_t w = x + 44u > 240u ? 240u - x : 44u, bw = w > 2u ? w - 2u : w;
-        lcd_rect(x + 2u, FL_TOP, bw > 40u ? 40u : bw, fl_gap - 14u - FL_TOP, 0x5E8Au);            /* top pipe */
-        lcd_rect(x, fl_gap - 14u, w, 14, 0x4D06u);                                             /* its lip */
-        lcd_rect(x, fl_gap + FL_GAP, w, 14, 0x4D06u);                                          /* bottom lip */
-        lcd_rect(x + 2u, fl_gap + FL_GAP + 14u, bw > 40u ? 40u : bw, FL_GND - fl_gap - FL_GAP - 14u, 0x5E8Au);
-    }
-}
-static void fl_show(void)
-{
-    ln_clear(4);
-    ln_num(0, fl_score, 3, ' ');
-    text_c(&F_MED, 36, ln, C_TEXT, FL_SKY);
-    ln_clear(10);
-    ln_str(0, "best ");
-    ln_num(5, fl_best, 3, ' ');
-    text(&F_S8, 150, 300, ln, 0x8A22u, 0xDEB2u);
-}
-static void fl_new(void)
-{
-    lcd_clear();
-    tool_bar("FLAPPY");
-    lcd_rect(0, FL_TOP, WIDTH, FL_GND - FL_TOP, FL_SKY);
-    lcd_rect(0, FL_GND, WIDTH, 4, 0x5E8Au);
-    lcd_rect(0, FL_GND + 4u, WIDTH, 320u - FL_GND - 4u, 0xDEB2u);
-    fl_y = 140 << 4;
-    fl_v = 0;
-    fl_px = 300;
-    fl_gap = 120;
-    fl_score = fl_dead = fl_go = 0;
-    fl_show();
-    fl_bird(1);
-    text_c(&F_S8, 200, " press any key ", C_TEXT, FL_SKY);
-}
-static void fl_open(void)
-{
-    in_menu = SCR_FLAP;
-    fl_new();
-}
-static void fl_tick(void)
-{
-    uint32_t old = fl_px;
-    fl_seed++;
-    if (fl_dead || !fl_go || ++fl_div < 9u)
-        return;
-    fl_div = 0;
-    fl_bird(0);
-    fl_v += 9;                                     /* gravity */
-    if (fl_v > 110) fl_v = 110;
-    fl_y += fl_v;
-    fl_px -= 2u;                                   /* the pipes scroll 2 pixels a frame */
-    if (fl_px > 400u) {                            /* off the left: a new pipe on the right */
-        uint32_t r;
-        fl_seed = fl_seed * 1103515245u + 12345u;
-        udiv(fl_seed >> 16, 130, &r);
-        fl_gap = 60u + r;
-        lcd_rect(0, FL_TOP, 48, FL_GND - FL_TOP, FL_SKY);
-        fl_px = 240;
-        old = 240;
-    }
-    fl_pipes(fl_px, old);
-    if (fl_px + 44u == 56u) {
-        fl_score++;
-        if (fl_score > fl_best) fl_best = fl_score;
-        fl_show();
-    }
-    fl_bird(1);
-    {
-        uint32_t y = (uint32_t)(fl_y >> 4);
-        if (fl_y < (FL_TOP << 4) || y + 15u > FL_GND ||
-            (fl_px < 76u && fl_px + 44u > 58u && (y < fl_gap || y + 15u > fl_gap + FL_GAP))) {
-            fl_dead = 1;
-            game_over();
-        }
-    }
-}
-static void fl_key(uint32_t k)
-{
-    if (k == K_BACK)
-        tool_close();
-    else if (fl_dead) {
-        if (k == K_OK)
-            fl_new();
-    } else {
-        if (!fl_go) {
-            fl_go = 1;
-            lcd_rect(0, 200, WIDTH, 17, FL_SKY);
-        }
-        fl_v = -95;                                /* flap */
-    }
-}
-
-#if !WX_PAGER
-/* ---- Tetris: 10 x 20 well of 13-pixel cells. P1/P2 or 4/6 move, Up/2/OK turn, Down/8 drop. ------------ */
-#define TR_X 10u
-#define TR_Y 32u
-#define tr_well ((uint16_t *)0x2000320Cu)
-#define tr_c ((uint8_t (*)[10])0x200030F0u)                     /* colour of each landed cell */
-static uint32_t tr_p, tr_r, tr_x, tr_div, tr_score, tr_lines, tr_dead, tr_seed, tr_fast, tr_nx;
-static int32_t tr_y;
-static const uint16_t tr_shape[7] = { 0x0F00, 0x0660, 0x0E40, 0x0C60, 0x06C0, 0x0E80, 0x0E20 };   /* I O T Z S L J, 4x4 */
-static const uint16_t tr_col[7] = { 0x07FF, 0xFFE0, 0xA01F, 0xF800, 0x07E0, 0xFC00, 0x001F };
-static uint32_t tr_bits(uint32_t p, uint32_t r)    /* the shape turned r quarter turns */
-{
-    uint32_t b = tr_shape[p];
-    if (p == 1u) return b;
-    while (r--) {
-        uint32_t n = 0;
-        for (uint32_t y = 0; y < 4u; y++)
-            for (uint32_t x = 0; x < 4u; x++)
-                if (b & (0x8000u >> (y * 4u + x)))
-                    n |= 0x8000u >> (x * 4u + (3u - y));
-        b = n;
-        while (!(b & 0xF000u)) b <<= 4;           /* keep it at the top left */
-        while (!(b & 0x8888u)) b <<= 1;
-    }
-    return b;
-}
-static uint32_t tr_fits(uint32_t r, uint32_t px, int32_t py)
-{
-    uint32_t b = tr_bits(tr_p, r);
-    for (uint32_t i = 0; i < 16u; i++)
-        if (b & (0x8000u >> i)) {
-            uint32_t x = px + (i & 3u);
-            int32_t y = py + (int32_t)(i >> 2);
-            if (x >= 10u || y >= 20 || (y >= 0 && (tr_well[y] >> x) & 1u))
-                return 0;
-        }
-    return 1;
-}
-static void tr_piece(uint32_t c)
-{
-    uint32_t b = tr_bits(tr_p, tr_r);
-    for (uint32_t i = 0; i < 16u; i++)
-        if (b & (0x8000u >> i)) {
-            int32_t y = tr_y + (int32_t)(i >> 2);
-            if (y >= 0)
-                lcd_rect(TR_X + (tr_x + (i & 3u)) * 13u, TR_Y + (uint32_t)y * 13u, 12, 12, c ? tr_col[tr_p] : C_BG);
-        }
-}
-static void tr_draw_well(void)
-{
-    for (uint32_t y = 0; y < 20u; y++)
-        for (uint32_t x = 0; x < 10u; x++)
-            lcd_rect(TR_X + x * 13u, TR_Y + y * 13u, 12, 12, (tr_well[y] >> x) & 1u ? tr_col[tr_c[y][x]] : C_BG);
-}
-static void tr_show(void)
-{
-    ln_clear(6);
-    ln_num(0, tr_score, 5, ' ');
-    text(&F_S8, 152, 36, "SCORE", C_DIM, C_BG);
-    text(&F_MED, 150, 54, ln, C_TEXT, C_BG);
-    ln_num(0, tr_lines, 5, ' ');
-    text(&F_S8, 152, 86, "LINES", C_DIM, C_BG);
-    text(&F_MED, 150, 104, ln, C_TEXT, C_BG);
-}
-static void tr_next(void)
-{
-    uint32_t r;
-    tr_p = tr_nx;
-    tr_seed = tr_seed * 1103515245u + 12345u;
-    udiv(tr_seed >> 16, 7, &tr_nx);
-    text(&F_S8, 152, 140, "NEXT", C_DIM, C_BG);    /* the next piece, small */
-    lcd_rect(152, 160, 52, 26, C_BG);
-    for (uint32_t i = 0; i < 8u; i++)
-        if (tr_shape[tr_nx] & (0x8000u >> i))
-            lcd_rect(152u + (i & 3u) * 13u, 160u + (i >> 2) * 13u, 12, 12, tr_col[tr_nx]);
-    tr_r = 0;
-    tr_x = 3;
-    tr_y = 0;
-    (void)r;
-    if (!tr_fits(0, 3, 0)) {
-        tr_dead = 1;
-        game_over();
-    } else
-        tr_piece(1);
-}
-static void tr_new(void)
-{
-    lcd_clear();
-    tool_bar("TETRIS");
-    lcd_rect(TR_X - 3u, TR_Y, 2, 262, C_SEG);
-    lcd_rect(TR_X + 130u, TR_Y, 2, 262, C_SEG);
-    lcd_rect(TR_X - 3u, TR_Y + 260u, 135, 2, C_SEG);
-    text(&F_S8, 150, 250, "4 6 move", C_DIM, C_BG);
-    text(&F_S8, 150, 268, "2 turn", C_DIM, C_BG);
-    text(&F_S8, 150, 286, "8 drop", C_DIM, C_BG);
-    tr_seed += up_s;
-    udiv(tr_seed, 7, &tr_nx);
-    for (uint32_t y = 0; y < 20u; y++) tr_well[y] = 0;
-    tr_score = tr_lines = tr_dead = tr_fast = 0;
-    tr_draw_well();
-    tr_show();
-    tr_next();
-}
-static void tr_open(void)
-{
-    in_menu = SCR_TET;
-    tr_new();
-}
-static void tr_land(void)
-{
-    uint32_t b = tr_bits(tr_p, tr_r), got = 0;
-    for (uint32_t i = 0; i < 16u; i++)
-        if (b & (0x8000u >> i) && tr_y + (int32_t)(i >> 2) >= 0)
-        {
-            tr_well[tr_y + (int32_t)(i >> 2)] |= (uint16_t)(1u << (tr_x + (i & 3u)));
-            tr_c[tr_y + (int32_t)(i >> 2)][tr_x + (i & 3u)] = (uint8_t)tr_p;
-        }
-    for (int32_t y = 19; y >= 0; y--)
-        if (tr_well[y] == 0x3FFu) {                /* a full line goes; everything above drops */
-            for (int32_t k = y; k > 0; k--) {
-                tr_well[k] = tr_well[k - 1];
-                for (uint32_t x = 0; x < 10u; x++) tr_c[k][x] = tr_c[k - 1][x];
-            }
-            tr_well[0] = 0;
-            got++;
-            y++;
-        }
-    if (got) {
-        tr_lines += got;
-        tr_score += got * got * 100u;
-        tr_draw_well();
-    } else
-        tr_piece(1);
-    tr_score += 1;
-    tr_show();
-    tr_fast = 0;
-    tr_next();
-}
-static void tr_tick(void)
-{
-    uint32_t pace = tr_lines < 40u ? 120u - tr_lines * 2u : 40u;
-    tr_seed++;
-    if (tr_dead || ++tr_div < (tr_fast ? 4u : pace))
-        return;
-    tr_div = 0;
-    if (tr_fits(tr_r, tr_x, tr_y + 1)) {
-        tr_piece(0);
-        tr_y++;
-        tr_piece(1);
-    } else
-        tr_land();
-}
-static void tr_key(uint32_t k)
-{
-    uint32_t d = k < 20u ? digit_of[k] : 0xFFu, nr = (tr_r + 1u) & 3u;
-    if (k == K_BACK) {
-        tool_close();
-        return;
-    }
-    if (tr_dead) {
-        if (k == K_OK)
-            tr_new();
-        return;
-    }
-    tr_piece(0);
-    if ((k == K_P1 || d == 4u) && tr_x && tr_fits(tr_r, tr_x - 1u, tr_y))
-        tr_x--;
-    else if ((k == K_P2 || d == 6u) && tr_fits(tr_r, tr_x + 1u, tr_y))
-        tr_x++;
-    else if ((k == K_UP || k == K_OK || d == 2u) && tr_fits(nr, tr_x, tr_y))
-        tr_r = nr;
-    else if (k == K_DOWN || d == 8u)
-        tr_fast = 1;
-    tr_piece(1);
-}
-
-#endif
 
 /* ---- speech: a very small formant voice ------------------------------------------------------------
    Text is turned into phonemes with a short word list and letter rules, and each phoneme into sound:
@@ -9401,8 +8752,8 @@ static uint32_t app_i;
 #include "icons.h"
 static const struct { char name[8]; uint16_t color; } apps[] = {           /* label, icon colour */
     {"RADIO", C_BLUE}, {"SCOPE", C_GREEN}, {"HUNT", C_ORNG}, {"SCAN", C_RED}, {"SONDE", C_CYAN}, {"DUAL", C_ORNG},
-    {"FM", C_BLUE}, {"GPS", C_BLUE}, {"SETUP", C_DIM}, {"RANGE", C_PURP}, {"FLAPPY", C_GREEN}, {"WAYPT", C_GREEN},
-    {"SNAKE", C_GREEN}, {"TEXT", C_PURP}, {"TETRIS", C_PURP}, {"DTMF", C_GREEN}, {"PACMAN", C_YEL},
+    {"FM", C_BLUE}, {"GPS", C_BLUE}, {"SETUP", C_DIM}, {"RANGE", C_PURP}, {"WAYPT", C_GREEN},
+    {"TEXT", C_PURP}, {"DTMF", C_GREEN},
     {"SAT", C_ORNG}, {"APRS", C_GREEN}, {"COMPASS", C_RED}, {"SMETER", C_YEL}, {"REPEAT", C_CYAN}, {"COUNTER", C_ORNG}, {"CLOCK", C_BLUE}, {"TOOLS", C_DIM}
 #if WX_PAGER
     , {"PAGER", C_PURP}
@@ -9434,25 +8785,18 @@ static uint32_t icon_px(uint32_t g, uint32_t r, uint32_t c)   /* menu_paint: mar
    app_i is a position: < NG on the grid (order[] gives the app), NG + k is dock slot k. */
 #include "icons36.h"
 #define APG 9u
-static const uint8_t order0[] = {
-    1, 2, 3, 21, 18, 17, 6, 5, 19, 20,
+static const uint8_t order0[] = {                   /* 9.2: the games are gone, so the grid is shorter */
+    1, 2, 3, 17, 14, 13, 6, 5, 15, 16,
 #if WX_PAGER
-    25, /* Pager takes Tetris's place in this build. */
+    21, /* the pager adds its own place in this build */
 #endif
-#if !WX_PAGER
-    16,
-#endif
-    10,
-#if !WX_PAGER
-    14,
-#endif
-    12, 9, 11, 15, 22, 23, 24
+    9, 10, 12, 18, 19, 20
 };
 /* 8.3: the grid holds only the apps the build keeps (no copy in memory: there is no room left there). */
 static uint32_t vis(uint32_t i)                    /* app at visible place i (i = array size: the count) */
 {
     uint32_t h = wxcfg()->hide, n = 0;
-    if ((h & 0x1FFDE6Eu) == 0x1FFDE6Eu)             /* every grid app hidden: TOOLS stays */
+    if ((h & 0x1FF66Eu) == 0x1FF66Eu)             /* every grid app hidden: TOOLS stays */
         h &= ~(1u << 24);
     for (uint32_t k = 0; k < sizeof order0; k++)
         if (!((h >> order0[k]) & 1u)) {
@@ -9463,7 +8807,7 @@ static uint32_t vis(uint32_t i)                    /* app at visible place i (i 
     return n;
 }
 #define NG vis(sizeof order0)
-static const uint8_t dock[4] = { 0, 13, 7, 8 };
+static const uint8_t dock[4] = { 0, 11, 7, 8 };
 static uint32_t app_pg;
 static uint32_t app_page(uint32_t i)
 {
@@ -9588,27 +8932,19 @@ static void apps_launch(uint32_t i)
         menu_draw();
         break;
     case 9: rg_open(); break;
-    case 10: fl_open(); break;
-    case 11: wp_open(); break;
-    case 12: sn_open(); break;
-    case 13: t_open(); break;
-#if !WX_PAGER
-    case 14: tr_open(); break;
-#endif
-    case 15: dt_open(); break;
-#if !WX_PAGER
-    case 16: pm_open(); break;
-#endif
-    case 17: st_open(); break;
-    case 18: ap_open(); break;
-    case 19: gps_open(); gps_show(1); break;      /* compass: the GPS app's compass view */
-    case 20: sm_open(); break;
-    case 21: rp_open(); break;
-    case 22: fc_open(); break;
-    case 23: ck_open(); break;
-    case 24: tl_open(); break;
+    case 10: wp_open(); break;
+    case 11: t_open(); break;
+    case 12: dt_open(); break;
+    case 13: st_open(); break;
+    case 14: ap_open(); break;
+    case 15: gps_open(); gps_show(1); break;      /* compass: the GPS app's compass view */
+    case 16: sm_open(); break;
+    case 17: rp_open(); break;
+    case 18: fc_open(); break;
+    case 19: ck_open(); break;
+    case 20: tl_open(); break;
 #if WX_PAGER
-    case 25: pager_open(); break;
+    case 21: pager_open(); break;
 #endif
     default: home_draw(); break;
     }
@@ -11126,14 +10462,6 @@ static void on_key(uint32_t k)
     if (in_menu >= SCR_RANGE) {
         if (in_menu == SCR_RANGE) rg_key(k);
         else if (in_menu == SCR_WPT) wp_key(k);
-        else if (in_menu == SCR_SNAKE) sn_key(k);
-#if !WX_PAGER
-        else if (in_menu == SCR_PAC) pm_key(k);
-#endif
-        else if (in_menu == SCR_FLAP) fl_key(k);
-#if !WX_PAGER
-        else if (in_menu == SCR_TET) tr_key(k);
-#endif
         else if (in_menu == SCR_DTMF) dt_key(k);
         else if (in_menu == SCR_SAT) st_key(k);
         else if (in_menu == SCR_APRS) ap_key(k);
@@ -11530,13 +10858,16 @@ static void __attribute__((noinline)) listen(void)   /* 9.1: not inlined into th
         return;
     }
     if (scan_holds()) {
-        if (!scan_hold)                            /* 9.1: the first look of a new signal: draw the whole readout for
+        uint32_t was = scan_hold;
+        scan_hold = 375;                           /* stay three seconds after the signal drops (8 ms a look) */
+        if (!was)                                  /* 9.1: the first look of a new signal: draw the whole readout for
                                                       the channel it stopped on (nothing else paints it) */
             draw_all();
-        scan_hold = 375;                           /* stay three seconds after the signal drops (8 ms a look) */
     }
-    else if (scan_hold)
-        scan_hold--;
+    else if (scan_hold) {
+        if (!--scan_hold)                          /* 9.2: the signal has gone: the screen says SCANNING again */
+            draw_name();
+    }
     else if (scan_wait)
         scan_wait--;
     else if (car && !scan_car) {                   /* 9.0: something is here: give the squelch, and a CTCSS or DCS tone
@@ -12092,18 +11423,6 @@ void main_c(void)
                 }
             }
         }
-        if (in_menu == SCR_SNAKE)
-            sn_tick();
-#if !WX_PAGER
-        if (in_menu == SCR_PAC)
-            pm_tick();
-#endif
-        if (in_menu == SCR_FLAP)
-            fl_tick();
-#if !WX_PAGER
-        if (in_menu == SCR_TET)
-            tr_tick();
-#endif
         bt_tick();
         if (nb_left && !--nb_left && in_menu == SCR_HOME)
             home_draw();                           /* the message banner has had its time */

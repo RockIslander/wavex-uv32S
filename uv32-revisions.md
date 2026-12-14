@@ -409,3 +409,21 @@ compiler (clang 18) made the 9.0 image 112 bytes larger, so a CI build very like
 and Bluetooth say 9.1s in About. The file is `firmware/wavex-uv32-9.1s.bin`, 122,876 bytes
 (sha256 `186a05ca11f4ad3028a5891edcbb09164bd0a954238e5da6cfa48bc106b8ea1e`). The tag shows in the About
 line only; the start-up screen and the Bluetooth hello show `9.1`.
+
+**The 9.2s build.** `FW_VER` is `9.2` and `FW_TAG` is `s`. While the scan has no signal to show, the screen
+says **SCANNING** where the channel name and the frequency go; when the squelch opens on a signal, the
+channel's name and frequency come back; when the signal goes, the word comes back after the three-second
+hold (`listen()`), and at once after Up, Down or Back. `scan_word()` is still the one owner: `draw_name()`
+asks it first, and `draw_freq()` now leaves the screen alone while the word is up. `scan_show()` fills the
+two cards (`14, 38, 214 x 64`) and centres the word in the medium font, in orange.
+
+The games are gone: Snake, Pac-Man, Flappy and Tetris (about 700 lines), `game_over()`, their four apps,
+their 24-pixel and 36-pixel marks and their key and tick calls. The app numbers after them moved down;
+`order0`, `dock`, the hidden-app mask (`0x1FF66E`) and the Settings marks were changed to match. Free
+space went from 8 bytes to **7,344 bytes**: `firmware/wavex-uv32-9.2s.bin` is 115,536 bytes (CRC `0x68A9`,
+sha256 `e1e2120b1fd89c79bfe0e9062e2d58527a8d16bc5e095b2778cc9bb9600cfd75`). Two builds were identical, and a
+clang 18 CI build now has room too.
+
+**Not tested:** all of this needs the radio: the SCANNING screen while it hops, while a signal is held and
+after it goes, also after Up, Down or Back; the app screen with the games gone; and that a hidden-app
+choice saved before this build still hides the app it named (the numbers moved).
