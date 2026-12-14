@@ -427,3 +427,13 @@ clang 18 CI build now has room too.
 **Not tested:** all of this needs the radio: the SCANNING screen while it hops, while a signal is held and
 after it goes, also after Up, Down or Back; the app screen with the games gone; and that a hidden-app
 choice saved before this build still hides the app it named (the numbers moved).
+
+**The 9.3s build.** The signal meter now works in FM broadcast. `fm_watch()` is called every ~22 ms while the
+FM chip plays, and it now asks `draw_meter(0)` first, so the twelve bars and the four small bars follow
+`fm_level()`, the FM chip's own reading of register 0x0B. Before, that call came only from `draw_all()` once,
+when the radio switched to FM, so the bars stayed still. `FW_VER` is `9.3` and `FW_TAG` is `s`; the file is
+`firmware/wavex-uv32-9.3s.bin`, 115,556 bytes (CRC `0x35F8`, sha256
+`f1211c3328df84ea0aebd6228b94bef2075175220d0d9cc94fa93260c9a6c788`), with 7,324 bytes free. Two builds
+were identical.
+
+**Not tested:** the FM bars need the radio: a strong station, a weak one, and the change as the tuning moves.

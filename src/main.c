@@ -837,7 +837,7 @@ static inline const WxCfg *wxcfg(void)
     return p;
 }
 #define RX_LOCK (wxcfg()->flags & 1u)
-#define FW_VER "9.2"
+#define FW_VER "9.3"
 #define FW_TAG "s"                                 /* test build letter ("" for a release): 9.1s, the scan build */
 static uint32_t ch_hide(uint32_t i);
 static void pal_load(void);
@@ -10667,6 +10667,9 @@ static void fm_watch_arm(void)
 static void fm_watch(void)
 {
     uint32_t th = SQ_TH;
+    if (!fmw_open)                                 /* 9.2: the bars follow the FM chip's own reading while a station
+                                                      plays; before, the meter was drawn once, at the switch to FM */
+        draw_meter(0);
     if (fmw_off)
         return;
     rssi = rf_read(0x67) & 0x1FFu;
