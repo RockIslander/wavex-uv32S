@@ -386,25 +386,26 @@ name line, but Up, Down and Back painted that line through `draw_name()` instead
 stayed too (the squelch-message restore was suppressed while scanning). Fix: the word has one owner,
 `scan_word()`, which `draw_name()` asks before anything writes the name line. Every path that paints the
 name now ends with SCANNING: the start of a scan, Up and Down, Back, the priority look, the VFO hop and
-the end of a signal. The word steps aside for a held signal, a channel being checked for its tone, the
-three seconds after a signal, and an alert or a transmission. In both themes (the AU Light layout draws
-the name line in its own function). Back during a scan no longer says "Skipped" (it still leaves the
-channel out of the scan).
+the end of a signal. The word steps aside only while the scan holds a channel, and for a weather alert or
+a transmission. "Holds a channel" is one test, `scan_holds()` (`is_open && sql && !mon`), shared with the
+scan tail, so the monitor and a fully open squelch show SCANNING like every other hopping state too. Both
+themes are covered (the AU Light layout draws the name line in its own function). Back during a scan no
+longer says "Skipped" (it still leaves the channel out of the scan).
 
 Paying for it: the green SCAN pill in the top box is gone (the name line says SCANNING instead), which
 freed 40 bytes; the periodic repaint, the paint at a carrier and the `note()`/`sq_note` word went too. A
 VFO hop now tunes with `bump(1); ch_mp = 0; rp_match(); rf_tune()` instead of `move(1)`, so it does not
 paint either. The scan list is built in one place (`scan_start()`), and `scan_tune()` reads the frequency
-once. The image is 122,876 bytes with 4 free.
+once. The image is 122,872 bytes with 8 free.
 
 Also changed: the settle after a hop is 3 looks with the factory squelch and 1 with Classic
 (`sq_fac ? 3 : 1`), not 1 for both. The 4819's own squelch decision needs longer than the RSSI reading.
 
 **Not tested:** the scan speed, and the tone, DCS, skip and priority behaviour are still unmeasured.
-They need the radio. See Part 5, items 2 to 4. The image has 4 bytes free with clang 19: the CI
+They need the radio. See Part 5, items 2 to 4. The image has 8 bytes free with clang 19: the CI
 compiler (clang 18) made the 9.0 image 112 bytes larger, so a CI build very likely will not fit.
 
 **The 9.1s build.** `FW_VER` is `9.1` and `FW_TAG` is `s`, so the radio, the Serial line (`#wx fw=9.1`)
 and Bluetooth say 9.1s in About. The file is `firmware/wavex-uv32-9.1s.bin`, 122,876 bytes
-(sha256 `f41be14a293930f0fd3a060be0239df61c9ecc9afae161e2b5490102968e5687`). The tag shows in the About
+(sha256 `186a05ca11f4ad3028a5891edcbb09164bd0a954238e5da6cfa48bc106b8ea1e`). The tag shows in the About
 line only; the start-up screen and the Bluetooth hello show `9.1`.

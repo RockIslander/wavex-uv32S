@@ -2218,9 +2218,16 @@ static void draw_freq(void);
    path that repaints the name (a hop, Up or Down, Back, a priority look) asks here, so none can leave a
    channel name behind. A held signal, a channel being checked for its tone and the three seconds after a
    signal keep the channel. */
+/* 9.1: the scan's own test for a channel it holds: the squelch is open on its own terms, with no monitor and a
+   squelch level that can close. The stop branch in listen() and the word below both ask here. */
+static uint32_t scan_holds(void)
+{
+    return is_open && sql && !mon;
+}
+
 static uint32_t scan_word(void)
 {
-    if (!scanning || in_menu || is_open || scan_hold || wx_alarm || txing || ptt)
+    if (!scanning || wx_alarm || txing || ptt || !scan_holds())
         return 0;
     ln_clear(21);
     ln_str(0, "SCANNING");
@@ -11522,7 +11529,7 @@ static void __attribute__((noinline)) listen(void)   /* 9.1: not inlined into th
         scan_car = 0;
         return;
     }
-    if (is_open && !mon && sql) {
+    if (scan_holds()) {
         if (!scan_hold)                            /* 9.1: the first look of a new signal: draw the whole readout for
                                                       the channel it stopped on (nothing else paints it) */
             draw_all();
