@@ -2147,7 +2147,7 @@ static void draw_status(void)
     status_top(mode == M_FM ? 0 : s_level());
     if (theme != THEME_AU_LIGHT)
         gps_status_pin(160);
-    /* the pills inside the card: mode, squelch, scan / dual / side */
+    /* the pills inside the card: mode, squelch, lock / reverse / dual / side */
     lcd_rect(14, Y_CHIP, 214, 28, C_TILE);
     ln_clear(21);
     if (mode == M_FM)
@@ -2166,7 +2166,8 @@ static void draw_status(void)
         if (mon) ln_str(0, "MON");
         else { ln_str(0, "SQ "); ln[3] = (char)('0' + sql); ln[4] = 0; }
         x = pill(x, ln, C_ORNG);
-        x = pill(x, klock ? "LOCK" : rev ? "REV" : dual ? "DUAL" : ab ? "B" : "A",
+        x = pill(x, klock ? "LOCK" : rev ? "REV" : dual ? "DUAL" : ab ? "B" : "A",   /* 9.1: no SCAN pill: the name
+                                                                                          line says SCANNING */
                  klock ? C_RED : rev ? C_ORNG : dual ? C_GREEN : C_GROUP);
     }
 }
@@ -2786,8 +2787,11 @@ static void scan_tune(void)
 {
     uint32_t was = rf_plain;
     rev = 0;                                       /* 9.1: a hop listens on the channel's own frequency, not a repeater's input */
-    if (mode != M_CH) {                            /* VFO: step it, as before */
-        move(1);
+    if (mode != M_CH) {                            /* VFO: step it, as before, but without the paint per hop */
+        bump(1);
+        ch_mp = 0;
+        rp_match();
+        rf_tune();
         return;
     }
     freq = CH(ch).f;
@@ -2811,8 +2815,8 @@ static void scan_start(void)                       /* 9.1: a scan from a key or 
         scan_list_build();
     scanning = 1;
     scan_hold = scan_wait = 0;
-    note("SCANNING");                              /* 9.1: the screen says what the radio is doing, not which channel
-                                                      it just passed (the name comes back when a signal stops it) */
+    note("SCANNING");                              /* 9.1: the name line says what the radio is doing, not which channel
+                                                      it just passed; draw_all() puts the name back at a signal */
 }
 
 static void bump(uint32_t up)
@@ -11505,8 +11509,8 @@ static void __attribute__((noinline)) listen(void)   /* 9.1: not inlined into th
         return;
     }
     if (is_open && !mon && sql) {
-        if (!scan_hold)                            /* 9.1: a signal has stopped the scan: draw the whole readout for the
-                                                      channel it stopped on, not the one the last periodic repaint drew */
+        if (!scan_hold)                            /* 9.1: the first look of a new signal: draw the whole readout for
+                                                      the channel it stopped on (nothing else paints it) */
             draw_all();
         scan_hold = 375;                           /* stay three seconds after the signal drops (8 ms a look) */
     }
@@ -11516,9 +11520,8 @@ static void __attribute__((noinline)) listen(void)   /* 9.1: not inlined into th
         scan_wait--;
     else if (car && !scan_car) {                   /* 9.0: something is here: give the squelch, and a CTCSS or DCS tone
                                                       (found after up to 0.4 s), time to decide before moving on */
-        scan_car = 1;
-        draw_all();                                /* 9.1: the scan has stopped to check this channel: show it now, not
-                                                      when a tone or code has decided half a second later */
+        scan_car = 1;                              /* 9.1: no paint here: a carrier is not a signal until the squelch
+                                                      and any tone or code agree, and the screen then says SCANNING */
         scan_wait = need ? 60u : 3u;               /* 9.1: about 0.5 s for a tone or code, 24 ms without */
     } else {
         if (scan_car)                              /* 9.1: the signal has gone: back to the word, not to a channel the

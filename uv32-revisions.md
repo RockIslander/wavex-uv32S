@@ -376,23 +376,26 @@ gave the repeater's input on every fast hop, while the screen showed the output.
 
 **R6 — the readout could show the wrong channel when a signal stopped the scan.** S5 took the repaint out
 of the hop, so a signal could stop on one channel while the number and meter showed another. Fix: the
-scan draws the whole readout (`draw_all()`) once, when it pauses on a carrier and when the squelch opens,
-and does not paint at all while it hops. The word SCANNING (`note("SCANNING")`) fills the name line at the
+scan draws the whole readout (`draw_all()`) once, when the squelch opens on a signal, and does not paint at
+all while it hops. A carrier alone is not enough: the scan waits for the tone or code with SCANNING still
+on the screen, so noise and a tone that does not match cost no paint. The word SCANNING (`note("SCANNING")`) fills the name line at the
 start of a scan and when the scan moves on again after a signal; the squelch message must not put the old
 channel back, so `sq_note` is ignored while `scanning`.
 
 Paying for it: the green SCAN pill in the top box is gone (the name line says SCANNING instead), which
-freed 40 bytes, and the periodic repaint went, which freed 8 more. The scan list is built in one place
-(`scan_start()`), and `scan_tune()` reads the frequency once. The image is 122,872 bytes with 8 free.
+freed 40 bytes; the periodic repaint and the paint at a carrier went too. A VFO hop now tunes with
+`bump(1); ch_mp = 0; rp_match(); rf_tune()` instead of `move(1)`, so it does not paint either. The scan
+list is built in one place (`scan_start()`), and `scan_tune()` reads the frequency once. The image is
+122,868 bytes with 12 free.
 
 Also changed: the settle after a hop is 3 looks with the factory squelch and 1 with Classic
 (`sq_fac ? 3 : 1`), not 1 for both. The 4819's own squelch decision needs longer than the RSSI reading.
 
 **Not tested:** the scan speed, and the tone, DCS, skip and priority behaviour are still unmeasured.
-They need the radio. See Part 5, items 2 to 4. The image has 8 bytes free with clang 19: the CI
+They need the radio. See Part 5, items 2 to 4. The image has 12 bytes free with clang 19: the CI
 compiler (clang 18) made the 9.0 image 112 bytes larger, so a CI build very likely will not fit.
 
 **The 9.1s build.** `FW_VER` is `9.1` and `FW_TAG` is `s`, so the radio, the Serial line (`#wx fw=9.1`)
 and Bluetooth say 9.1s in About. The file is `firmware/wavex-uv32-9.1s.bin`, 122,876 bytes
-(sha256 `487b99db55ed9c7f85d316dd7b2cd42edf29fc1ec763906d74ec097e53ccd486`). The tag shows in the About
+(sha256 `a8033514581be625854a105d413a67a505df2d8bdc5d1faa36854c8eca56418a`). The tag shows in the About
 line only; the start-up screen and the Bluetooth hello show `9.1`.
