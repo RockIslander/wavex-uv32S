@@ -2798,10 +2798,19 @@ static void scan_tune(void)
     if (!was || RXM || rx_tone() || rx_dcs() || is_am())
         rf_tune();
     else {
-        rf_hop(rxf());                             /* frequency, band words, RX path: nothing else */
-        sq_set(rxf());                             /* two registers: the chip's open and close level */
+        uint32_t f = rxf();
+        rf_hop(f);                                 /* frequency, band words, RX path: nothing else */
+        sq_set(f);                                 /* two registers: the chip's open and close level */
         vox_hold = 120;                            /* as rf_tune(): VOX does not key on the scan */
     }
+}
+
+static void scan_start(void)                       /* 9.1: a scan from a key or from the apps screen */
+{
+    if (mode == M_CH)
+        scan_list_build();
+    scanning = 1;
+    scan_hold = scan_wait = 0;
 }
 
 static void bump(uint32_t up)
@@ -9523,10 +9532,7 @@ static void apps_launch(uint32_t i)
     case 3:                                        /* scan from the home screen */
         if (mode == M_FM)
             set_mode(before_fm);
-        if (mode == M_CH)
-            scan_list_build();                     /* 9.1: the list is built here, once */
-        scanning = 1;
-        scan_hold = scan_wait = 0;
+        scan_start();
         home_draw();
         break;
     case 5:
@@ -11262,12 +11268,8 @@ static void on_key(uint32_t k)
         if (scanning) {
             scanning = 0;
             retune();                              /* 9.1: the full set-up on the channel it stopped on */
-        } else {
-            if (mode == M_CH)
-                scan_list_build();                 /* 9.1: built once, for this group and these skips */
-            scanning = 1;
-            scan_hold = scan_wait = 0;
-        }
+        } else
+            scan_start();
         draw_status();
     }
     else if (k == K_P1 || k == K_P2) {
@@ -11500,8 +11502,12 @@ static void __attribute__((noinline)) listen(void)   /* 9.1: not inlined into th
         scan_car = 0;
         return;
     }
-    if (is_open && !mon && sql)
+    if (is_open && !mon && sql) {
+        if (!scan_hold)                            /* 9.1: a signal has stopped the scan: draw the whole readout for the
+                                                      channel it stopped on, not the one the last periodic repaint drew */
+            draw_all();
         scan_hold = 375;                           /* stay three seconds after the signal drops (8 ms a look) */
+    }
     else if (scan_hold)
         scan_hold--;
     else if (scan_wait)

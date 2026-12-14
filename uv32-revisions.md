@@ -372,6 +372,13 @@ hopped. Fix: the fast tune sets `vox_hold` too.
 gave the repeater's input on every fast hop, while the screen showed the output. 9.0 cleared `rev` in
 `retune()` on every hop. Fix: `scan_tune()` clears `rev`.
 
+**R6 — the readout could show the wrong channel when a signal stopped the scan.** S5 took the repaint out
+of the hop, and the twice-a-second repaint drew only the frequency and the name. The channel number in
+the top bar, the meter and the info line kept the values from when the scan started, so a signal could
+stop on one channel while the radio showed the number of another. Fix: when the squelch opens, the scan
+calls `draw_all()` once, so the whole readout is the channel it stopped on. The scan list is also built
+in one place now (`scan_start()`), which paid for the 16 bytes the repaint needs.
+
 Also changed: the settle after a hop is 3 looks with the factory squelch and 1 with Classic
 (`sq_fac ? 3 : 1`), not 1 for both. The 4819's own squelch decision needs longer than the RSSI reading.
 
@@ -381,5 +388,5 @@ compiler (clang 18) made the 9.0 image 112 bytes larger, so a CI build very like
 
 **The 9.1s build.** `FW_VER` is `9.1` and `FW_TAG` is `s`, so the radio, the Serial line (`#wx fw=9.1`)
 and Bluetooth say 9.1s in About. The file is `firmware/wavex-uv32-9.1s.bin`, 122,876 bytes
-(sha256 `798113ce83a18000d6bd67eeaea3232982ecf388d5c2f13cad5f5234f1f935bc`). The tag shows in the About
+(sha256 `8877d44cc9078b00b8769c5f0b74a675b5a9f985f3290876e76e5d2b7bf1d989`). The tag shows in the About
 line only; the start-up screen and the Bluetooth hello show `9.1`.
