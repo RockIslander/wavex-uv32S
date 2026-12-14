@@ -856,6 +856,11 @@ static uint32_t mode, freq, ch, fm, sql, mon, rxm, step_i, scanning, is_open, rs
 static uint8_t ent_lead;                           /* 8.5: the first digit typed (FM: 8 or 9 = three digits) */
 static uint32_t entry, nentry, hi, lo, scan_hold, scan_wait, meter_level;
 static uint8_t scan_car;                           /* 9.0: this channel's wait for a carrier has been given */
+/* 9.1: the scan runs on its own tick (about 8 ms a look), so that a hop costs a look, not four.
+   sc_ok: the channels this scan may stop on, one bit each, built once when the scan starts, so a
+   hop does not read channel records, skip flags and the scan group of every channel it passes. */
+#define SC_MAX 1000u
+static uint8_t sc_ok[(SC_MAX + 7u) / 8u];
 static uint32_t vtone, vrx, tsq, tone_lost, menu_top;   /* VFO transmit code (vtone) and receive code (vrx, 7.5e): 0 none, 1-50 CTCSS, 51-154 DCS;
                                                             tsq: channels listen for their own code */
 static uint32_t vc_n, vc_arr, sq_note;
@@ -864,7 +869,7 @@ static uint8_t ap_fi;                              /* 8.1b: APRS frequency by re
 static const uint32_t ap_fq[7] = { 14439000u, 14480000u, 14517500u, 14457500u, 14464000u, 14557000u, 43250000u };
 static const char *const ap_fn[7] = { "N America", "Europe", "Australia", "New Zealand", "Japan/China", "Brazil", "Europe 70 cm" };   /* 8.5d: 432.500 */
 #define AP_F (ap_fq[ap_fi < 7u ? ap_fi : 0])
-static uint32_t tick_seed, tx_plain_, up_s, prio, scan_n, scan_back, trip;
+static uint32_t tick_seed, tx_plain_, up_s, prio, scan_n, scan_back, trip, scan_rep;
 /* Screen light: goes off after a while without a key, to save the battery. bl_i: 0 = 30 s, 1 = 60 s,
    2 = always on, 3 = 15 s. The first key press in the dark only brings the light back. */
 static uint32_t bl_i, bl_idle, bl_dark, bl_swallow, no_speak;
@@ -1427,11 +1432,13 @@ static void rf_freq(uint32_t f)
 
 /* What the factory receive set-up (0x0800E2E8) writes, in its order. */
 static uint32_t vox_hold;                          /* 8.5e (#20): passes during which VOX may not start a transmission */
+static uint8_t rf_plain;                            /* 9.1: the last full set-up left the registers the fast scan tune skips in their plain state (0 until one is made) */
 #define VOX_QUIET() do { if (vox_hold < 32u) vox_hold = 32u; } while (0)   /* 9.0g: at least half a second (a bitwise OR made it up to a second) */
 static void rf_tune(void)
 {
     uint32_t f = rxf(), am = is_am();              /* 9.0: AM chosen in Settings or by a channel as well as Auto (#65) */
     uint32_t sub = rx_dcs() || rx_tone();          /* 9.0c: a receive tone or code is set */
+    rf_plain = (uint8_t)(!sub && !am && RXM == 0u);    /* 9.1: a plain channel may then be reached by the fast tune */
     vox_hold = 120;                                /* a new channel: about 2 s before VOX listens (the speaker's last sound is in the mic) */
     rf_write(0x37, cp4819 ? 0x1F0Fu : 0x9F1Fu);
     {   /* receive level: 8.5b Clear on a 4819 the DM-32's FD6818 word, 8.5a Clear on a 4829 its FD6818B word, Classic as 8.0h;
@@ -2759,14 +2766,53 @@ static void side_act(uint32_t a)
     } else
         cm_open();
 }
+/* 9.1: the prebuilt scan list, the fast tune and the start of a scan. The list is built once, so a
+   hop does not read channel records, skip flags and the group of every channel it passes. */
+static void rf_hop(uint32_t f);
+static void move(uint32_t up);
+static void scan_list_build(void)
+{
+    for (uint32_t i = 0; i < NCHAN; i++) {                     /* empty places and other zones: bump() skips them */
+        uint8_t m = (uint8_t)(1u << (i & 7u));
+        if (scan_pass(i))
+            sc_ok[i >> 3] &= (uint8_t)~m;
+        else
+            sc_ok[i >> 3] |= m;
+    }
+}
+/* A plain FM channel needs only the frequency, the band words, the RX path and the squelch registers;
+   a channel with its own mode, tone, code or AM needs the whole receive set-up. */
+static void scan_tune(void)
+{
+    uint32_t was = rf_plain;
+    if (mode != M_CH) {                            /* VFO: step it, as before */
+        move(1);
+        return;
+    }
+    freq = CH(ch).f;
+    ch_mp = CH(ch).mp;
+    /* 9.1: the fast tune skips the tone words, the AM words and the filter. It is safe only when the last
+       full set-up left them plain and this channel is plain too: a tone channel after a plain one, or a
+       plain one after a tone, AM or a mode of its own, takes the whole set-up. */
+    if (!was || RXM || rx_tone() || rx_dcs() || is_am())
+        rf_tune();
+    else {
+        rf_hop(rxf());                             /* frequency, band words, RX path: nothing else */
+        sq_set(rxf());                             /* two registers: the chip's open and close level */
+        vox_hold = 120;                            /* as rf_tune(): VOX does not key on the scan */
+    }
+}
+
 static void bump(uint32_t up)
 {
     entry = nentry = 0;
     if (mode == M_CH) {
         uint32_t tries = NCHAN;
-        do
+        do {
             ch = up ? (ch + 1 < NCHAN ? ch + 1 : 0) : (ch ? ch - 1 : NCHAN - 1);
-        while ((ch_hide(ch) || (scanning && scan_pass(ch))) && --tries);   /* over empty places and other zones; a scan also over skips and other groups */
+            if (ch_hide(ch) == 0u && (scanning == 0u || (sc_ok[ch >> 3] & (1u << (ch & 7u)))))
+                break;                         /* a scan follows its list; otherwise over empty places and other zones */
+        } while (--tries);
     }
     else if (mode == M_VFO) {
         uint32_t s = rxm == 4u ? 10u : steps[step_i], lo = wide_rx ? 1400000u : 10000000u, top = wide_rx ? 185000000u : 60000000u;
@@ -8481,7 +8527,7 @@ static void bt_cmd(void)
     }
 }
 
-static void bt_tick(void)
+static __attribute__((noinline)) void bt_tick(void)   /* 9.1: not inlined into the main loop: 44 bytes smaller */
 {
     static uint32_t deb;
     uint32_t c = bt_on && ((R16(GPIOA + IDR) >> 14) & 1u);
@@ -9476,6 +9522,8 @@ static void apps_launch(uint32_t i)
     case 3:                                        /* scan from the home screen */
         if (mode == M_FM)
             set_mode(before_fm);
+        if (mode == M_CH)
+            scan_list_build();                     /* 9.1: the list is built here, once */
         scanning = 1;
         scan_hold = scan_wait = 0;
         home_draw();
@@ -9752,7 +9800,7 @@ static void ps_kick(void)                          /* something happened: fully 
         ps_wake();
 }
 static uint8_t car_tone;
-static void ps_step(void)                          /* after every look at the signal */
+static __attribute__((noinline)) void ps_step(void)                          /* after every look at the signal (9.1: not inlined: size) */
 {
     if (saver_off || is_open || mon || !sql || scanning || in_menu != SCR_HOME || bt_link || ptt || nentry || nb_left
         || wx_alarm || t_reply_due || t_rxact || t_say_due || t_join_act || (freq >= 10800000u && freq < 11800000u)) {   /* 8.0h: awake for the VOR ident */
@@ -9809,7 +9857,7 @@ static void wx_dismiss(void)
     wx_last = up_s + 60u;                          /* the same alert is not announced twice */
     set_mode(wx_back.mode);
 }
-static void wx_step(void)                          /* with every look at the signal */
+static __attribute__((noinline)) void wx_step(void)                          /* with every look at the signal (9.1: not inlined: size) */
 {
     if (!wx_on || wx_alarm)
         return;
@@ -9883,7 +9931,7 @@ static void wx_step(void)                          /* with every look at the sig
    about 7 words a minute) is read from the chip's tone detector every 20 ms and shown when complete. */
 static uint32_t ck_ok, ck_last, ck_t;
 static uint32_t vo_t;                              /* when the tone last came or went (clock half-ms) */
-static void vo_step(void)
+static __attribute__((noinline)) void vo_step(void)                          /* 9.1: not inlined: size */
 {
     static const char mt[] = "??ETIANMSURWDKGOHVF?L?PJBXCYZQ??";
     uint32_t f = rxf(), on, ms;
@@ -10013,7 +10061,7 @@ static void ck_init(void)
         ck_ok = 1;
     }
 }
-static void ck_poll(void)
+static __attribute__((noinline)) void ck_poll(void)   /* 9.1: not inlined into the main loop: 44 bytes smaller */
 {
     uint32_t c;
     if (!ck_ok)
@@ -11118,6 +11166,7 @@ static void on_key(uint32_t k)
     }
     if (scanning && mode == M_CH && k == K_BACK) {    /* Back during a scan: leave this channel out from now on */
         sk_put(ch, 1);
+        sc_ok[ch >> 3] &= (uint8_t)~(1u << (ch & 7u));   /* 9.1: and out of this scan's list */
         scan_hold = scan_wait = 0;
         move(1);
         note("Skipped");
@@ -11130,6 +11179,7 @@ static void on_key(uint32_t k)
     }
     if (scanning && k != K_HASH) {                /* any other key stops a scan */
         scanning = 0;
+        retune();                                  /* 9.1: the full set-up on the channel it stopped on */
         draw_status();
     }
     if (k < 20u && digit_of[k] != 0xFFu) {
@@ -11208,8 +11258,15 @@ static void on_key(uint32_t k)
         }
     }
     else if (k == K_HASH) {                       /* # : scan on and off */
-        scanning ^= 1u;
-        scan_hold = scan_wait = 0;
+        if (scanning) {
+            scanning = 0;
+            retune();                              /* 9.1: the full set-up on the channel it stopped on */
+        } else {
+            if (mode == M_CH)
+                scan_list_build();                 /* 9.1: built once, for this group and these skips */
+            scanning = 1;
+            scan_hold = scan_wait = 0;
+        }
         draw_status();
     }
     else if (k == K_P1 || k == K_P2) {
@@ -11228,7 +11285,7 @@ static void on_key(uint32_t k)
     }
 }
 
-/* Signal strength, squelch and scanning: called every 20 ms outside FM broadcast. */
+/* Signal strength, squelch and scanning: called every 20 ms outside FM broadcast (a scan: every 8 ms). */
 static uint32_t other_freq(void)
 {
     return other.mode == M_CH ? CH(other.ch).f : other.freq;
@@ -11298,7 +11355,7 @@ static void key_beep(void)                         /* 9.0: Settings > Beep: the 
 }
 
 static uint8_t car_tone;                           /* 9.0c: a carrier is there and its tone or code not yet decided */
-static void listen(void)
+static void __attribute__((noinline)) listen(void)   /* 9.1: not inlined into the main loop: 56 bytes smaller */
 {
     uint32_t th = SQ_TH, want, car;
     if (dw_phase) {                                /* dual watch: a short look at the other side */
@@ -11443,7 +11500,7 @@ static void listen(void)
         return;
     }
     if (is_open && !mon && sql)
-        scan_hold = 150;                           /* stay three seconds after the signal drops */
+        scan_hold = 375;                           /* stay three seconds after the signal drops (8 ms a look) */
     else if (scan_hold)
         scan_hold--;
     else if (scan_wait)
@@ -11451,21 +11508,24 @@ static void listen(void)
     else if (car && !scan_car) {                   /* 9.0: something is here: give the squelch, and a CTCSS or DCS tone
                                                       (found after up to 0.4 s), time to decide before moving on */
         scan_car = 1;
-        scan_wait = rd ? 30u : need ? 20u : 6u;
+        scan_wait = need ? 60u : 3u;               /* 9.1: about 0.5 s for a tone or code, 24 ms without */
     } else {
         scan_car = 0;
         if (scan_back) {                           /* back from the look at the priority channel */
             ch = scan_back - 1u;
             scan_back = 0;
-            move(1);
-        } else if (prio && mode == M_CH && prio <= NCHAN && ch != prio - 1u && (++scan_n & 3u) == 0) {
+            bump(1);
+        } else if (prio && mode == M_CH && prio <= NCHAN && ch != prio - 1u && (++scan_n & 15u) == 0) {
             scan_back = ch + 1u;
             ch = prio - 1u;
-            retune();
-            draw_status();
         } else
-            move(1);
-        scan_wait = sq_fac ? 4 : 3;                /* the chip's decision takes a little longer to come */
+            bump(1);
+        scan_tune();                               /* 9.1: frequency only when nothing else changed */
+        if ((++scan_rep & 31u) == 0u) {            /* about twice a second: the channel it is on */
+            draw_freq();
+            draw_name();
+        }
+        scan_wait = sq_fac ? 3u : 1u;              /* 9.1: the chip's own squelch needs a little longer to decide */
     }
 }
 
@@ -12039,7 +12099,7 @@ void main_c(void)
                     t_poll();
             } else
                 t_bg_stop();
-            if (++sub >= 10u) {
+            if (++sub >= (scanning ? 4u : 10u)) {   /* 9.1: a scan looks every 8 ms, not every 22 */
                 sub = 0;
                 if (ps_skip)
                     ps_skip = 0;

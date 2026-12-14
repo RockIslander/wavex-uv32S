@@ -1,0 +1,376 @@
+# WaveX UV-32 — review for a faster scan and a Bluetooth speaker mic
+
+Analysis of `uv32-wavex/wavex-uv32` at commit `678ec87` (firmware 9.0, `src/main.c`, 12,128 lines).
+The radio in this review is the **4819 version**: the receiver chip answers register 0 with `0x4819`
+(`rf_start()`, `main.c:1548`). On that radio `cp4819 = 1` unless Settings → Chip is set to `4829`.
+Keep it on **Auto**.
+
+Status: the scan changes S1, S2, S3 and S5 below are now applied in `src/main.c` (see `git diff`);
+the rest are still proposals. All line numbers are from the commit above, before the change.
+A review of the applied changes found four faults; they are fixed (see Part 6).
+
+---
+
+## Part 1 — How the scan works today
+
+The scan is not its own loop. It is a state machine inside `listen()` (`main.c:11301`), which the main
+loop calls only once every ten passes:
+
+| Step | Where | Time |
+|---|---|---|
+| Main loop pass | `delay_ms(2)` at `main.c:11718` | about 2–2.5 ms |
+| `listen()` gate | `if (++sub >= 10u)`, `main.c:12042` | one look every ~22 ms |
+| Tune | `move()` → `retune()` → `rf_tune()`, `main.c:2790`, `2651` | ~25 register writes ≈ 3–4 ms |
+| Redraw | `retune()` calls `draw_freq()`, `draw_name()`, `draw_info()`; `move()` adds `draw_status()` | ~4–5 ms |
+| Dwell | `scan_wait = sq_fac ? 4 : 3` looks, `main.c:11468` | ~88–110 ms |
+| Open test | `opn = scanning ? 2u : 3u`, `main.c:11335` | 2 looks in a row |
+
+So one channel costs about **95–110 ms**, or **9–10 channels a second**. A full 1000-channel list needs
+about 100 s per pass. A 243-channel list (tested on 8.4, per the README) would need about 25 s at
+that rate; the README does not give a time.
+
+Three costs are avoidable:
+
+1. **The dwell is measured in looks, and a look is a slow tick.** Every channel waits 3–4 × 22 ms,
+   even when the RSSI is already readable after 8 ms. The firmware itself trusts 8 ms per frequency in
+   the spectrum sweep (`spec_step()`, `main.c:3205`, one bar every 8 ms) and in the weather alert
+   (`wx_step()`: "40 ms for the reading to settle").
+2. **Every hop writes the whole receive set-up.** `rf_tune()` rewrites audio level, filter, tone
+   registers, DTMF detector, RX path and more. Only the frequency, the band words and (when the band
+   changes) the squelch threshold change during a scan. `rf_hop()` (`main.c:3153`) already does the
+   short version for the sweep.
+3. **Every hop paints the screen.** `draw_freq()` alone fills 214 × 40 pixels = 17 KB over the 8-bit
+   parallel bus. Nobody reads the frequency while it is hopping.
+
+A fourth cost only appears with a list in the memory chip: `chp()` (`main.c:10327`) reads 448 bytes from
+the SPI flash on a cache miss, and `scan_pass()` / `ch_hide()` / `sk_get()` each ask for channel records
+again on every candidate.
+
+---
+
+## Part 2 — Revisions for a faster scan
+
+Ordered by gain per effort. S1–S3 are the core.
+
+### S1. Give the scan its own tick
+
+Add a scan-only step and call it every main-loop pass, not every tenth one. Keep `listen()` for the
+normal receiver.
+
+```c
+/* new, beside listen() */
+static uint32_t sc_ms;
+static void scan_step(void)
+{
+    if (++sc_ms < 8u)                 /* PLL + RSSI settle: the sweep uses 8 ms */
+        return;
+    sc_ms = 0;
+    if (sq_seen(rf_read(0x67) & 0x1FFu)) {     /* plain channels: reading alone */
+        scan_hold_ms = 2000;                   /* 2 s listen after the signal */
+        return;
+    }
+    bump(1);
+    rf_scan_tune(CH(ch).f);
+}
+```
+
+In the main loop, inside `else if (mode != M_FM && !txing)` and before the `sub` gate:
+
+```c
+if (scanning && in_menu == SCR_HOME) {
+    scan_step();
+    continue;                        /* the scan does not need the app ticks */
+}
+```
+
+A hop then costs ~8 ms (settle) + ~1 ms (fast tune) ≈ **10 ms**, or 80–100 channels a second in the
+best case. Count on 20–25 ms and 40–50 channels a second in practice, because the 0x0C bit and the
+screen update are not free.
+
+**Risk:** the loop counters are written in looks, not milliseconds. If the look rate changes, these
+must be rescaled or converted to milliseconds:
+
+| Counter | Now | Meaning at ~22 ms/look |
+|---|---|---|
+| `scan_hold` (`main.c:11446`) | 150 looks | 3 s |
+| `scan_wait` (`main.c:11468`) | 3–4 looks | 70–90 ms |
+| `dw_cnt`, `dw_hold` (dual watch) | 15/150 | 0.3 s / 3 s |
+| `PS_IDLE` (battery saver) | 500 looks | 10 s |
+
+Use one millisecond counter (a `volatile uint32_t ms` incremented by SysTick) for all of them. Do not
+just divide the numbers.
+
+### S2. Fast tune for a hop
+
+```c
+static uint32_t sc_thr;                                  /* open threshold last written */
+static void rf_scan_tune(uint32_t f)
+{
+    uint32_t th;
+    rf_write(0x30, 0x0000);
+    rf_freq(f);                                          /* 0x38/0x39, plus 0x1A/0x40 on a band change */
+    rf_write(0x30, 0xBFF1u);
+    R32(GPIOC + BRR) = RX_A | RX_B | TX_A | TX_B;
+    R32(GPIOC + BSRR) = f < 30000000u ? RX_A : RX_B;
+    th = sq_fth(f, 0, 0);
+    if (th != sc_thr) {                                  /* only when the band or the level changes */
+        sc_thr = th;
+        sq_set(f);
+    }
+}
+```
+
+This removes about 15 register writes per hop (~1.5–2 ms). `rf_freq()` already caches the 4819 band
+words in `rf_band`, so the two extra writes happen only when the scan crosses a band.
+
+Stopping the scan still calls `retune()`, so the tone registers, filter and audio words are correct on
+the channel where the scan stops.
+
+### S3. Build the scan list once
+
+At scan start, walk the channels once and set one bit per channel that the scan may stop on. 1000 bits
+= 125 bytes. A free area exists at `0x20003600`–`0x200037FF` (the keys and cache end at `0x200035E0`).
+
+```c
+static uint8_t sc_ok[125];
+static void scan_list_build(void)
+{
+    for (uint32_t i = 0; i < NCHAN; i++)
+        if (!ch_hide(i) && !scan_pass(i))
+            sc_ok[i >> 3] |= (uint8_t)(1u << (i & 7u));
+        else
+            sc_ok[i >> 3] &= (uint8_t)~(1u << (i & 7u));
+}
+```
+
+`bump()` then tests one bit instead of calling `ch_hide()` + `scan_pass()` + `sk_get()` + two channel
+record reads per candidate. The list also gives the scan a known length, so the display can show
+"12 / 243".
+
+Rebuild the list when the scan starts, when the zone changes, and when Back marks a skip. Do not rebuild
+it on every hop.
+
+### S4. Sort the scan list by frequency (4819 only)
+
+On the 4819, `rf_freq()` writes the band words `0x1A` and `0x40` when the band changes. A list in
+channel order can cross 2 m and 70 cm on every other hop. A list sorted by frequency crosses a band
+about three times per pass and saves two writes plus settling each time. Keep the channel number for
+the display; sort only the index list.
+
+### S5. Do not paint the home screen per hop
+
+Replace `move(1)` in the scan branch with `bump(1)` + `rf_scan_tune()`. Paint at most five times a
+second: the SCAN pill is already on the status line, and the user needs the channel name, not the
+frequency. A small dedicated line "SCAN 462.5625  CH 12" is enough. Redraw the full home screen when
+the scan stops.
+
+Expected saving: 4–5 ms per hop.
+
+### S6. Two-stage open test
+
+For plain FM channels, one look at `0x0C` bit 1 after the 8 ms settle is enough. Only when the channel
+has a CTCSS tone or DCS code (the 9.0 scan already gives it 0.4 s) should the scan wait for the tone
+bit. This keeps the scan from stopping on a noise spike and still keeps 9.0c's code handling.
+
+```c
+if (car && !need)            /* no tone: 2 of 2 looks is enough */
+    ...
+else if (car)                /* tone or code: the 9.0 dwell */
+    ...
+```
+
+### S7. Cache the squelch number
+
+`listen()` calls `sq_look(f)` on every look (`main.c:11333`), and `sq_fth()` does a software divide
+(`udiv`, 32 shifts) plus a table walk each time. During a scan, use the value `sq_set()` already
+computed (`sq_op`) and store it:
+
+```c
+car = sg || rssi >= sc_op + 24u;      /* sc_op set in rf_scan_tune() */
+```
+
+This removes two software divides and a table walk per look.
+
+### S8. Priority channel and hold time
+
+- The priority check `(++scan_n & 3u) == 0` sends one hop in four to the priority channel with a full
+  `retune()`. Make it time-based (every 2 s) and use the fast tune.
+- Make the hold time a setting: 0.5 / 1 / 2 / 3 s. Many users want 1 s on a repeater scan.
+- Add "resume after the signal ends" as the same setting, not a fixed 3 s.
+
+### S9. Small items
+
+- `sk_get()` reads the settings flash page on every call. The page is cached by the hardware, so this
+  is cheap, but with the bitmap in S3 it disappears anyway.
+- `scan_pass()` classifies every channel by frequency on every hop. The bitmap removes this too.
+- The 3-wire bus is bit-banged with a 30-iteration wait (`rf_wait()`, `main.c:332`). Do not shorten it
+  without checking the chip's clock limit on a scope. At 25 writes it is not the main cost.
+
+### What this would give
+
+| | Now | After S1–S5 |
+|---|---|---|
+| Per channel | ~100 ms | ~20–25 ms |
+| Channels a second | ~10 | ~40–50 |
+| 243-channel list | ~25 s | ~6 s |
+| 1000-channel list | ~100 s | ~20–25 s |
+
+These are estimates from the code, not measurements. Measure them: send a 1000-channel list, time one
+full pass with a stopwatch, then repeat after the change. The serial `#st` line already prints the
+tuned frequency and can be extended with a hop counter.
+
+---
+
+## Part 3 — Bluetooth speaker mics
+
+### The blocker
+
+The radio's Bluetooth module is a **BLE serial bridge**, nothing more:
+
+- Service `FFE0`, data characteristic `FFE1`; text commands over a UART at **9600 baud**
+  (`docs/BLUETOOTH.md`, `docs/HARDWARE.md`).
+- No audio pins, no SCO/HFP link, no PCM or I2S connection to the processor.
+- The whole audio path is analogue and internal: the radio chip's audio register `0x47`, the speaker
+  amplifier on PC4, the microphone on the radio chip, and the level detector on PA0.
+
+At 9600 baud the link carries about 1 KB/s. Voice needs 8 kHz × 8 bit = 64 kbit/s before any
+compression. No firmware change can put voice through this module.
+
+Community reports agree: the UV-32's Bluetooth is for programming only, not for accessories
+(RadioReference, "UV 32 Bluetooth and abree wireless speaker mic", Sep 2025). The manual also
+describes only app-based programming.
+
+So there are three honest options. Only two of them give a real speaker mic.
+
+### Option A — no firmware change: a Bluetooth dongle in the 2-pin jack
+
+A speaker mic with its own Bluetooth dongle (for example the Abree set) plugs into the Kenwood-style
+2-pin jack. The radio sees a normal speaker mic: the dongle's PTT shorts the talk line (PA10). This
+works today on WaveX, and the firmware already handles the talk line, busy lock, VOX and the jack.
+
+Limits: the dongle must be plugged in, and the audio quality is the dongle's.
+
+### Option B — firmware plus a second, audio-capable module
+
+This is the only way to get a real Bluetooth speaker mic inside the radio. It needs a BT audio module
+that speaks **HFP/HSP** (for example a CSR8645- or AC6925-based board). Check that the board has:
+
+- microphone input and speaker output (analogue),
+- a PTT or "state" output pin,
+- an enable pin, and a standby current you can live with.
+
+Wiring, in the same way the 2-pin jack works:
+
+| Module | Radio |
+|---|---|
+| MIC in | radio microphone input (or its own microphone in the mic housing) |
+| SPK out | radio audio input, at the level the jack gives |
+| PTT / state out | talk line PA10 through a transistor, or a spare GPIO |
+| 3V3, GND | radio 3V3, with an enable pin |
+
+**If the PTT output drives PA10, the firmware needs no change for PTT** — the existing 48 ms debounce,
+busy lock, talk timer and TX limits all apply.
+
+Firmware revisions that go with this:
+
+1. **Settings → BT mic** (a new page, built like the Bluetooth page at `main.c:3732`): on/off, module
+   state, and "use BT mic for transmit".
+2. **Enable pin:** PC5 powers the BLE module. Either share it or add a pin (PB1 or PA15 are free) and
+   set it in `bt_power()` (`main.c:4455`) and at power-down.
+3. **Audio:** the radio does not need a new audio path if the module feeds the same nets as the jack.
+   Add a flag so the firmware does not mute the speaker while the BT mic is linked, and so FM watch and
+   the TEXT chime duck while the module is keyed.
+4. **VOX:** force VOX off while a BT mic is linked. The module's microphone hears its own speaker, so
+   VOX would transmit on receive audio.
+5. **Status:** show "BT MIC" in the top bar where "B" and the signal icon are drawn
+   (`status_top()`, `main.c:2091`).
+6. **Power:** keep the module off unless the setting is on. A second BT module on standby costs tens of
+   milliamps and will show on the battery.
+
+Do not plan on AT commands for the module: USART1 is the BLE module and the cable, and USART2 is the
+GPS at 9600 baud. A module with hardware pins avoids the problem.
+
+### Option C — firmware only: a remote PTT, not a microphone
+
+This is small and it uses the module that is already there. Add a PTT command to `bt_cmd()`
+(`main.c:8360`) and the Link app:
+
+```c
+else if (c == 'P' && btl_n >= 2) {              /* P1 down, P0 up */
+    if (btl[1] == '1' && !txing && voice_tx_ok()) {
+        tx_start();
+        bt_line('O', "K", 1);
+    } else if (btl[1] == '0' && txing) {
+        tail_out();
+        tx_stop();
+        bt_line('O', "K", 1);
+    } else
+        bt_line('E', "RR", 2);
+}
+```
+
+Add `P` to the `sane` test, and a PTT button to `link.html`. The phone then keys the radio and the
+phone's own speaker and microphone are used from the app. This is useful (a phone as a remote control),
+but it is **not** a radio speaker mic: the phone's microphone does not reach the transmitter.
+
+---
+
+## Part 4 — Notes for your 4819 radio
+
+- Leave **Settings → Chip** on **Auto**. `cp4819` then follows the chip ID and uses the FD6818 set-up.
+  Setting 4829 on a 4819 radio gives the wrong audio and squelch words.
+- The 4819 keeps the noise word `0x4F = 0x302F` (`sq_set()`, `main.c:1374`). A scan that changes the
+  squelch threshold per band must not rewrite `0x4F`; only `0x78` changes.
+- The default sound on a 4819 is **Classic** (`snd_wx`, `main.c:1085`). The "Clear" option is the
+  4829's sound. If the audio sounds thin after a scan change, check this first.
+- Microphone gain is the low six bits of `0x7D` (`mic_gain()`), or the radio's own calibration byte from
+  the memory chip when it is valid. A BT module that feeds the radio's microphone input uses the same
+  gain, so no new setting is needed.
+
+---
+
+## Part 5 — How to check the changes
+
+1. `cd src && sh build.sh`. The image must stay at or below 120 blocks (122,880 bytes). 9.0 is full, so
+   check the size after every edit.
+2. Time a full scan of a 1000-channel list before and after. Use a stopwatch, and the serial `#st` line
+   for the frequency. Do not trust a code estimate.
+3. Check that the scan still stops on: a repeater with a CTCSS tone, a DCS channel, and a channel with
+   `CH_SKIP`. These are the three cases the 9.0 scan was fixed for (`CHANGELOG.md:7`, `:17`).
+4. Check that the scan does not stop on noise at squelch 1–2 on 2 m and 70 cm. The 4819 factory squelch
+   is the sensitive part.
+5. For the BT mic, test on the bench first: the 2-pin jack dongle (Option A) proves the audio path and
+   the talk line before any board work.
+
+---
+
+## Part 6 — Review of the applied changes (9.1)
+
+The four changes (S1, S2, S3, S5) were read again against the code they touch. Four faults were found
+and fixed. The image still builds: **122,856 bytes of 122,880** (24 bytes free, clang 19).
+
+**R1 — a tone channel broke the next plain channel.** `rf_tune()` writes the chip's tone and DCS words
+(`0x51`, `0x07`, `0x52`, `0x24`); `rf_hop()` does not. The fast tune was chosen by the *new* channel
+alone, so after a CTCSS or DCS channel the next plain channel still ran with the old tone detector
+set. On the factory squelch the chip then keeps the squelch shut, and the scan skips that channel.
+Fix: `rf_tune()` now records whether it left a plain channel (`rf_plain`), and the fast tune is used
+only when the channel before and the channel now are both plain. AM and a channel's own receive mode
+have the same problem and are covered by the same test.
+
+**R2 — a VFO scan froze.** The fast tune only changes the frequency for channel mode. Started in VFO,
+the scan stayed on one frequency and never moved. (`#` in FM broadcast runs the FM seek, not this scan.)
+Fix: `scan_tune()` steps a VFO with `move(1)`, as 9.0 did.
+
+**R3 — the display never updated during a scan.** S5 removed the repaint per hop, and nothing else
+painted. Fix: the frequency and name are painted every 32 hops (about twice a second).
+
+**R4 — VOX could key on the scan.** `rf_tune()` sets `vox_hold = 120` on every channel change, which
+keeps VOX quiet. The fast tune did not, so the microphone could start a transmission while the scan
+hopped. Fix: the fast tune sets `vox_hold` too.
+
+Also changed: the settle after a hop is 3 looks with the factory squelch and 1 with Classic
+(`sq_fac ? 3 : 1`), not 1 for both. The 4819's own squelch decision needs longer than the RSSI reading.
+
+**Not tested:** the scan speed, and the tone, DCS, skip and priority behaviour are still unmeasured.
+They need the radio. See Part 5, items 2 to 4. The image has only 24 bytes free with clang 19: the CI
+compiler (clang 18) made the 9.0 image 112 bytes larger, so a CI build may not fit.
