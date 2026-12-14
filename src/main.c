@@ -837,8 +837,8 @@ static inline const WxCfg *wxcfg(void)
     return p;
 }
 #define RX_LOCK (wxcfg()->flags & 1u)
-#define FW_VER "9.0"
-#define FW_TAG ""                                  /* test build letter ("" for a release) */
+#define FW_VER "9.1"
+#define FW_TAG "s"                                 /* test build letter ("" for a release): 9.1s, the scan build */
 static uint32_t ch_hide(uint32_t i);
 static void pal_load(void);
 static uint16_t crc16x(const uint8_t *p, uint32_t n);
@@ -2785,6 +2785,7 @@ static void scan_list_build(void)
 static void scan_tune(void)
 {
     uint32_t was = rf_plain;
+    rev = 0;                                       /* 9.1: a hop listens on the channel's own frequency, not a repeater's input */
     if (mode != M_CH) {                            /* VFO: step it, as before */
         move(1);
         return;

@@ -346,8 +346,8 @@ but it is **not** a radio speaker mic: the phone's microphone does not reach the
 
 ## Part 6 — Review of the applied changes (9.1)
 
-The four changes (S1, S2, S3, S5) were read again against the code they touch. Four faults were found
-and fixed. The image still builds: **122,856 bytes of 122,880** (24 bytes free, clang 19).
+The four changes (S1, S2, S3, S5) were read again against the code they touch. Five faults were found
+and fixed. The image still builds: **122,876 bytes of 122,880** (4 bytes free, clang 19).
 
 **R1 — a tone channel broke the next plain channel.** `rf_tune()` writes the chip's tone and DCS words
 (`0x51`, `0x07`, `0x52`, `0x24`); `rf_hop()` does not. The fast tune was chosen by the *new* channel
@@ -368,9 +368,18 @@ painted. Fix: the frequency and name are painted every 32 hops (about twice a se
 keeps VOX quiet. The fast tune did not, so the microphone could start a transmission while the scan
 hopped. Fix: the fast tune sets `vox_hold` too.
 
+**R5 — a scan started with Reverse on listened on the wrong frequency.** `rev` stayed set, so `rxf()`
+gave the repeater's input on every fast hop, while the screen showed the output. 9.0 cleared `rev` in
+`retune()` on every hop. Fix: `scan_tune()` clears `rev`.
+
 Also changed: the settle after a hop is 3 looks with the factory squelch and 1 with Classic
 (`sq_fac ? 3 : 1`), not 1 for both. The 4819's own squelch decision needs longer than the RSSI reading.
 
 **Not tested:** the scan speed, and the tone, DCS, skip and priority behaviour are still unmeasured.
-They need the radio. See Part 5, items 2 to 4. The image has only 24 bytes free with clang 19: the CI
-compiler (clang 18) made the 9.0 image 112 bytes larger, so a CI build may not fit.
+They need the radio. See Part 5, items 2 to 4. The image has only 4 bytes free with clang 19: the CI
+compiler (clang 18) made the 9.0 image 112 bytes larger, so a CI build very likely will not fit.
+
+**The 9.1s build.** `FW_VER` is `9.1` and `FW_TAG` is `s`, so the radio, the Serial line (`#wx fw=9.1`)
+and Bluetooth say 9.1s in About. The file is `firmware/wavex-uv32-9.1s.bin`, 122,876 bytes
+(sha256 `798113ce83a18000d6bd67eeaea3232982ecf388d5c2f13cad5f5234f1f935bc`). The tag shows in the About
+line only; the start-up screen and the Bluetooth hello show `9.1`.
