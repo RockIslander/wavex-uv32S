@@ -456,10 +456,10 @@ scan (the bars should follow each channel's noise and the held signal).
 meter showed S9+10 noise where the user expects S3-S5. `s_meter_value()` now subtracts 84 raw counts
 (42 dB) from the reading before `s_of()`; the squelch still uses the raw `rssi`. The home twelve-bar meter,
 the four small bars, the S-level text, the S-meter app (needle, S-level, dBm, peak and the `sig` number),
-the range scanner's S-levels, the signal hunter and the scope's dBm all use the corrected reading. The
-heard log's green mark moves with it. `FW_VER` is `9.5` and `FW_TAG` is `s`; the file is
-`firmware/wavex-uv32-9.5s.bin`, 115,644 bytes (CRC `0x6738`, sha256
-`8188b2596d2e9d82f1630bf5c76c91862a05259af7bf9cdd440eaee399f56394`), with 7,236 bytes free. Two builds
+the range scanner's S-levels, the signal hunter, the scope's dBm, the Bluetooth status and the PC link
+app's S-meter all use the corrected reading. The heard log's green mark moves with it. `FW_VER` is `9.5` and `FW_TAG` is `s`; the file is
+`firmware/wavex-uv32-9.5s.bin`, 115,648 bytes (CRC `0x913C`, sha256
+`eb93502fbc90aa0ad25711ea9f2f2f1a48fd61549291f49ad5ed4a45402de12b`), with 7,232 bytes free. Two builds
 were identical.
 
 **Not tested:** the meter needs the radio: an empty channel (should read about S3-S5), a weak signal and a

@@ -39,7 +39,7 @@ The radio also sends on its own:
 S;hz;name;bars;open;tx;bat%;lat,lon;mode;chan;level;sql;scan;dual;screen
 ```
 
-`mode` is `C` channel, `V` VFO or `F` FM broadcast; `chan` is 1-based; `level` is the raw signal reading; `open`, `tx`, `scan`, `dual` are 0/1; `screen` is which screen is up (0 = home).
+`mode` is `C` channel, `V` VFO or `F` FM broadcast; `chan` is 1-based; `bars` is the S-level (0-13) and `level` is the corrected signal reading (the same value the radio's meter uses); `open`, `tx`, `scan`, `dual` are 0/1; `screen` is which screen is up (0 = home).
 
 ### Channel lines
 

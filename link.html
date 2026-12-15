@@ -410,13 +410,13 @@ function parseFreq(s) {                          // "462.5625", "146.52", "46256
   if (v < 1000) v = Math.round(v * 1e6); else if (v < 1e6) v = Math.round(v * 1e3);
   return v >= 18e6 && v <= 999e6 ? Math.round(v) : 0;
 }
-function sText(v) {                              // radio level -> S units (S9 = level 134 = -73 dBm, 6 dB per S)
+function sText(v) {                              // radio level -> S units (S9 = level 134 = -93 dBm, 6 dB per S)
   if (v < 38) return 'S0';
   if (v < 134) return 'S' + Math.floor((v - 26) / 12);
   const over = Math.round((v - 134) / 20) * 10;
   return over ? 'S9+' + over : 'S9';
 }
-const dBm = v => Math.round(v / 2 - 140);
+const dBm = v => Math.round(v / 2 - 160);
 
 // ---------------------------------------------------------------- connection
 function setConn(kind, text) {

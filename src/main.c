@@ -2575,6 +2575,7 @@ static void draw_info(void)
    the user expects S3-S5), so the meter subtracts S_METER_OFFSET before it calls s_of(). The squelch
    still uses the raw reading. */
 #define S_METER_OFFSET 84u
+#define S_METER_STRONG 234u                        /* raw reading the heard log marks green (150 + the offset) */
 static uint32_t s_meter_value(uint32_t v)
 {
     return v > S_METER_OFFSET ? v - S_METER_OFFSET : 0;
@@ -3415,7 +3416,7 @@ static void sm_open(void)
 {
     static const uint8_t lab[8] = { 38, 62, 86, 110, 134, 174, 214, 254 };
     static const char *const txt[8] = { "1", "3", "5", "7", "9", "+20", "+40", "+60" };
-    uint32_t x, y;
+    uint32_t x, y, v;
     in_menu = SCR_SMTR;
     lcd_clear();
     status_top(s_level());
@@ -3437,8 +3438,9 @@ static void sm_open(void)
             big |= lab[i] == v;
         sm_ray(sm_angle(v), big ? 122u : 127u, 133, v > 134u ? C_RED : C_TEXT, 2);
     }
-    sm_ang = sm_angle(s_meter_value(rssi));
-    sm_avg = (uint16_t)(s_meter_value(rssi) << 3);
+    v = s_meter_value(rssi);
+    sm_ang = sm_angle(v);
+    sm_avg = (uint16_t)(v << 3);
     sm_ref = 0;
     sm_peak = sm_hold = 0;
     sm_shown = 0xFFFFu;
@@ -7562,7 +7564,7 @@ static void bt_status(void)                        /* S;hz;name;S units;open;tx;
     put(';');
     bt_dec(mode == M_CH ? ch + 1u : mode == M_VFO ? chan_at(freq) : 0);
     put(';');
-    bt_dec(mode == M_FM ? 0 : rssi);
+    bt_dec(mode == M_FM ? 0 : s_meter_value(rssi));
     put(';');
     bt_dec(sql);
     put(';');
@@ -9886,7 +9888,7 @@ static void hl_draw(void)
         }
         ln_num(16, e.dur > 999u ? 999u : e.dur, 3, ' ');
         ln[19] = 's';
-        text(&F_MED, 4, y, ln, e.rssi >= 150u + S_METER_OFFSET ? C_GREEN : C_TEXT, C_BG);
+        text(&F_MED, 4, y, ln, e.rssi >= S_METER_STRONG ? C_GREEN : C_TEXT, C_BG);
         n++;
     }
     if (!n)

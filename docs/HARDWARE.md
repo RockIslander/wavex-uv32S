@@ -92,7 +92,7 @@ Everything WaveX writes is in `0x170000`–`0x1FFFFF`, which was empty on the ra
 
 - Radio chip register-compatible with the Beken BK4819 family, on a 3-wire bus: PC13 clock, PC14 data, PC15 select.
 - PC0 / PC3 receive paths, PC1 UHF / PC2 VHF transmit paths, PC4 speaker amplifier, PC6 red transmit lamp, PC7 receive lamp.
-- Useful registers: `0x30` power/mode, `0x38`/`0x39` frequency (10 Hz units), `0x43` receive filter (`0x3028` wide, `0x4048` narrow), `0x47` audio, `0x67` signal strength (the meter shows value/2 − 140 as dBm; not calibrated against a signal generator), `0x68` measured CTCSS (bit 15 clear = found, low 13 bits ≈ Hz × 20.65), `0x0C` status, `0x36` PA bias/gain.
+- Useful registers: `0x30` power/mode, `0x38`/`0x39` frequency (10 Hz units), `0x43` receive filter (`0x3028` wide, `0x4048` narrow), `0x47` audio, `0x67` signal strength (the meter shows value/2 − 160 as dBm; from 9.5s it subtracts a fixed 42 dB calibration offset, so the noise floor reads about S3–S5; not calibrated against a signal generator), `0x68` measured CTCSS (bit 15 clear = found, low 13 bits ≈ Hz × 20.65), `0x0C` status, `0x36` PA bias/gain.
 
 ## Squelch, the way the factory program does it
 
