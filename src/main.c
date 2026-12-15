@@ -4317,17 +4317,17 @@ static void moff_reading(void)
         return;
     moff_shown = show;
     lcd_rect(0, 90, WIDTH, 130, C_BG);
-    ln_clear(21);
     ln[0] = 'S';
     ln[1] = (char)('0' + (lv > 9u ? 9u : lv));
-    if (lv > 9u) { ln[2] = '+'; ln_num(3, (lv - 9u) * 10u, 2, '0'); }
+    if (lv > 9u) { ln[2] = '+'; ln_num(3, (lv - 9u) * 10u, 2, '0'); ln[5] = 0; }
+    else ln[2] = 0;
     text_c(&F_MED, 96, ln, C_TEXT, C_BG);
-    ln_clear(21);
     {
         uint32_t r = half < 160u ? 160u - half : 0u;
         ln[0] = '-';
         ln_num(1, r, r > 99u ? 3u : 2u, '0');
-        ln_str(r > 99u ? 4u : 3u, " dBm");
+        if (r > 99u) { ln_str(4, " dBm"); ln[8] = 0; }
+        else { ln_str(3, " dBm"); ln[7] = 0; }
     }
     text_c(&F_MED, 150, ln, C_DIM, C_BG);
     lcd_rect(20, 190, 200, 20, C_TILE);
@@ -4337,10 +4337,10 @@ static void moff_draw(void)
 {
     uint32_t d = meter_offset_db;
     lcd_rect(0, 50, WIDTH, 230, C_BG);
-    ln_clear(21);
     ln_str(0, "Offset ");
     ln_num(7, d, 2, ' ');
     ln_str(10, " dB");
+    ln[13] = 0;
     text_c(&F_MED, 60, ln, C_TEXT, C_BG);
     moff_shown = 0xFFFFFFFFu;
     moff_reading();

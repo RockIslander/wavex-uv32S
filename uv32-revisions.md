@@ -472,8 +472,8 @@ strong one. The offset is a fixed calibration; if the noise reads too low or too
 `meter_offset_db * 2` raw counts, so every display that follows the meter (home bars, S-level text, S-meter
 app, scan results, Scope, Hunt, heard log, Bluetooth status and the PC link app) follows the setting. The
 squelch still uses the raw reading. `FW_VER` is `9.6` and `FW_TAG` is `s`; the file is
-`firmware/wavex-uv32-9.6s.bin`, 116,360 bytes (CRC `0x620B`, sha256
-`9c17e574be834c8b9bcae1d26a7be374e8312fd06541ac0b01f54b6645725d56`), with 6,520 bytes free. Two builds
+`firmware/wavex-uv32-9.6s.bin`, 116,376 bytes (CRC `0x973E`, sha256
+`4ce7399ee1859537ff84a4f90c737e6928258890f5b1abd8de4f1519b764f667`), with 6,504 bytes free. Two builds
 were identical.
 
 **Not tested:** the page needs the radio: the offset changes the reading at once, the setting is kept after
