@@ -465,3 +465,16 @@ were identical.
 **Not tested:** the meter needs the radio: an empty channel (should read about S3-S5), a weak signal and a
 strong one. The offset is a fixed calibration; if the noise reads too low or too high, change
 `S_METER_OFFSET` in `src/main.c`.
+
+**The 9.6s build.** The signal meter offset is a setting. Settings > S-meter opens a page with the offset
+(0-60 dB, default 42) and the live noise reading: S-level, dBm and a bar. Up/Down or the knob changes it by
+1 dB, P1/P2 by 1 dB, OK or Back saves it in the offsets page (`SMTR_WORD`, dB + 1). `s_meter_value()` uses
+`meter_offset_db * 2` raw counts, so every display that follows the meter (home bars, S-level text, S-meter
+app, scan results, Scope, Hunt, heard log, Bluetooth status and the PC link app) follows the setting. The
+squelch still uses the raw reading. `FW_VER` is `9.6` and `FW_TAG` is `s`; the file is
+`firmware/wavex-uv32-9.6s.bin`, 116,360 bytes (CRC `0x620B`, sha256
+`9c17e574be834c8b9bcae1d26a7be374e8312fd06541ac0b01f54b6645725d56`), with 6,520 bytes free. Two builds
+were identical.
+
+**Not tested:** the page needs the radio: the offset changes the reading at once, the setting is kept after
+power off, and the squelch still behaves as before.

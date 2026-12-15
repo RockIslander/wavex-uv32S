@@ -447,6 +447,7 @@ Open: <kbd>OK</kbd>, <kbd>Down</kbd> to the bottom row, <kbd>P2</kbd> to the gea
 | Beep | Off, Keys (a beep per key), Talk (a chirp before you transmit), Both. |
 | DCS TX | DCS codes sent Normal or Invert. |
 | Brightness | Its own page: 5 to 100 % with the knob, <kbd>Up</kbd> / <kbd>Down</kbd> or <kbd>P1</kbd> / <kbd>P2</kbd>. |
+| S-meter | Its own page: the meter offset, 0 to 60 dB (default 42 dB), with the live noise reading. |
 | Start-up | Only after a Studio start-up picture was sent: back to the WaveX start-up screen (press twice). |
 
 <table>

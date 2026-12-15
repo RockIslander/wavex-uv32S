@@ -837,8 +837,8 @@ static inline const WxCfg *wxcfg(void)
     return p;
 }
 #define RX_LOCK (wxcfg()->flags & 1u)
-#define FW_VER "9.5"
-#define FW_TAG "s"                                 /* test build letter ("" for a release): 9.5s, the meter calibration build */
+#define FW_VER "9.6"
+#define FW_TAG "s"                                 /* test build letter ("" for a release): 9.6s, the meter offset setting */
 static uint32_t ch_hide(uint32_t i);
 static void pal_load(void);
 static uint16_t crc16x(const uint8_t *p, uint32_t n);
@@ -883,6 +883,7 @@ static uint8_t bri, boot_ask;                  /* bri: percent, 0 = never set = 
 static uint32_t xw_erase(uint32_t a);
 static void bri_open(void);
 static void bri_key(uint32_t k);
+static void moff_key(uint32_t k);
 static void pal_load(void);
 static void hw_release(void);
 /* 8.5e: My position, typed in the GPS app (P2) or taken from a fix there: used when there is no GPS fix
@@ -1077,6 +1078,7 @@ static uint8_t cal_mic, cal_dcs, cal_ok;           /* 9.0: this radio's own fact
 static uint8_t beep_m, dcs_inv;                    /* 9.0: Settings > Beep (bit 0 keys, bit 1 talk permit); Settings > DCS TX: 1 = inverted */
 #define BEEP_WORD 238u
 #define SQT_WORD 240u                              /* 9.0: 1 = this radio has had its start on the Factory squelch */
+#define SMTR_WORD 241u                             /* 9.6: Settings > S-meter offset, dB + 1 (0xFFFF = 42 dB) */
 #define DCSI_WORD 239u
 #define MIC_GAIN  0x1Cu                           /* register 0x7D, low six bits: a UV-32's own calibration value
                                                      (8.5; up to 8.4c the chip's start-up value 0x12, which is about 5 dB
@@ -2026,6 +2028,7 @@ static void bt_check(void);
 static void menu_draw(void);
 static void on_key(uint32_t k);
 static void sm_open(void);
+static void moff_open(void);
 static void fc_open(void);
 static void ck_open(void);
 static void ck_key(uint32_t k);
@@ -2041,6 +2044,7 @@ static void hl_heard(uint32_t open);
 static uint16_t hl_pk;
 static uint32_t ck_ring;
 static void sm_update(void);
+static void moff_update(void);
 static void sm_title(void);
 static uint32_t sm_peak;
 static void half_disc(uint32_t cx, uint32_t cy, uint32_t r, uint32_t color, uint32_t full);
@@ -2572,13 +2576,16 @@ static void draw_info(void)
    against a signal generator on this radio). S9 = -93 dBm, 6 dB per S-unit below it, then +10 dB steps:
    level 0-9 = S0-S9, 10-13 = S9+10 ... S9+40.
    9.5: the radio's noise floor reads about 42 dB high on this scale (S9+10 on an empty channel where
-   the user expects S3-S5), so the meter subtracts S_METER_OFFSET before it calls s_of(). The squelch
-   still uses the raw reading. */
-#define S_METER_OFFSET 84u
-#define S_METER_STRONG 234u                        /* raw reading the heard log marks green (150 + the offset) */
+   the user expects S3-S5), so the meter subtracts an offset before it calls s_of(). 9.6: Settings >
+   S-meter sets that offset in dB, 0-60, default 42; each dB is two raw counts. The squelch still uses
+   the raw reading. */
+#define S_METER_OFFSET_DEF 42u
+static uint8_t meter_offset_db;
+#define S_METER_STRONG (150u + (uint32_t)meter_offset_db * 2u)   /* raw reading the heard log marks green */
 static uint32_t s_meter_value(uint32_t v)
 {
-    return v > S_METER_OFFSET ? v - S_METER_OFFSET : 0;
+    uint32_t off = (uint32_t)meter_offset_db * 2u;
+    return v > off ? v - off : 0;
 }
 static uint32_t s_of(uint32_t v)
 {
@@ -2593,8 +2600,8 @@ static uint32_t s_of(uint32_t v)
 
 /* The meter always follows the chip's reading (0x67), also with the Factory squelch shut and while a scan
    looks for a signal: the noise floor shows as its low S-level. Up to 9.3 the meter read S0 whenever the
-   Factory squelch was shut or a scan was running, so the bars went dark on noise. 9.5 subtracts the meter
-   offset so the noise floor reads S3-S5. */
+   Factory squelch was shut or a scan was running, so the bars went dark on noise. 9.5/9.6 subtracts the
+   meter offset (Settings > S-meter) so the noise floor reads S3-S5. */
 static uint32_t s_level(void)
 {
     return s_of(s_meter_value(rssi));
@@ -3156,7 +3163,7 @@ static void set_flush(void)
 
 static void ab_switch(void);
 /* ---- tools: signal hunter and spectrum ----------------------------------------------------------- */
-enum { SCR_HOME, SCR_MENU, SCR_HUNT, SCR_SPEC, SCR_APPS, SCR_GPS, SCR_RANGE, SCR_FLAP, SCR_WPT, SCR_SNAKE, SCR_TEXT, SCR_TET, SCR_DTMF, SCR_PAC, SCR_SAT, SCR_APRS, SCR_SMTR, SCR_OFFS, SCR_RPT, SCR_HW, SCR_FC, SCR_CLK, SCR_TOOLS, SCR_LOG, SCR_CW, SCR_REG, SCR_CHK, SCR_CHM, SCR_PAGER, SCR_BRI };   /* values of in_menu: which screen is up */
+enum { SCR_HOME, SCR_MENU, SCR_HUNT, SCR_SPEC, SCR_APPS, SCR_GPS, SCR_RANGE, SCR_FLAP, SCR_WPT, SCR_SNAKE, SCR_TEXT, SCR_TET, SCR_DTMF, SCR_PAC, SCR_SAT, SCR_APRS, SCR_SMTR, SCR_OFFS, SCR_RPT, SCR_HW, SCR_FC, SCR_CLK, SCR_TOOLS, SCR_LOG, SCR_CW, SCR_REG, SCR_CHK, SCR_CHM, SCR_PAGER, SCR_BRI, SCR_MOFF };   /* values of in_menu: which screen is up */
 static void set_mode(uint32_t m);
 static void home_draw(void);
 static void move(uint32_t up);
@@ -3547,6 +3554,8 @@ static void hl_close(void);
 static void tool_close(void)
 {
     st_txf = 0;
+    if (in_menu == SCR_MOFF)
+        of_put(SMTR_WORD, meter_offset_db + 1u);
     if (in_menu == SCR_HW)
         hw_release();
     if (in_menu == SCR_LOG)
@@ -3611,7 +3620,7 @@ static void tool_key(uint32_t k, uint32_t back, uint32_t ok, uint32_t up, uint32
 }
 
 /* ---- menu ------------------------------------------------------------------------------------ */
-enum { MI_BT, MI_MODE, MI_OFFS, MI_SQL, MI_STEP, MI_DEMOD, MI_FMW, MI_MON, MI_SIZE, MI_COLOR, MI_BATT, MI_GPS, MI_TZ, MI_SAVER, MI_CLOSE, MI_CTCSS, MI_DCS, MI_BL, MI_SPEAK, MI_SCAN, MI_SKIPS, MI_WX, MI_SQT, MI_ROGER, MI_MDC, MI_CID, MI_BURST, MI_BUSY, MI_TAIL, MI_VOX, MI_WIDE, MI_AUDIO, MI_TXOFF, MI_CHIP, MI_MIC, MI_SOUND, MI_KNOB, MI_BEEP, MI_DCSI, MI_BRI, MI_BOOT, MI_COUNT, MI_BACKUP, MI_VOICE };
+enum { MI_BT, MI_MODE, MI_OFFS, MI_SQL, MI_STEP, MI_DEMOD, MI_FMW, MI_MON, MI_SIZE, MI_COLOR, MI_BATT, MI_GPS, MI_TZ, MI_SAVER, MI_CLOSE, MI_CTCSS, MI_DCS, MI_BL, MI_SPEAK, MI_SCAN, MI_SKIPS, MI_WX, MI_SQT, MI_ROGER, MI_MDC, MI_CID, MI_BURST, MI_BUSY, MI_TAIL, MI_VOX, MI_WIDE, MI_AUDIO, MI_TXOFF, MI_CHIP, MI_MIC, MI_SOUND, MI_KNOB, MI_BEEP, MI_DCSI, MI_BRI, MI_SMTR, MI_BOOT, MI_COUNT, MI_BACKUP, MI_VOICE };
 #define MI_N ((stu_fl & 0x7Fu) ? (uint32_t)MI_COUNT : (uint32_t)MI_BOOT)   /* 8.5e: Start-up shows only while there is a Studio screen to remove */
 #define MENU_ROWS 5u
 #define MENU_Y 56u
@@ -3681,10 +3690,10 @@ static void menu_paint(uint32_t g, uint32_t ic, uint32_t my, uint32_t lx1, uint3
 
 static void menu_row(uint32_t i)
 {
-    static const char *const label[MI_COUNT] = { "Bluetooth", "Mode", "Offset", "Squelch", "Step", "Modulation", "FM watch", "Monitor", "Size", "Colour", "TX power", "GPS", "Zone", "Saver", "Prio", "CTCSS", "DCS", "Light", "Speak", "Scan", "Skips", "WX alert", "Sq", "Roger", "MDC ID", "Caller ID", "1750 Hz", "Busy lock", "Tail cut", "VOX", "Wide RX", "Audio", "TX", "Chip", "Mic", "Sound", "Top knob", "Beep", "DCS TX", "Brightness", "Start-up" };
+    static const char *const label[MI_COUNT] = { "Bluetooth", "Mode", "Offset", "Squelch", "Step", "Modulation", "FM watch", "Monitor", "Size", "Colour", "TX power", "GPS", "Zone", "Saver", "Prio", "CTCSS", "DCS", "Light", "Speak", "Scan", "Skips", "WX alert", "Sq", "Roger", "MDC ID", "Caller ID", "1750 Hz", "Busy lock", "Tail cut", "VOX", "Wide RX", "Audio", "TX", "Chip", "Mic", "Sound", "Top knob", "Beep", "DCS TX", "Brightness", "S-meter", "Start-up" };
     static const char *const color[] = { "Cyan", "Green", "Yellow", "White", "Blue", "Studio", "AU Light" };
-    static const uint16_t ico[MI_COUNT] = { C_BLUE, C_BLUE, C_ORNG, C_BLUE, C_GREEN, C_RED, C_BLUE, C_DIM, C_PURP, C_ORNG, C_ORNG, C_BLUE, C_GREEN, C_GREEN, C_RED, C_PURP, C_PURP, C_PURP, C_GREEN, C_GREEN, C_DIM, C_RED, C_BLUE, C_GREEN, C_ORNG, C_ORNG, C_BLUE, C_RED, C_PURP, C_GREEN, C_CYAN, C_RED, [MI_CHIP] = C_CYAN, [MI_MIC] = C_ORNG, [MI_SOUND] = C_GREEN, [MI_KNOB] = C_BLUE, [MI_BEEP] = C_GREEN, [MI_DCSI] = C_PURP, [MI_BRI] = C_YEL, [MI_BOOT] = C_PURP };
-    static const uint8_t glyph[MI_COUNT] = { 0, 0, 5, 1, 5, 6, 6, 3, 5, 14, 0, 7, 2, 13, 10, 12, 12, 13, 11, 5, 10, 6, 1, 11, 0, 0, 11, 10, 12, 11, 6, 0, [MI_CHIP] = 6, [MI_MIC] = 11, [MI_SOUND] = 11, [MI_KNOB] = 5, [MI_BEEP] = 11, [MI_DCSI] = 12, [MI_BRI] = 13, [MI_BOOT] = 0 };   /* 9.2: the four game marks are gone from the icon set */
+    static const uint16_t ico[MI_COUNT] = { C_BLUE, C_BLUE, C_ORNG, C_BLUE, C_GREEN, C_RED, C_BLUE, C_DIM, C_PURP, C_ORNG, C_ORNG, C_BLUE, C_GREEN, C_GREEN, C_RED, C_PURP, C_PURP, C_PURP, C_GREEN, C_GREEN, C_DIM, C_RED, C_BLUE, C_GREEN, C_ORNG, C_ORNG, C_BLUE, C_RED, C_PURP, C_GREEN, C_CYAN, C_RED, [MI_CHIP] = C_CYAN, [MI_MIC] = C_ORNG, [MI_SOUND] = C_GREEN, [MI_KNOB] = C_BLUE, [MI_BEEP] = C_GREEN, [MI_DCSI] = C_PURP, [MI_BRI] = C_YEL, [MI_SMTR] = C_YEL, [MI_BOOT] = C_PURP };
+    static const uint8_t glyph[MI_COUNT] = { 0, 0, 5, 1, 5, 6, 6, 3, 5, 14, 0, 7, 2, 13, 10, 12, 12, 13, 11, 5, 10, 6, 1, 11, 0, 0, 11, 10, 12, 11, 6, 0, [MI_CHIP] = 6, [MI_MIC] = 11, [MI_SOUND] = 11, [MI_KNOB] = 5, [MI_BEEP] = 11, [MI_DCSI] = 12, [MI_BRI] = 13, [MI_SMTR] = 5, [MI_BOOT] = 0 };   /* 9.2: the four game marks are gone from the icon set */
     uint32_t sel = i == menu_i, bg = sel ? C_SELR : C_TILE, n = 0;
     const char *v = "";
     char num[10] = { 0 };
@@ -3769,6 +3778,10 @@ static void menu_row(uint32_t i)
                      if (p >= 100u) { v = "100%"; break; }
                      if (t) num[k++] = (char)('0' + t);
                      num[k++] = (char)('0' + r); num[k++] = '%'; num[k] = 0; v = num; break; }
+    case MI_SMTR:  { uint32_t d = meter_offset_db, r, t = udiv(d, 10, &r), k = 0;
+                     if (t) num[k++] = (char)('0' + t);
+                     num[k++] = (char)('0' + r);
+                     num[k++] = ' '; num[k++] = 'd'; num[k++] = 'B'; num[k] = 0; v = num; break; }
     case MI_BOOT:  v = boot_ask ? "Press again" : (stu_fl & 0x7Fu) ? "Studio" : "WaveX"; break;
     case MI_SOUND: v = snd_wx ? "Classic" : "Clear"; break;
     case MI_MIC:   num[0] = (char)('0' + mic_level()); num[1] = 0; v = MIC_AUTO ? "Auto" : num; break;
@@ -4157,6 +4170,9 @@ static void menu_change(uint32_t more)
     case MI_BRI:                                   /* 8.5e: its own page (knob, Up/Down, P1/P2) */
         bri_open();
         return;
+    case MI_SMTR:                                  /* 9.6: its own page, with the live noise reading */
+        moff_open();
+        return;
     case MI_SOUND:                                 /* 8.5a: WaveX or the DM-32's audio words (FD6818B radios) */
         snd_pref = snd_wx ? 2u : 1u;               /* 8.5b: both chips */
         of_put(SND_WORD, snd_pref);
@@ -4289,6 +4305,78 @@ static void bri_key(uint32_t k)
         return;
     bl_on();
     bri_draw();
+}
+
+/* 9.6: Settings > S-meter: the meter offset, 0-60 dB, with the live noise reading so it can be set
+   against an empty channel. Each dB is two raw counts; the squelch is not changed. */
+static uint32_t moff_shown;
+static void moff_reading(void)
+{
+    uint32_t lv = s_level(), v = s_meter_value(rssi), half = v >> 1, show = lv | (half << 8);
+    if (show == moff_shown)
+        return;
+    moff_shown = show;
+    lcd_rect(0, 90, WIDTH, 130, C_BG);
+    ln_clear(21);
+    ln[0] = 'S';
+    ln[1] = (char)('0' + (lv > 9u ? 9u : lv));
+    if (lv > 9u) { ln[2] = '+'; ln_num(3, (lv - 9u) * 10u, 2, '0'); }
+    text_c(&F_MED, 96, ln, C_TEXT, C_BG);
+    ln_clear(21);
+    {
+        uint32_t r = half < 160u ? 160u - half : 0u;
+        ln[0] = '-';
+        ln_num(1, r, r > 99u ? 3u : 2u, '0');
+        ln_str(r > 99u ? 4u : 3u, " dBm");
+    }
+    text_c(&F_MED, 150, ln, C_DIM, C_BG);
+    lcd_rect(20, 190, 200, 20, C_TILE);
+    lcd_rect(20, 190, lv > 12u ? 200u : lv * 16u, 20, C_GREEN);
+}
+static void moff_draw(void)
+{
+    uint32_t d = meter_offset_db;
+    lcd_rect(0, 50, WIDTH, 230, C_BG);
+    ln_clear(21);
+    ln_str(0, "Offset ");
+    ln_num(7, d, 2, ' ');
+    ln_str(10, " dB");
+    text_c(&F_MED, 60, ln, C_TEXT, C_BG);
+    moff_shown = 0xFFFFFFFFu;
+    moff_reading();
+    hint(6, 230, "Up/Down or knob: 1 dB");
+    hint(6, 247, "P1 / P2: less / more");
+    hint(6, 264, "OK or back: done");
+}
+static void moff_open(void)
+{
+    in_menu = SCR_MOFF;
+    tool_bar("S-METER");
+    moff_draw();
+}
+static void moff_key(uint32_t k)
+{
+    if (k == K_OK || k == K_BACK) {
+        of_put(SMTR_WORD, meter_offset_db + 1u);
+        in_menu = SCR_MENU;
+        menu_draw();
+        return;
+    }
+    if ((k == K_UP || k == K_P2) && meter_offset_db < 60u)
+        meter_offset_db++;
+    else if ((k == K_DOWN || k == K_P1) && meter_offset_db > 0u)
+        meter_offset_db--;
+    else
+        return;
+    moff_draw();
+}
+static void moff_update(void)
+{
+    static uint32_t n;
+    if (++n < 10u)
+        return;
+    n = 0;
+    moff_reading();
 }
 
 /* Settings > Tone (the VFO's): # jumps between the tones and the DCS codes; digits type one directly:
@@ -10485,6 +10573,7 @@ static void on_key(uint32_t k)
         else if (in_menu == SCR_TOOLS) tl_key(k);
         else if (in_menu == SCR_CHM) cm_key(k);
         else if (in_menu == SCR_BRI) bri_key(k);
+        else if (in_menu == SCR_MOFF) moff_key(k);
         else if (in_menu == SCR_FC && k == K_OK && fc_same >= 2u && fc_last >= 1800000u && fc_last <= 60000000u) {
             uint32_t r;                            /* 8.5: copy that radio: to the nearest 1.25 kHz, into the VFO; */
             tool_close();                          /* its tone shows up by itself, then the name is asked for */
@@ -11071,6 +11160,7 @@ void main_c(void)
     tz12 = 12;                                    /* UTC until set otherwise (Settings > Zone) */
     saver_off = 1;                                 /* battery saver: off unless switched on in Settings */
     fmw_off = 1u;                                 /* 8.5: FM watch Off unless saved On */
+    meter_offset_db = S_METER_OFFSET_DEF;          /* 9.6: 42 dB until Settings > S-meter says otherwise */
     set_load();                                   /* then whatever was saved last time */
     if (mode == M_CH) {
         if (ch_hide(ch))
@@ -11110,6 +11200,8 @@ void main_c(void)
         }
         if (pg[511] == OF_MAGIC && pg[BRI_WORD] >= 5u && pg[BRI_WORD] <= 100u)
             bri = (uint8_t)pg[BRI_WORD];
+        if (pg[511] == OF_MAGIC && pg[SMTR_WORD] >= 1u && pg[SMTR_WORD] <= 61u)
+            meter_offset_db = (uint8_t)(pg[SMTR_WORD] - 1u);
         if (pg[511] == OF_MAGIC && pg[POS_WORD] != 0xFFFFu) {   /* 8.5e: My position (GPS app, P2) */
             pos_lat = (int32_t)(((uint32_t)pg[POS_WORD] << 16) | pg[POS_WORD + 1u]) - 54000000;
             pos_lon = (int32_t)(((uint32_t)pg[POS_WORD + 2u] << 16) | pg[POS_WORD + 3u]) - 108000000;
@@ -11492,6 +11584,8 @@ void main_c(void)
                         hunt_update();
                     else if (in_menu == SCR_SMTR)
                         sm_update();
+                    else if (in_menu == SCR_MOFF)
+                        moff_update();
                 }
             }
             }
