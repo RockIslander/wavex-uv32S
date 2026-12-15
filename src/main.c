@@ -837,8 +837,8 @@ static inline const WxCfg *wxcfg(void)
     return p;
 }
 #define RX_LOCK (wxcfg()->flags & 1u)
-#define FW_VER "9.4"
-#define FW_TAG "s"                                 /* test build letter ("" for a release): 9.1s, the scan build */
+#define FW_VER "9.5"
+#define FW_TAG "s"                                 /* test build letter ("" for a release): 9.5s, the meter calibration build */
 static uint32_t ch_hide(uint32_t i);
 static void pal_load(void);
 static uint16_t crc16x(const uint8_t *p, uint32_t n);
@@ -2570,7 +2570,15 @@ static void draw_info(void)
 
 /* S-meter. Signal reading to dBm is reading / 2 - 160 (the chip family's rule, not yet checked
    against a signal generator on this radio). S9 = -93 dBm, 6 dB per S-unit below it, then +10 dB steps:
-   level 0-9 = S0-S9, 10-13 = S9+10 ... S9+40. */
+   level 0-9 = S0-S9, 10-13 = S9+10 ... S9+40.
+   9.5: the radio's noise floor reads about 42 dB high on this scale (S9+10 on an empty channel where
+   the user expects S3-S5), so the meter subtracts S_METER_OFFSET before it calls s_of(). The squelch
+   still uses the raw reading. */
+#define S_METER_OFFSET 84u
+static uint32_t s_meter_value(uint32_t v)
+{
+    return v > S_METER_OFFSET ? v - S_METER_OFFSET : 0;
+}
 static uint32_t s_of(uint32_t v)
 {
     uint32_t r, k;
@@ -2584,10 +2592,11 @@ static uint32_t s_of(uint32_t v)
 
 /* The meter always follows the chip's reading (0x67), also with the Factory squelch shut and while a scan
    looks for a signal: the noise floor shows as its low S-level. Up to 9.3 the meter read S0 whenever the
-   Factory squelch was shut or a scan was running, so the bars went dark on noise. */
+   Factory squelch was shut or a scan was running, so the bars went dark on noise. 9.5 subtracts the meter
+   offset so the noise floor reads S3-S5. */
 static uint32_t s_level(void)
 {
-    return s_of(rssi);
+    return s_of(s_meter_value(rssi));
 }
 
 static uint32_t fm_level(void)                    /* 8.2: FM radio bars from the FM chip's own signal reading */
@@ -3181,7 +3190,7 @@ static void freq_line(uint32_t f, uint32_t y, uint32_t color)
     text(&F_MED, 10, y, ln, color, C_BG);
 }
 
-static void dbm_text(uint32_t at, uint32_t level)        /* "-103 dBm" into ln */
+static void dbm_text(uint32_t at, uint32_t level)        /* "-103 dBm" into ln; level is the corrected reading */
 {
     uint32_t half = level >> 1;
     if (half < 160u) {
@@ -3212,19 +3221,19 @@ static void hunt_open(void)
 /* Called after every signal reading (20 ms); redraws five times a second. */
 static void hunt_update(void)
 {
-    uint32_t w, p, half;
-    if (rssi > hunt_peak)
-        hunt_peak = rssi;
+    uint32_t w, p, half, v = s_meter_value(rssi);
+    if (v > hunt_peak)
+        hunt_peak = v;
     if (++hunt_div < 10u)
         return;
     hunt_div = 0;
-    half = rssi >> 1;                              /* the big number: dBm without its minus sign */
+    half = v >> 1;                                 /* the big number: dBm without its minus sign */
     ln_clear(7);
     ln[1] = half < 160u ? '-' : ' ';
     ln_num(2, half < 160u ? 160u - half : half - 160u, 3, ' ');
     text(&F_BIG, 22, 76, ln, C_ACCENT, C_BG);
     text(&F_MED, 180, 104, "dBm", C_DIM, C_BG);
-    w = rssi > 40u ? rssi - 40u : 0;               /* bar: 40 .. 260 across 220 pixels */
+    w = v > 40u ? v - 40u : 0;                     /* bar: 40 .. 260 across 220 pixels */
     if (w > 220u) w = 220u;
     p = hunt_peak > 40u ? hunt_peak - 40u : 0;
     if (p > 219u) p = 219u;
@@ -3297,7 +3306,7 @@ static void spec_step(void)
     if (++sp_wait < 4u)
         return;
     sp_wait = 0;
-    r = rf_read(0x67) & 0x1FFu;
+    r = s_meter_value(rf_read(0x67) & 0x1FFu);
     h = r > 50u ? (r - 50u) >> 2 : 0;
     if (h > SP_H) h = SP_H;
     lcd_rect(SP_X + sp_i * 2u, SP_TOP, 2, SP_H - h, C_BG);
@@ -3336,7 +3345,8 @@ static void t_bg_arm(void);
 /* ---- S-meter: a big needle meter, like the ones on old base stations --------------------------------
    Scale as the bars on home use it (s_of): S1 at 38, six dB an S unit to S9 at 134, then +10 dB every 20
    up to +60 at 254. S0-S9 take the first 60 % of the arc, +10 to +60 the rest. Angles in 1/4096 turn,
-   from 140 degrees (left end) to 40 degrees (right end); sine from the speech table, in between too. */
+   from 140 degrees (left end) to 40 degrees (right end); sine from the speech table, in between too.
+   9.5: the needle and numbers use s_meter_value(rssi), the same corrected reading as the home bars. */
 #define SM_CX 120u
 #define SM_CY 232u
 #define SM_LEN 116u
@@ -3427,8 +3437,8 @@ static void sm_open(void)
             big |= lab[i] == v;
         sm_ray(sm_angle(v), big ? 122u : 127u, 133, v > 134u ? C_RED : C_TEXT, 2);
     }
-    sm_ang = sm_angle(rssi);
-    sm_avg = (uint16_t)(rssi << 3);
+    sm_ang = sm_angle(s_meter_value(rssi));
+    sm_avg = (uint16_t)(s_meter_value(rssi) << 3);
     sm_ref = 0;
     sm_peak = sm_hold = 0;
     sm_shown = 0xFFFFu;
@@ -3436,9 +3446,10 @@ static void sm_open(void)
     half_disc(SM_CX, SM_CY, 9, 0x4208u, 1);
     sm_update();
 }
-/* The bottom line of the S-meter screen: what the squelch works from, five times a second: the reading
-   (register 0x67), the chip's noise and glitch figures (0x65, 0x63) and the chip's own decision (0x0C bit 1;
-   it means something only with Sq = Factory, which gives the chip its thresholds). */
+/* The bottom line of the S-meter screen: what the squelch works from, five times a second: the corrected
+   reading (register 0x67 minus the meter offset), the chip's noise and glitch figures (0x65, 0x63) and the
+   chip's own decision (0x0C bit 1; it means something only with Sq = Factory, which gives the chip its
+   thresholds). */
 static void sm_numbers(void)
 {
     static uint32_t n;
@@ -3455,7 +3466,7 @@ static void sm_numbers(void)
         }
     } else {
         ln_str(0, "sig");
-        ln_num(4, rssi, 3, ' ');
+        ln_num(4, s_meter_value(rssi), 3, ' ');
         ln_str(9, "nz");
         ln_num(12, rf_read(0x65) & 0x7Fu, 3, ' ');
         if (vox_lv) {                              /* 9.0f: with VOX on, the microphone level VOX compares (0-255): the
@@ -3475,7 +3486,7 @@ static void sm_numbers(void)
 }
 static void sm_update(void)
 {
-    uint32_t v = mode == M_FM ? 0 : rssi, t = sm_angle(v), na, r, s, show;
+    uint32_t v = mode == M_FM ? 0 : s_meter_value(rssi), t = sm_angle(v), na, r, s, show;
     sm_numbers();
     na = sm_ang + (t > sm_ang ? udiv(t - sm_ang + 2u, 3, &r) : 0u) - (t < sm_ang ? udiv(sm_ang - t + 2u, 3, &r) : 0u);
     if (na != sm_ang && (na > sm_ang + 5u || na + 5u < sm_ang || na == t)) {     /* move the needle */
@@ -3505,8 +3516,8 @@ static void sm_update(void)
     lcd_rect(0, 255, WIDTH, 24, C_BG);
     text_c(&F_MED, 255, ln, is_open ? C_GREEN : C_TEXT, C_BG);
     ln_clear(26);
-    r = v / 2u;                                    /* dBm = level / 2 - 160, as the S-units, Scope and Hunt use
-                                                      (8.5f, #29: this screen said 140, 20 dB too high) */
+    r = v / 2u;                                    /* dBm = corrected level / 2 - 160, as the S-units, Scope and
+                                                      Hunt use (8.5f, #29: this screen said 140, 20 dB too high) */
     r = r >= 160u ? 0u : 160u - r;
     ln[0] = '-';
     ln_num(1, r, r > 99u ? 3u : 2u, '0');
@@ -5318,7 +5329,7 @@ static void rg_list(void)
         ln_clear(21);
         ln[0] = (char)('1' + i);
         if (hits[i].f) {
-            uint32_t r, lv = s_of(hits[i].level), mhz = udiv(hits[i].f, 100000, &r);
+            uint32_t r, lv = s_of(s_meter_value(hits[i].level)), mhz = udiv(hits[i].f, 100000, &r);
             ln_num(2, mhz, 3, ' ');
             ln[5] = '.';
             ln_num(6, udiv(r, 10, &r), 4, '0');
@@ -9875,7 +9886,7 @@ static void hl_draw(void)
         }
         ln_num(16, e.dur > 999u ? 999u : e.dur, 3, ' ');
         ln[19] = 's';
-        text(&F_MED, 4, y, ln, e.rssi >= 150u ? C_GREEN : C_TEXT, C_BG);
+        text(&F_MED, 4, y, ln, e.rssi >= 150u + S_METER_OFFSET ? C_GREEN : C_TEXT, C_BG);
         n++;
     }
     if (!n)
