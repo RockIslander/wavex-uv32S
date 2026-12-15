@@ -837,7 +837,7 @@ static inline const WxCfg *wxcfg(void)
     return p;
 }
 #define RX_LOCK (wxcfg()->flags & 1u)
-#define FW_VER "9.3"
+#define FW_VER "9.4"
 #define FW_TAG "s"                                 /* test build letter ("" for a release): 9.1s, the scan build */
 static uint32_t ch_hide(uint32_t i);
 static void pal_load(void);
@@ -2582,12 +2582,11 @@ static uint32_t s_of(uint32_t v)
     return 9u + (k > 4u ? 4u : k);
 }
 
+/* The meter always follows the chip's reading (0x67), also with the Factory squelch shut and while a scan
+   looks for a signal: the noise floor shows as its low S-level. Up to 9.3 the meter read S0 whenever the
+   Factory squelch was shut or a scan was running, so the bars went dark on noise. */
 static uint32_t s_level(void)
 {
-    if ((sq_fac || scanning) && !is_open && !mon && sql && mode != M_FM)   /* factory squelch: noise is not shown as a signal;
-                                                      9.0 (#30): nor while a scan runs (each channel's noise made the
-                                                      meter jump at every hop) */
-        return 0;
     return s_of(rssi);
 }
 

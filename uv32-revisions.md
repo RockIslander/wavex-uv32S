@@ -437,3 +437,17 @@ when the radio switched to FM, so the bars stayed still. `FW_VER` is `9.3` and `
 were identical.
 
 **Not tested:** the FM bars need the radio: a strong station, a weak one, and the change as the tuning moves.
+
+**The 9.4s build.** The signal meter is always on. `s_level()` (used by the home twelve-bar meter, the four small
+bars at the top and the S-level text) now returns `s_of(rssi)` with no squelch test. Up to 9.3 it returned 0
+whenever the Factory squelch was shut and no signal was open (`(sq_fac || scanning) && !is_open && !mon && sql`),
+so on an empty channel the bars went dark; while a scan ran they stayed dark too (the 9.0 #30 fix that hid each
+channel's noise at every hop). Both are gone by request: noise now shows as its low S-level, also while a scan
+hops. The FM meter is unchanged, and Classic outside a scan is unchanged; during a scan Classic also shows each
+channel's noise now. The S-meter app already read the raw `rssi` and showed noise. `FW_VER` is `9.4` and
+`FW_TAG` is `s`; the file is `firmware/wavex-uv32-9.4s.bin`, 115,500 bytes
+(CRC `0x1309`, sha256 `a5ef89cde6a57024a170a605df8bd7aa04c4920045975767d7145d9d423faa34`), with 7,380 bytes
+free. Two builds were identical.
+
+**Not tested:** the meter needs the radio: an empty channel with the Factory squelch, a weak signal, and a
+scan (the bars should follow each channel's noise and the held signal).

@@ -40,7 +40,7 @@ The UV-32 has a big colour screen, GPS, Bluetooth, an FM broadcast chip and a ca
 
 | | |
 |---|---|
-| 🤫 **Squelch like the stock radio** | The radio chip decides from the signal *and* the noise, with the factory's own thresholds for each band. Level 1–3 stays quiet everywhere and the meter does not dance on noise. The older strength-only squelch is one setting away. |
+| 🤫 **Squelch like the stock radio** | The radio chip decides from the signal *and* the noise, with the factory's own thresholds for each band. Level 1–3 stays quiet everywhere. The older strength-only squelch is one setting away. |
 | 📡 **Nearest repeaters** | REPEAT lists the five repeaters closest to you by GPS, with offset, tone, distance and direction. OK tunes it in with offset and tone set. Send any repeater list that has coordinates from [wavexradio.com/repeaters](https://wavexradio.com/repeaters): up to 4000, no reflash. |
 | 🔁 **Repeaters, done right** | Hold **#** and type any offset (600, 5000, 1600 kHz…). Each channel keeps its own. On VFO the offset follows the band plan automatically (2 m ±600 kHz, 70 cm +5 MHz). **Hold Back** for reverse. |
 | 🎵 **Auto tone** | While you hear a repeater, WaveX reads the CTCSS tone it sends and uses it when you transmit. Shown as `A100.0` on screen. |
