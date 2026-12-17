@@ -1,6 +1,6 @@
 # Using WaveX on the UV-32
 
-For WaveX 9.8s on the Baofeng UV-32. What each key does, how to switch between channels, the VFO, sides A and B and the FM radio, every app and setting, and what to do when something does not work. Every screen here is the real firmware. You can try the keys in the [emulator](https://wavexradio.com/try) first. This guide is also on the website: [wavexradio.com/guide](https://wavexradio.com/guide).
+For WaveX 9.9s on the Baofeng UV-32. What each key does, how to switch between channels, the VFO, sides A and B and the FM radio, every app and setting, and what to do when something does not work. Every screen here is the real firmware. You can try the keys in the [emulator](https://wavexradio.com/try) first. This guide is also on the website: [wavexradio.com/guide](https://wavexradio.com/guide).
 
 **Contents:** [The keys](#keys) · [The home screen](#home) · [How do I ...](#howto) · [Channels, zones and the VFO](#channels) · [Scanning](#scan) · [Sides A and B, dual watch](#ab) · [Talking](#talk) · [FM broadcast radio](#fm) · [The apps](#apps) · [Settings](#settings) · [The PC pages](#pc) · [Troubleshooting](#trouble)
 
@@ -37,7 +37,7 @@ The holds of <kbd>&#35;</kbd>, <kbd>Back</kbd>, <kbd>P1</kbd> and <kbd>P2</kbd> 
 ## The home screen
 
 <table>
-<tr><td align="center" valign="top" width="220"><img src="guide/home_callouts.png" width="200" alt="The home screen with numbered callouts"><br><sub>The home screen on channel 2, a signal heard, the GPS on. This picture shows the meter before the 9.8s scale.</sub></td></tr>
+<tr><td align="center" valign="top" width="220"><img src="guide/home_callouts.png" width="200" alt="The home screen with numbered callouts"><br><sub>The home screen on channel 2, a signal heard, the GPS on. This picture shows the 2VFO layout, with the meter before the 9.8s scale.</sub></td></tr>
 </table>
 
 1. **Clock**, 12-hour, from the GPS. It shows while the GPS is on and knows the time (Settings \> GPS = Always).
@@ -56,6 +56,8 @@ The holds of <kbd>&#35;</kbd>, <kbd>Back</kbd>, <kbd>P1</kbd> and <kbd>P2</kbd> 
 14. **The other side**: what side B (or A) is on. <kbd>&&#35;42;</kbd> swaps.
 15. **GPS line**: speed and time, while the GPS is on.
 
+**2VFO and 1VFO.** Settings \> Display picks the home screen: **2VFO** shows the side in use and the other side in the lower card; **1VFO** shows only the side in use, larger, with no lower card. Dual watch still works in 1VFO, and <kbd>&&#35;42;</kbd> still swaps the sides.
+
 <a id="howto"></a>
 
 ## How do I ...
@@ -66,6 +68,7 @@ The holds of <kbd>&#35;</kbd>, <kbd>Back</kbd>, <kbd>P1</kbd> and <kbd>P2</kbd> 
 | Go to the next channel | <kbd>Up</kbd> or <kbd>Down</kbd>, or turn the top knob. |
 | Show another zone | Hold the upper side key, pick **Show zone**, then <kbd>OK</kbd>, <kbd>P1</kbd> or <kbd>P2</kbd> changes it. Or set Settings \> Top knob = Zones and turn the knob. |
 | Swap sides A and B | Press <kbd>&&#35;42;</kbd>. |
+| Show one larger VFO (1VFO) | Settings \> Display: 2VFO or 1VFO. |
 | Type a frequency | On the VFO, type six digits: <kbd>1</kbd><kbd>4</kbd><kbd>6</kbd><kbd>5</kbd><kbd>2</kbd><kbd>0</kbd> is 146.520 MHz. |
 | Type a channel number | On channels, type three digits: <kbd>0</kbd><kbd>0</kbd><kbd>2</kbd> is channel 2. |
 | Scan | <kbd>&#35;</kbd> starts and stops. While scanning, <kbd>Back</kbd> leaves a channel out. |
@@ -135,9 +138,9 @@ Hold the upper side key on the home screen. <kbd>Up</kbd> and <kbd>Down</kbd> pi
 <tr><td align="center" valign="top" width="220"><img src="guide/sideb.png" width="200" alt="Side B in use: the VFO, with side A (2M CALL) in the lower card."><br><sub>Side B in use: the VFO, with side A (2M CALL) in the lower card.</sub></td><td align="center" valign="top" width="220"><img src="guide/dual.png" width="200" alt="Dual watch on: the DUAL pill."><br><sub>Dual watch on: the DUAL pill.</sub></td></tr>
 </table>
 
-The radio has two sides, A and B. Each keeps its own channel or VFO frequency. <kbd>&&#35;42;</kbd> swaps them; the lower card shows the side you are not on.
+The radio has two sides, A and B. Each keeps its own channel or VFO frequency. <kbd>&&#35;42;</kbd> swaps them; the lower card shows the side you are not on. In the **1VFO** display (Settings \> Display) the lower card is hidden and only the side in use shows, larger.
 
-**Dual watch** (hold <kbd>P1</kbd>, or the DUAL app) listens to the other side between looks at yours. When a signal comes on the other side, that side becomes the one in use. It needs a squelch above 0, and the two sides on different frequencies.
+**Dual watch** (hold <kbd>P1</kbd>, or the DUAL app) listens to the other side between looks at yours. When a signal comes on the other side, that side becomes the one in use. It needs a squelch above 0, and the two sides on different frequencies. It works in both displays: 2VFO and 1VFO.
 
 **FM watch** (Settings \> FM watch): while the FM radio plays, the radio keeps listening on your other side. When someone talks there, the music stops and you hear them; it comes back about 2.5 seconds after they stop.
 
@@ -411,6 +414,7 @@ Open: <kbd>OK</kbd>, <kbd>Down</kbd> to the bottom row, <kbd>P2</kbd> to the gea
 |---|---||
 | Bluetooth | Its own page: Bluetooth on or off, its status and name, and a check of the module. For the [Link app](https://wavexradio.com/link) and the website on a phone. |
 | Mode | Channels, VFO or FM radio. |
+| Display | 2VFO or 1VFO. 2VFO shows the side in use and the other side in the lower card. 1VFO shows only the side in use, larger; dual watch still works. |
 | Offset | Opens the offset screen (as holding <kbd>&#35;</kbd>). |
 | Squelch | 0 (open) to 9. |
 | Step | The VFO step: 5, 6.25, 12.5, 25, 100 kHz. |

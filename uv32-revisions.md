@@ -512,3 +512,20 @@ were identical.
 
 **Not tested:** the scale needs the radio: check the S and dBm labels and the moving bar on an empty
 channel, a weak signal and a strong one, and check FM broadcast (bar with "FM SIGNAL").
+
+**The 9.9s build.** 1VFO display mode. Settings > Display (the new `MI_DISP` row, right after Mode) switches
+the home screen between **2VFO** (the existing layout: the side in use, with the other side in the lower
+card) and **1VFO** (only the side in use, in one card from y 30 to 292). In 1VFO the frequency uses the
+28 x 52 big digit font, centred, with "MHz" on its own line; the mode and squelch pills are 36 px high;
+the meter is 215 px wide with 36 taller segments (22 px) and the same S/dBm scale, labels and ticks; the
+S reading uses the medium font; and the detail line and FM RDS radio text sit at `Y_INFO1` 260. AU Light
+uses the same large layout. The other-side card is not drawn in 1VFO, but the other side still exists:
+dual watch and `*` still switch between A and B, and the home screen then shows the new side. The setting
+is kept in the settings page, `w[3]` bit 10 (earlier records have 0 there, so they read as 2VFO).
+`FW_VER` is `9.9` and `FW_TAG` is `s`; the file is `firmware/wavex-uv32-9.9s.bin`, 120,472 bytes (CRC
+`0x85D9`, sha256 `b7ec1a504a090ef92e050322fad1dd21c128fa095046c19be07e7e5df78469cb`), with 2,408 bytes
+free. Two builds were identical.
+
+**Not tested:** the display needs the radio: check Settings > Display switches between 2VFO and 1VFO and
+stays after power off, the large layout fits in channel, VFO and FM modes and in AU Light, and dual watch
+still switches sides with the other-side card hidden.
