@@ -1,6 +1,6 @@
 # WaveX features
 
-Everything WaveX adds to the Baofeng UV-32, as of firmware 9.0. Website: [wavexradio.com](https://wavexradio.com).
+Everything WaveX adds to the Baofeng UV-32, as of firmware 9.7s. Website: [wavexradio.com](https://wavexradio.com).
 
 ## Radio
 
@@ -86,6 +86,7 @@ Everything WaveX adds to the Baofeng UV-32, as of firmware 9.0. Website: [wavexr
 ## FM broadcast
 
 - 87.5–108 MHz on the separate FM chip. Lower side button (the top one up to 8.5f) or Settings → Mode.
+- **RDS** (9.7s): stations that send RDS show their 8-character station name on the top line (after the same characters are received twice) and their radio text on the bottom line, scrolling when it is longer than the line (up to 64 characters). Radio text follows the station's A/B flag, ends at the station's stop character, and characters the font cannot show appear as spaces. Both clear when you tune to another station or leave FM.
 - **FM watch** (Settings → FM watch, on by default): while the music plays, the radio chip keeps listening on your other side. When someone talks there, the music mutes and you hear them, with their channel name in green; the music returns about 2.5 s after they stop.
 - `*` leaves FM radio and switches sides.
 

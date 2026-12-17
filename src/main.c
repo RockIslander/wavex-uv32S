@@ -757,7 +757,150 @@ static const uint16_t fm_init_seq[] = {
     0x05,0x00EF, 0x07,0x0202, 0x12,0x8660, 0x1B,0x8ADE, 0x36,0x7114, 0x39,0x1A16, 0x3B,0x273C,
     0x3C,0x3C41, 0x3D,0x0446, 0x3E,0x1E12, 0x3F,0x1428, 0x43,0x0202
 };
-#define FM_REG2 0xC061u
+#define FM_REG2 0xC069u                                /* 9.7: bit 3 = RDS_EN */
+
+/* ---- 9.7: RDS (radio data system) on the FM chip --------------------------------------------
+   With RDS_EN (02H bit 3) the chip decodes RDS groups. RDSR (0AH bit 15) says a group is ready
+   in 0CH-0FH. Some chips keep RDSR high after a read, so a group counts as new only when the
+   blocks change (or RDSR went low in between). Groups 0A/0B carry the 8-character station name
+   (PS, each segment seen twice); groups 2A/2B carry up to 64 characters of radio text (RT). */
+#define RDS_RT_VIEW 25u
+static char rds_ps[9], rds_ps_a[8], rds_ps_b[8], rds_rt[65];
+static uint16_t rds_ra, rds_rb, rds_rc, rds_rd;
+static uint16_t rds_scroll, rds_scroll_t, rds_miss;
+static uint8_t rds_have, rds_saw_zero, rds_ps_ok, rds_rt_ab, rds_rt_len;
+static uint8_t rds_ps_dirty, rds_rt_dirty;
+static void rds_reset(void)
+{
+    for (uint32_t i = 0; i < 9u; i++)
+        rds_ps[i] = 0;
+    for (uint32_t i = 0; i < 8u; i++) {
+        rds_ps_a[i] = 0;
+        rds_ps_b[i] = (char)0xFF;                /* differs from ps_a until a segment is seen twice */
+    }
+    for (uint32_t i = 0; i < 65u; i++)
+        rds_rt[i] = 0;
+    rds_have = rds_ps_ok = 0;
+    rds_saw_zero = 1;
+    rds_rt_ab = 0xFFu;
+    rds_rt_len = 0;
+    rds_ps_dirty = rds_rt_dirty = 1;
+    rds_scroll = rds_scroll_t = rds_miss = 0;
+}
+static uint8_t rds_char(uint32_t c)
+{
+    return c >= 0x20u && c <= 0x7Au ? (uint8_t)c : (uint8_t)' ';
+}
+static void rds_stale(void)                        /* no valid group for about 10 s: drop the old text */
+{
+    if ((rds_ps_ok || rds_rt_len) && ++rds_miss >= 800u) {
+        rds_miss = 0;
+        rds_ps_ok = 0;
+        rds_ps[0] = 0;
+        rds_rt_len = 0;
+        rds_rt[0] = 0;
+        rds_rt_ab = 0xFFu;
+        rds_ps_dirty = rds_rt_dirty = 1;
+    }
+}
+static void rds_ps_pair(uint32_t idx, uint32_t c0, uint32_t c1)
+{
+    uint8_t a0 = rds_char(c0), a1 = rds_char(c1);
+    if (rds_ps_a[idx] == (char)a0 && rds_ps_a[idx + 1u] == (char)a1) {
+        rds_ps_b[idx] = (char)a0;
+        rds_ps_b[idx + 1u] = (char)a1;
+    } else {
+        rds_ps_a[idx] = (char)a0;
+        rds_ps_a[idx + 1u] = (char)a1;
+        return;
+    }
+    uint32_t same = 1, vis = 0;
+    for (uint32_t i = 0; i < 8u; i++) {
+        if (rds_ps_a[i] != rds_ps_b[i])
+            same = 0;
+        if (rds_ps_a[i] != ' ')
+            vis = 1;
+    }
+    if (same && vis) {
+        uint32_t chg = !rds_ps_ok;
+        for (uint32_t i = 0; i < 8u; i++) {
+            if (rds_ps[i] != rds_ps_a[i])
+                chg = 1;
+            rds_ps[i] = rds_ps_a[i];
+        }
+        rds_ps[8] = 0;
+        rds_ps_ok = 1;
+        if (chg)
+            rds_ps_dirty = 1;
+    } else if (same && rds_ps_ok) {
+        rds_ps_ok = 0;
+        rds_ps_dirty = 1;
+    }
+}
+static void rds_poll(void)
+{
+    uint32_t st = fm_read(0x0Au);
+    if (!(st & 0x8000u)) {
+        rds_saw_zero = 1;
+        rds_stale();
+        return;
+    }
+    uint32_t sb = fm_read(0x0Bu);
+    uint32_t a = fm_read(0x0Cu), b = fm_read(0x0Du), c = fm_read(0x0Eu), d = fm_read(0x0Fu);
+    uint32_t fresh = !rds_have || rds_saw_zero || a != rds_ra || b != rds_rb || c != rds_rc || d != rds_rd;
+    rds_ra = (uint16_t)a;
+    rds_rb = (uint16_t)b;
+    rds_rc = (uint16_t)c;
+    rds_rd = (uint16_t)d;
+    rds_have = 1;
+    rds_saw_zero = 0;
+    if (!fresh || (sb & 0x10u) || ((sb >> 2) & 3u) == 3u || (sb & 3u) == 3u) {
+        rds_stale();
+        return;
+    }
+    rds_miss = 0;
+    uint32_t type = (b >> 12) & 0xFu;
+    if (type == 0u) {
+        rds_ps_pair((b & 3u) * 2u, d >> 8, d & 0xFFu);
+    } else if (type == 2u) {
+        uint32_t ver = (b >> 11) & 1u, ab = (b >> 4) & 1u;
+        uint32_t idx = (b & 0xFu) * (ver ? 2u : 4u);
+        if (ab != rds_rt_ab) {
+            for (uint32_t i = 0; i < 65u; i++)
+                rds_rt[i] = 0;
+            rds_rt_ab = (uint8_t)ab;
+            rds_rt_len = 0;
+            rds_rt_dirty = 1;
+            rds_scroll = rds_scroll_t = 0;
+        }
+        uint32_t n = ver ? 2u : 4u, chg = 0;
+        for (uint32_t k = 0; k < n; k++) {
+            uint32_t ch;
+            if (ver)
+                ch = k ? d & 0xFFu : d >> 8;
+            else
+                ch = k == 0u ? c >> 8 : k == 1u ? c & 0xFFu : k == 2u ? d >> 8 : d & 0xFFu;
+            uint32_t at = idx + k;
+            if (at >= 64u)
+                continue;
+            uint8_t v = ch == 0x0Du || ch == 0x0Au ? 0u : rds_char(ch);
+            if (rds_rt[at] != (char)v) {
+                rds_rt[at] = (char)v;
+                chg = 1;
+            }
+        }
+        if (chg) {
+            uint32_t len = 0;
+            while (len < 64u && rds_rt[len])
+                len++;
+            while (len && rds_rt[len - 1u] == ' ')
+                len--;
+            rds_rt_len = (uint8_t)len;
+            rds_rt_dirty = 1;
+            rds_scroll = rds_scroll_t = 0;
+        }
+    }
+}
 
 /* ---- state ---------------------------------------------------------------------------------- */
 enum { M_CH, M_VFO, M_FM };
@@ -837,8 +980,8 @@ static inline const WxCfg *wxcfg(void)
     return p;
 }
 #define RX_LOCK (wxcfg()->flags & 1u)
-#define FW_VER "9.6"
-#define FW_TAG "s"                                 /* test build letter ("" for a release): 9.6s, the meter offset setting */
+#define FW_VER "9.7"
+#define FW_TAG "s"                                 /* test build letter ("" for a release): 9.7s, RDS station name and radio text */
 static uint32_t ch_hide(uint32_t i);
 static void pal_load(void);
 static uint16_t crc16x(const uint8_t *p, uint32_t n);
@@ -1863,6 +2006,7 @@ static void fm_set(uint32_t quiet)
 
 static void fm_tune(void)
 {
+    rds_reset();
     fm_set(0);
 }
 
@@ -1887,6 +2031,7 @@ static void fms_start(uint32_t up, uint32_t scan)
     fms_dir = up ? 1u : 2u;
     fms_scan = (uint8_t)scan;
     fms_n = fms_hold = 0;
+    rds_reset();
     R32(GPIOC + BRR) = SPK;
     note(scan ? "Scanning FM" : up ? "Seeking up" : "Seeking down");
 }
@@ -1897,6 +2042,7 @@ static void fms_step(void)
         if (--fms_hold)
             return;
         R32(GPIOC + BRR) = SPK;
+        rds_reset();
         note("Scanning FM");
     }
     bump(fms_dir == 1u);
@@ -1945,6 +2091,7 @@ static void fm_off(void)
 {
     fms_dir = fms_scan = 0;
     fms_hold = 0;
+    rds_reset();
     if (fmw_open) {                                /* leaving FM while a voice played: that ends too */
         fmw_open = 0;
         squelch(0);
@@ -2285,7 +2432,9 @@ static void draw_name_std(void)
         ln_str(0, ab ? "A: " : "B: ");
         ln_str(3, c ? CH(c - 1u).name : "VFO");
         color = C_GREEN;
-    } else
+    } else if (rds_ps_ok)
+        ln_str(0, rds_ps);
+    else
         ln_str(0, "FM broadcast");
     name_put(color);
 }
@@ -2441,6 +2590,9 @@ static void draw_freq_au(void)
             ln_str(0, ab ? "A: " : "B: ");
             ln_str(3, c ? CH(c - 1u).name : "VFO");
             ink = C_GREEN;
+        } else if (mode == M_FM && rds_ps_ok) {
+            ln_str(0, rds_ps);
+            ink = C_TEXT;
         } else if (mode == M_FM)
             ln_str(0, "FM Radio");
         else {
@@ -2499,10 +2651,44 @@ static void of_short(uint32_t at, int32_t s)       /* "+0.6", "+0.15", "-5.0", "
         ln[at] = (char)('0' + d2);
 }
 
+static void rds_draw_rt(void)
+{
+    if (in_menu)
+        return;
+    lcd_rect(16, Y_INFO, 208, 17, C_TILE);
+    if (mode != M_FM || fmw_open || (fms_dir && !fms_hold) || rds_rt_len == 0)
+        return;
+    char out[RDS_RT_VIEW + 1u];
+    uint32_t len = rds_rt_len, off = rds_scroll;
+    if (len <= RDS_RT_VIEW) {
+        for (uint32_t i = 0; i < len; i++)
+            out[i] = rds_rt[i];
+        out[len] = 0;
+    } else {
+        if (off >= len + 4u)
+            off = 0;
+        for (uint32_t i = 0; i < RDS_RT_VIEW; i++) {
+            uint32_t j = off + i;
+            char ch = ' ';
+            if (j < len)
+                ch = rds_rt[j];
+            else if (j >= len + 4u)
+                ch = rds_rt[j - len - 4u];
+            out[i] = ch;
+        }
+        out[RDS_RT_VIEW] = 0;
+    }
+    text(&F_S8, 18, Y_INFO, out, C_DIM, C_TILE);
+}
+
 static void draw_info(void)
 {
     if (in_menu)
         return;
+    if (mode == M_FM) {
+        rds_draw_rt();
+        return;
+    }
     ln_clear(21);
     if (mode != M_FM) {
         ln_str(0, dmr_on ? "DMR" : is_am() ? "AM" : RXM == 2u ? "NFM" : RXM == 4u ? "USB" : "FM");
@@ -2639,9 +2825,9 @@ static void draw_meter_text(void)                 /* "S9+20" at the card's botto
     uint32_t lv;
     if (in_menu)
         return;
-    lcd_rect(16, Y_INFO, 56, 17, C_TILE);
     if (mode == M_FM)
         return;
+    lcd_rect(16, Y_INFO, 56, 17, C_TILE);
     lv = s_level();
     ln_clear(6);
     ln[0] = 'S';
@@ -2652,6 +2838,35 @@ static void draw_meter_text(void)                 /* "S9+20" at the card's botto
     }
     ln[5] = 0;
     text(&F_S8, 18, Y_INFO, ln, C_DIM, C_TILE);
+}
+
+static void rds_step(void)
+{
+    static uint8_t n;
+    if (mode != M_FM)
+        return;
+    if (++n >= 5u) {
+        n = 0;
+        if (!fmw_open && (!fms_dir || fms_hold))
+            rds_poll();
+    }
+    if (in_menu)
+        return;
+    if (rds_ps_dirty && !sq_note) {
+        rds_ps_dirty = 0;
+        draw_name();
+    }
+    if (rds_rt_dirty) {
+        rds_rt_dirty = 0;
+        rds_scroll = rds_scroll_t = 0;
+        rds_draw_rt();
+    } else if (rds_rt_len > RDS_RT_VIEW && !fmw_open && (!fms_dir || fms_hold)
+               && ++rds_scroll_t >= 200u) {
+        rds_scroll_t = 0;
+        if (++rds_scroll >= (uint16_t)rds_rt_len + 4u)
+            rds_scroll = 0;
+        rds_draw_rt();
+    }
 }
 
 static void draw_rx(void)
@@ -10792,6 +11007,7 @@ static void fm_watch(void)
             bl_wake();
             draw_name();
             draw_meter(1);
+            draw_info();
         }
         return;
     }
@@ -10804,6 +11020,7 @@ static void fm_watch(void)
         fm_tune();                                 /* the station again (re-tuned, in case the switch upset it) */
         draw_name();
         draw_meter(1);
+        draw_info();
         return;
     }
     draw_meter(0);
@@ -11597,6 +11814,7 @@ void main_c(void)
                 fsub = 0;
                 fm_watch();
             }
+            rds_step();
         }
 
         if ((tick & 2047u) == 0 && !txing) {      /* battery about every four seconds */

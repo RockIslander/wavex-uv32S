@@ -478,3 +478,20 @@ were identical.
 
 **Not tested:** the page needs the radio: the offset changes the reading at once, the setting is kept after
 power off, and the squelch still behaves as before.
+
+**The 9.7s build.** RDS decoding on FM broadcast. `FM_REG2` (`0xC069`) now sets RDS_EN (register `0x02`
+bit 3). `rds_poll()` runs about every 10 ms while an FM station plays (not during a seek or an FM watch
+voice): it checks RDSR (`0x0A` bit 15), reads block error flags and blocks A-D (`0x0B`-`0x0F`), and
+treats a group as new when the blocks change or RDSR went low since the last read (some chips keep RDSR
+high after a read). Groups 0A/0B build the 8-character station name (PS) with a two-reception check for
+each pair; groups 2A/2B build radio text (RT) up to 64 characters, clearing it when the A/B flag
+changes, stopping at CR/LF, and replacing characters outside the font range with spaces. The station
+name replaces "FM broadcast" (or "FM Radio" in AU Light) in the name line; radio text shows in the bottom
+info line in the small font, scrolling when it is longer than 25 characters. Both clear on tune,
+seek/scan, FM watch voice and leaving FM, and after about 10 s with no valid group while tuned. `FW_VER`
+is `9.7` and `FW_TAG` is `s`; the file is `firmware/wavex-uv32-9.7s.bin`, 118,420 bytes (CRC `0xD435`,
+sha256 `aa2f92d38fea8c9d1b03175b4ea2fbb779cbc8310762c88bf173c8eed1621f33`), with 4,460 bytes free. Two
+builds were identical.
+
+**Not tested:** RDS needs the radio and an FM station that sends RDS: check the station name, the radio
+text and that both clear when tuning to another station and leaving FM.

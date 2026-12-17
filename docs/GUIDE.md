@@ -1,6 +1,6 @@
 # Using WaveX on the UV-32
 
-For WaveX 9.0 on the Baofeng UV-32. What each key does, how to switch between channels, the VFO, sides A and B and the FM radio, every app and setting, and what to do when something does not work. Every screen here is the real firmware. You can try the keys in the [emulator](https://wavexradio.com/try) first. This guide is also on the website: [wavexradio.com/guide](https://wavexradio.com/guide).
+For WaveX 9.7s on the Baofeng UV-32. What each key does, how to switch between channels, the VFO, sides A and B and the FM radio, every app and setting, and what to do when something does not work. Every screen here is the real firmware. You can try the keys in the [emulator](https://wavexradio.com/try) first. This guide is also on the website: [wavexradio.com/guide](https://wavexradio.com/guide).
 
 **Contents:** [The keys](#keys) · [The home screen](#home) · [How do I ...](#howto) · [Channels, zones and the VFO](#channels) · [Scanning](#scan) · [Sides A and B, dual watch](#ab) · [Talking](#talk) · [FM broadcast radio](#fm) · [The apps](#apps) · [Settings](#settings) · [The PC pages](#pc) · [Troubleshooting](#trouble)
 
@@ -193,6 +193,7 @@ Press the lower side key (or Settings \> Mode). 87.5 to 108 MHz on the radio's o
 - <kbd>P2</kbd> / <kbd>P1</kbd>: seek up or down to the next station; again stops.
 - <kbd>&#35;</kbd>: scan, stopping on each station for a few seconds.
 - Digits: <kbd>9</kbd><kbd>2</kbd><kbd>5</kbd> is 92.5, <kbd>1</kbd><kbd>0</kbd><kbd>1</kbd><kbd>5</kbd> is 101.5.
+- Stations that send RDS: the station name shows in the name line, and radio text (up to 64 characters) scrolls along the bottom line when it is long. Both clear when you tune to another station.
 - <kbd>&&#35;42;</kbd>: leave the FM radio and swap sides. The lower side key again: back where you were.
 
 With FM watch on, a call on your other side stops the music while it lasts.

@@ -104,8 +104,9 @@ Everything WaveX writes is in `0x170000`–`0x1FFFFF`, which was empty on the ra
 
 ## FM broadcast
 
-- Separate FM chip on a 2-wire bus, PF4 data / PF5 clock, device byte `0x60`.
+- Separate RDA5807-compatible FM chip on a 2-wire bus, PF4 data / PF5 clock, device byte `0x60` (`0x22` if `0x60` does not answer).
 - PA13 selects the audio: low = FM chip, high = radio chip.
+- RDS/RBDS is enabled from 9.7s by register `0x02` bit 3 (`RDS_EN`, `0x0008`). `0x0A` bit 15 is `RDSR` (group ready); `0x0B` bits 3:2 / 1:0 are `BLERA` / `BLERB` and bit 4 is `ABCD_E`; `0x0C`–`0x0F` hold blocks A–D. The firmware reads a group when `RDSR` is set and the blocks changed (or `RDSR` went low in between, because some chips keep it high), then parses groups 0A/0B for the station name and 2A/2B for radio text.
 
 ## GPS
 
