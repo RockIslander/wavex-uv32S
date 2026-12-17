@@ -1,10 +1,10 @@
 # WaveX features
 
-Everything WaveX adds to the Baofeng UV-32, as of firmware 9.9s. Website: [wavexradio.com](https://wavexradio.com).
+Everything WaveX adds to the Baofeng UV-32, as of firmware 10.0s. Website: [wavexradio.com](https://wavexradio.com).
 
 ## Radio
 
-- **Two sides, A and B.** `*` swaps. Each side remembers channel or VFO and its frequency. The side you are not on is shown in the lower card (in the 2VFO display).
+- **Two sides, A and B.** `*` swaps. Each side remembers its channel or VFO and its frequency, and a channel side keeps all of the channel's settings: CTCSS or DCS (with polarity), shift, power, receive mode, listen-only and skip. All of them change with the side when you swap. The side you are not on is shown in the lower card (in the 2VFO display).
 - **Display: 2VFO or 1VFO (9.9s).** Settings → Display. **2VFO** is the existing home screen: the side in use, with the other side in the lower card. **1VFO** shows only one side: the card fills the screen, the frequency uses the big digits, the mode and squelch pills are taller, the signal meter is wider and taller with the same S and dBm scale, and the S reading is larger. The other side is still there: dual watch keeps working, `*` still swaps the sides, and a signal on the other side still switches to it.
 - **Channels and VFO.** The top side button (the first under the talk button) switches; up to 8.5f it was the lower one. Up to 1000 channels: the flasher loads up to 118 of your own from a CHIRP CSV export, and **Send to radio** at [wavexradio.com/channels](https://wavexradio.com/channels) puts up to 990 in the radio's memory chip. Typing a frequency in VFO stays in VFO; a saved channel on that frequency shows its name above it. Settings → CTCSS and DCS set the VFO, and a channel keeps its own tone or code.
 - **Channel menu (8.5).** Hold the top side button (the lower one up to 8.5f): find a channel by typing its name on the keys, save the VFO as a channel, rename, delete, put the channel in one of 15 zones, show one zone only. Each channel can have its own receive mode and power.

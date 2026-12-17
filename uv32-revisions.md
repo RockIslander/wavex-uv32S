@@ -529,3 +529,20 @@ free. Two builds were identical.
 **Not tested:** the display needs the radio: check Settings > Display switches between 2VFO and 1VFO and
 stays after power off, the large layout fits in channel, VFO and FM modes and in AU Light, and dual watch
 still switches sides with the other-side card hidden.
+
+**The 10.0s build.** Channel settings follow side A/B. `ab_switch()` swapped `ch` and `freq`, and tone,
+DCS (with polarity), shift, listen-only, skip and name already came from the swapped channel record, but
+`set_mode()` called `rf_tune()` without reloading the channel's own power and receive mode (`ch_mp`).
+After `*` or a dual-watch switch, a channel could keep the other side's power and mode, and a channel's
+mode could leak into a VFO. `set_mode()` also skipped the VFO repeater match, an open squelch stayed open
+across the switch, and entering FM broadcast left `ch_mp` set for FM watch. A new `side_apply()` now
+closes an open squelch, sets `ch_mp = 0` and, in channel mode, `freq = CH(ch).f; ch_mp = CH(ch).mp`;
+in VFO mode it calls `rp_match()`. `retune()`, `set_mode()` and `scan_tune()` use it, and `set_mode(M_FM)`
+clears `ch_mp`. `FW_VER` is `10.0` and `FW_TAG` is `s`; the file is `firmware/wavex-uv32-10.0s.bin`,
+120,496 bytes (CRC `0x64F1`, sha256
+`7cba3ec4d1b677a04e2675bdc9d88420197a3ec6e3425da2e7e61647f151ce9c`), with 2,384 bytes free. Two builds
+were identical.
+
+**Not tested:** side switching needs the radio: put a CTCSS channel and a DCS channel on A and B, check
+that name, frequency, tone or code, shift, power and receive mode all change with `*` and in the receive
+and transmit paths, also with dual watch, and that a channel with its own NFM or AM mode keeps it.

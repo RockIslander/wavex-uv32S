@@ -1,6 +1,6 @@
 # Using WaveX on the UV-32
 
-For WaveX 9.9s on the Baofeng UV-32. What each key does, how to switch between channels, the VFO, sides A and B and the FM radio, every app and setting, and what to do when something does not work. Every screen here is the real firmware. You can try the keys in the [emulator](https://wavexradio.com/try) first. This guide is also on the website: [wavexradio.com/guide](https://wavexradio.com/guide).
+For WaveX 10.0s on the Baofeng UV-32. What each key does, how to switch between channels, the VFO, sides A and B and the FM radio, every app and setting, and what to do when something does not work. Every screen here is the real firmware. You can try the keys in the [emulator](https://wavexradio.com/try) first. This guide is also on the website: [wavexradio.com/guide](https://wavexradio.com/guide).
 
 **Contents:** [The keys](#keys) · [The home screen](#home) · [How do I ...](#howto) · [Channels, zones and the VFO](#channels) · [Scanning](#scan) · [Sides A and B, dual watch](#ab) · [Talking](#talk) · [FM broadcast radio](#fm) · [The apps](#apps) · [Settings](#settings) · [The PC pages](#pc) · [Troubleshooting](#trouble)
 
@@ -67,7 +67,7 @@ The holds of <kbd>&#35;</kbd>, <kbd>Back</kbd>, <kbd>P1</kbd> and <kbd>P2</kbd> 
 | Switch between channels and the VFO | Press the upper side key. |
 | Go to the next channel | <kbd>Up</kbd> or <kbd>Down</kbd>, or turn the top knob. |
 | Show another zone | Hold the upper side key, pick **Show zone**, then <kbd>OK</kbd>, <kbd>P1</kbd> or <kbd>P2</kbd> changes it. Or set Settings \> Top knob = Zones and turn the knob. |
-| Swap sides A and B | Press <kbd>&&#35;42;</kbd>. |
+| Swap sides A and B | Press <kbd>&&#35;42;</kbd>. On a channel, its settings come with it: tone or code, shift, power and receive mode. |
 | Show one larger VFO (1VFO) | Settings \> Display: 2VFO or 1VFO. |
 | Type a frequency | On the VFO, type six digits: <kbd>1</kbd><kbd>4</kbd><kbd>6</kbd><kbd>5</kbd><kbd>2</kbd><kbd>0</kbd> is 146.520 MHz. |
 | Type a channel number | On channels, type three digits: <kbd>0</kbd><kbd>0</kbd><kbd>2</kbd> is channel 2. |
@@ -138,7 +138,7 @@ Hold the upper side key on the home screen. <kbd>Up</kbd> and <kbd>Down</kbd> pi
 <tr><td align="center" valign="top" width="220"><img src="guide/sideb.png" width="200" alt="Side B in use: the VFO, with side A (2M CALL) in the lower card."><br><sub>Side B in use: the VFO, with side A (2M CALL) in the lower card.</sub></td><td align="center" valign="top" width="220"><img src="guide/dual.png" width="200" alt="Dual watch on: the DUAL pill."><br><sub>Dual watch on: the DUAL pill.</sub></td></tr>
 </table>
 
-The radio has two sides, A and B. Each keeps its own channel or VFO frequency. <kbd>&&#35;42;</kbd> swaps them; the lower card shows the side you are not on. In the **1VFO** display (Settings \> Display) the lower card is hidden and only the side in use shows, larger.
+The radio has two sides, A and B. Each keeps its own channel or VFO frequency. When a side is on a channel, the whole channel comes with it: its name, CTCSS tone or DCS code (and polarity), repeater shift, power, receive mode and listen-only setting. All of these change with the side when you swap. <kbd>&&#35;42;</kbd> swaps them; the lower card shows the side you are not on. In the **1VFO** display (Settings \> Display) the lower card is hidden and only the side in use shows, larger.
 
 **Dual watch** (hold <kbd>P1</kbd>, or the DUAL app) listens to the other side between looks at yours. When a signal comes on the other side, that side becomes the one in use. It needs a squelch above 0, and the two sides on different frequencies. It works in both displays: 2VFO and 1VFO.
 

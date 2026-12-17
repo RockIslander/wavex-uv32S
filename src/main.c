@@ -980,8 +980,8 @@ static inline const WxCfg *wxcfg(void)
     return p;
 }
 #define RX_LOCK (wxcfg()->flags & 1u)
-#define FW_VER "9.9"
-#define FW_TAG "s"                                 /* test build letter ("" for a release): 9.9s, 1VFO display mode */
+#define FW_VER "10.0"
+#define FW_TAG "s"                                 /* test build letter ("" for a release): 10.0s, channel settings follow the side */
 static uint32_t ch_hide(uint32_t i);
 static void pal_load(void);
 static uint16_t crc16x(const uint8_t *p, uint32_t n);
@@ -1202,7 +1202,7 @@ static uint32_t tz_min(void)
 }
 static void gps_start(void);
 static void gps_stop(void);
-static struct { uint32_t mode, ch, freq; } other;   /* the side (A or B) that is not in use */
+static struct { uint32_t mode, ch, freq; } other;   /* the side (A or B) that is not in use; ch selects all of that channel's settings */
 static const uint16_t themes[] = { 0x2EB7, 0x262B, 0xFE62, 0xF7BE, 0x3C1E };
 #define THEME_AU_LIGHT 6u
 #define NTHEME 7u                /* 8.5: a sixth, "Studio", when wavexradio.com/studio sent one */
@@ -3106,6 +3106,17 @@ static void draw_all(void)
 
 /* ---- actions --------------------------------------------------------------------------------- */
 static void rp_match(void);
+static void side_apply(void)                       /* the active side's own tuning: channel frequency, power and receive mode, or VFO repeater match */
+{
+    if (is_open)
+        squelch(0);                                /* a new channel or side starts with its own squelch state */
+    ch_mp = 0;
+    if (mode == M_CH) {
+        freq = CH(ch).f;
+        ch_mp = CH(ch).mp;
+    } else
+        rp_match();                                /* VFO: a repeater of the list here? its shift, tone and call */
+}
 static void retune(void)
 {
     rev = 0;
@@ -3113,12 +3124,7 @@ static void retune(void)
         R32(GPIOC + BRR) = SPK;
         fm_tune();
     } else {
-        ch_mp = 0;
-        if (mode == M_CH) {
-            freq = CH(ch).f;
-            ch_mp = CH(ch).mp;
-        } else
-            rp_match();                            /* VFO: a repeater of the list here? its shift, tone and call */
+        side_apply();
         rf_tune();
     }
     draw_freq();
@@ -3239,13 +3245,11 @@ static void scan_tune(void)
     rev = 0;                                       /* 9.1: a hop listens on the channel's own frequency, not a repeater's input */
     if (mode != M_CH) {                            /* VFO: step it, as before, but without the paint per hop */
         bump(1);
-        ch_mp = 0;
-        rp_match();
+        side_apply();
         rf_tune();
         return;
     }
-    freq = CH(ch).f;
-    ch_mp = CH(ch).mp;
+    side_apply();
     /* 9.1: the fast tune skips the tone words, the AM words and the filter. It is safe only when the last
        full set-up left them plain and this channel is plain too: a tone channel after a plain one, or a
        plain one after a tone, AM or a mode of its own, takes the whole set-up. */
@@ -3321,11 +3325,11 @@ static void set_mode(uint32_t m)
     if (mode == M_FM)
         fm_off();
     mode = m;
-    if (m == M_FM)
+    if (m == M_FM) {
+        ch_mp = 0;                                 /* FM watch uses the plain receive set-up, not a channel's own mode */
         fm_on();
-    else {
-        if (m == M_CH)
-            freq = CH(ch).f;
+    } else {
+        side_apply();                              /* a channel's tone, code, shift, power and mode follow the side */
         rf_tune();
     }
     draw_all();
