@@ -495,3 +495,20 @@ builds were identical.
 
 **Not tested:** RDS needs the radio and an FM station that sends RDS: check the station name, the radio
 text and that both clear when tuning to another station and leaving FM.
+
+**The 9.8s build.** Signal meter scale on the home screen. The twelve rounded blocks are replaced by a
+36-segment bar with a dual scale: S values above it (`S1`, `S3`, `S5`, `S7`, `S9`, `+20`, `+40`) and dBm
+below it (ticks every 5 dB from -140 to -60, labels every 20 dB; each scale has its own ticks, so the
+readings stay accurate). In channel and VFO modes the lit segments follow the corrected reading
+(`s_meter_value(rssi)`) linearly from 38 (S1, -141 dBm) to 214 (S9+40, -53 dBm), green to S9, orange
+above it and red at the top of the scale. The bar rounds to the nearest segment, and only the segments
+that change are redrawn. FM broadcast still maps the FM chip's 0-12 level to three segments each; its
+numbers are hidden (the label says "FM SIGNAL") because that reading is not in S units or dBm. The
+pills moved up 6 px, the main card is 16 px taller, the info line (and FM RDS radio text) moved down
+to `Y_INFO` 192, and the other-side card moved down 16 px. `FW_VER` is `9.8` and `FW_TAG` is `s`; the
+file is `firmware/wavex-uv32-9.8s.bin`, 119,048 bytes (CRC `0x50B2`, sha256
+`4283246a45d754ee6df4336d31ea7e031ab6a48e27ea9d67352e1ab2b37beb96`), with 3,832 bytes free. Two builds
+were identical.
+
+**Not tested:** the scale needs the radio: check the S and dBm labels and the moving bar on an empty
+channel, a weak signal and a strong one, and check FM broadcast (bar with "FM SIGNAL").
