@@ -980,8 +980,8 @@ static inline const WxCfg *wxcfg(void)
     return p;
 }
 #define RX_LOCK (wxcfg()->flags & 1u)
-#define FW_VER "10.0"
-#define FW_TAG "s"                                 /* test build letter ("" for a release): 10.0s, channel settings follow the side */
+#define FW_VER "10.1"
+#define FW_TAG "s"                                 /* test build letter ("" for a release): 10.1s, diagnostics page */
 static uint32_t ch_hide(uint32_t i);
 static void pal_load(void);
 static uint16_t crc16x(const uint8_t *p, uint32_t n);
@@ -2188,6 +2188,7 @@ static void menu_draw(void);
 static void on_key(uint32_t k);
 static void sm_open(void);
 static void moff_open(void);
+static void diag_open(void);
 static void fc_open(void);
 static void ck_open(void);
 static void ck_key(uint32_t k);
@@ -3573,7 +3574,7 @@ static void set_flush(void)
 
 static void ab_switch(void);
 /* ---- tools: signal hunter and spectrum ----------------------------------------------------------- */
-enum { SCR_HOME, SCR_MENU, SCR_HUNT, SCR_SPEC, SCR_APPS, SCR_GPS, SCR_RANGE, SCR_FLAP, SCR_WPT, SCR_SNAKE, SCR_TEXT, SCR_TET, SCR_DTMF, SCR_PAC, SCR_SAT, SCR_APRS, SCR_SMTR, SCR_OFFS, SCR_RPT, SCR_HW, SCR_FC, SCR_CLK, SCR_TOOLS, SCR_LOG, SCR_CW, SCR_REG, SCR_CHK, SCR_CHM, SCR_PAGER, SCR_BRI, SCR_MOFF };   /* values of in_menu: which screen is up */
+enum { SCR_HOME, SCR_MENU, SCR_HUNT, SCR_SPEC, SCR_APPS, SCR_GPS, SCR_RANGE, SCR_FLAP, SCR_WPT, SCR_SNAKE, SCR_TEXT, SCR_TET, SCR_DTMF, SCR_PAC, SCR_SAT, SCR_APRS, SCR_SMTR, SCR_OFFS, SCR_RPT, SCR_HW, SCR_FC, SCR_CLK, SCR_TOOLS, SCR_LOG, SCR_CW, SCR_REG, SCR_CHK, SCR_CHM, SCR_PAGER, SCR_BRI, SCR_MOFF, SCR_DIAG };   /* values of in_menu: which screen is up */
 static void set_mode(uint32_t m);
 static void home_draw(void);
 static void move(uint32_t up);
@@ -4030,7 +4031,7 @@ static void tool_key(uint32_t k, uint32_t back, uint32_t ok, uint32_t up, uint32
 }
 
 /* ---- menu ------------------------------------------------------------------------------------ */
-enum { MI_BT, MI_MODE, MI_DISP, MI_OFFS, MI_SQL, MI_STEP, MI_DEMOD, MI_FMW, MI_MON, MI_SIZE, MI_COLOR, MI_BATT, MI_GPS, MI_TZ, MI_SAVER, MI_CLOSE, MI_CTCSS, MI_DCS, MI_BL, MI_SPEAK, MI_SCAN, MI_SKIPS, MI_WX, MI_SQT, MI_ROGER, MI_MDC, MI_CID, MI_BURST, MI_BUSY, MI_TAIL, MI_VOX, MI_WIDE, MI_AUDIO, MI_TXOFF, MI_CHIP, MI_MIC, MI_SOUND, MI_KNOB, MI_BEEP, MI_DCSI, MI_BRI, MI_SMTR, MI_BOOT, MI_COUNT, MI_BACKUP, MI_VOICE };
+enum { MI_BT, MI_MODE, MI_DISP, MI_OFFS, MI_SQL, MI_STEP, MI_DEMOD, MI_FMW, MI_MON, MI_SIZE, MI_COLOR, MI_BATT, MI_GPS, MI_TZ, MI_SAVER, MI_CLOSE, MI_CTCSS, MI_DCS, MI_BL, MI_SPEAK, MI_SCAN, MI_SKIPS, MI_WX, MI_SQT, MI_ROGER, MI_MDC, MI_CID, MI_BURST, MI_BUSY, MI_TAIL, MI_VOX, MI_WIDE, MI_AUDIO, MI_TXOFF, MI_CHIP, MI_MIC, MI_SOUND, MI_KNOB, MI_BEEP, MI_DCSI, MI_BRI, MI_SMTR, MI_DIAG, MI_BOOT, MI_COUNT, MI_BACKUP, MI_VOICE };
 #define MI_N ((stu_fl & 0x7Fu) ? (uint32_t)MI_COUNT : (uint32_t)MI_BOOT)   /* 8.5e: Start-up shows only while there is a Studio screen to remove */
 #define MENU_ROWS 5u
 #define MENU_Y 56u
@@ -4100,10 +4101,10 @@ static void menu_paint(uint32_t g, uint32_t ic, uint32_t my, uint32_t lx1, uint3
 
 static void menu_row(uint32_t i)
 {
-    static const char *const label[MI_COUNT] = { "Bluetooth", "Mode", "Display", "Offset", "Squelch", "Step", "Modulation", "FM watch", "Monitor", "Size", "Colour", "TX power", "GPS", "Zone", "Saver", "Prio", "CTCSS", "DCS", "Light", "Speak", "Scan", "Skips", "WX alert", "Sq", "Roger", "MDC ID", "Caller ID", "1750 Hz", "Busy lock", "Tail cut", "VOX", "Wide RX", "Audio", "TX", "Chip", "Mic", "Sound", "Top knob", "Beep", "DCS TX", "Brightness", "S-meter", "Start-up" };
+    static const char *const label[MI_COUNT] = { "Bluetooth", "Mode", "Display", "Offset", "Squelch", "Step", "Modulation", "FM watch", "Monitor", "Size", "Colour", "TX power", "GPS", "Zone", "Saver", "Prio", "CTCSS", "DCS", "Light", "Speak", "Scan", "Skips", "WX alert", "Sq", "Roger", "MDC ID", "Caller ID", "1750 Hz", "Busy lock", "Tail cut", "VOX", "Wide RX", "Audio", "TX", "Chip", "Mic", "Sound", "Top knob", "Beep", "DCS TX", "Brightness", "S-meter", "Diagnostics", "Start-up" };
     static const char *const color[] = { "Cyan", "Green", "Yellow", "White", "Blue", "Studio", "AU Light" };
-    static const uint16_t ico[MI_COUNT] = { C_BLUE, C_BLUE, C_CYAN, C_ORNG, C_BLUE, C_GREEN, C_RED, C_BLUE, C_DIM, C_PURP, C_ORNG, C_ORNG, C_BLUE, C_GREEN, C_GREEN, C_RED, C_PURP, C_PURP, C_PURP, C_GREEN, C_GREEN, C_DIM, C_RED, C_BLUE, C_GREEN, C_ORNG, C_ORNG, C_BLUE, C_RED, C_PURP, C_GREEN, C_CYAN, C_RED, [MI_CHIP] = C_CYAN, [MI_MIC] = C_ORNG, [MI_SOUND] = C_GREEN, [MI_KNOB] = C_BLUE, [MI_BEEP] = C_GREEN, [MI_DCSI] = C_PURP, [MI_BRI] = C_YEL, [MI_SMTR] = C_YEL, [MI_BOOT] = C_PURP };
-    static const uint8_t glyph[MI_COUNT] = { 0, 0, 5, 5, 1, 5, 6, 6, 3, 5, 14, 0, 7, 2, 13, 10, 12, 12, 13, 11, 5, 10, 6, 1, 11, 0, 0, 11, 10, 12, 11, 6, 0, [MI_CHIP] = 6, [MI_MIC] = 11, [MI_SOUND] = 11, [MI_KNOB] = 5, [MI_BEEP] = 11, [MI_DCSI] = 12, [MI_BRI] = 13, [MI_SMTR] = 5, [MI_BOOT] = 0 };   /* 9.2: the four game marks are gone from the icon set */
+    static const uint16_t ico[MI_COUNT] = { C_BLUE, C_BLUE, C_CYAN, C_ORNG, C_BLUE, C_GREEN, C_RED, C_BLUE, C_DIM, C_PURP, C_ORNG, C_ORNG, C_BLUE, C_GREEN, C_GREEN, C_RED, C_PURP, C_PURP, C_PURP, C_GREEN, C_GREEN, C_DIM, C_RED, C_BLUE, C_GREEN, C_ORNG, C_ORNG, C_BLUE, C_RED, C_PURP, C_GREEN, C_CYAN, C_RED, [MI_CHIP] = C_CYAN, [MI_MIC] = C_ORNG, [MI_SOUND] = C_GREEN, [MI_KNOB] = C_BLUE, [MI_BEEP] = C_GREEN, [MI_DCSI] = C_PURP, [MI_BRI] = C_YEL, [MI_SMTR] = C_YEL, [MI_DIAG] = C_CYAN, [MI_BOOT] = C_PURP };
+    static const uint8_t glyph[MI_COUNT] = { 0, 0, 5, 5, 1, 5, 6, 6, 3, 5, 14, 0, 7, 2, 13, 10, 12, 12, 13, 11, 5, 10, 6, 1, 11, 0, 0, 11, 10, 12, 11, 6, 0, [MI_CHIP] = 6, [MI_MIC] = 11, [MI_SOUND] = 11, [MI_KNOB] = 5, [MI_BEEP] = 11, [MI_DCSI] = 12, [MI_BRI] = 13, [MI_SMTR] = 5, [MI_DIAG] = 5, [MI_BOOT] = 0 };   /* 9.2: the four game marks are gone from the icon set */
     uint32_t sel = i == menu_i, bg = sel ? C_SELR : C_TILE, n = 0;
     const char *v = "";
     char num[10] = { 0 };
@@ -4587,6 +4588,9 @@ static void menu_change(uint32_t more)
     case MI_SMTR:                                  /* 9.6: its own page, with the live noise reading */
         moff_open();
         return;
+    case MI_DIAG:                                  /* 10.1: live chip numbers for a fault report */
+        diag_open();
+        return;
     case MI_SOUND:                                 /* 8.5a: WaveX or the DM-32's audio words (FD6818B radios) */
         snd_pref = snd_wx ? 2u : 1u;               /* 8.5b: both chips */
         of_put(SND_WORD, snd_pref);
@@ -4791,6 +4795,175 @@ static void moff_update(void)
         return;
     n = 0;
     moff_reading();
+}
+
+/* 10.1: Settings > Diagnostics. Live numbers for a fault report: firmware and radio chip version and
+   set-up, frequency and side, raw 0x67 reading and its calibration, noise, glitch, battery ADC, squelch
+   level and threshold, decoded receive and transmit tone or code, and the chip's status and tone/code
+   registers (0x0C, 0x68, 0x69, 0x6A, 0x51, 0x52, 0x67, 0x65, 0x63, 0x00, 0x10, 0x78). Read only. */
+static void diag_tone(uint32_t at, uint32_t tone, uint32_t dcs)
+{
+    if (dcs) {
+        ln[at] = 'D';
+        ln[at + 1u] = (char)('0' + ((dcs >> 6) & 7u));
+        ln[at + 2u] = (char)('0' + ((dcs >> 3) & 7u));
+        ln[at + 3u] = (char)('0' + (dcs & 7u));
+    } else if (tone) {
+        char num[6] = { 0 };
+        const char *s = tn_str(num, tone, 0);
+        if (*s == ' ')
+            s++;
+        ln[at++] = 'T';
+        while (*s)
+            ln[at++] = *s++;
+    } else
+        ln_str(at, "off");
+}
+static void diag_reg(uint32_t at, uint32_t r, uint32_t v)
+{
+    static const char hx[] = "0123456789ABCDEF";
+    ln[at] = hx[(r >> 4) & 15u];
+    ln[at + 1u] = hx[r & 15u];
+    ln[at + 2u] = ':';
+    ln[at + 3u] = hx[(v >> 12) & 15u];
+    ln[at + 4u] = hx[(v >> 8) & 15u];
+    ln[at + 5u] = hx[(v >> 4) & 15u];
+    ln[at + 6u] = hx[v & 15u];
+}
+static void diag_put(uint32_t y, uint32_t fg)
+{
+    text(&F_S8, 4, y, ln, fg, C_BG);
+}
+static void diag_draw(void)
+{
+    uint32_t r0 = rf_read_up(0x00), r10 = rf_read_up(0x10), r0c = rf_read_up(0x0C), r68 = rf_read_up(0x68),
+             r69 = rf_read_up(0x69), r6a = rf_read_up(0x6A), r51 = rf_read_up(0x51), r52 = rf_read_up(0x52),
+             r78 = rf_read_up(0x78), r67 = rf_read_up(0x67), r65 = rf_read_up(0x65), r63 = rf_read_up(0x63);
+    uint32_t raw = r67 & 0x1FFu, sig = s_meter_value(raw), lv = s_of(sig), rt = rx_tone(), rd = rx_dcs(), tt = tx_tone(), td = cur_dcs();
+
+    ln_clear(29);                                  /* firmware and radio chip version / set-up */
+    ln_str(0, "FW " FW_VER FW_TAG "  chip ");
+    ln_str(15, chip_id19 ? "4819" : "4829");
+    if (chip_id19)
+        ln_str(20, chip_set ? "8.4" : "Auto");
+    diag_put(34, C_TEXT);
+
+    ln_clear(29);                                  /* frequency, channel, mode and side */
+    if (mode == M_FM) {
+        uint32_t r, mhz = udiv(fm, 10, &r);
+        ln_str(0, "FM radio");
+        ln_num(9, mhz, 3, ' ');
+        ln[12] = '.';
+        ln[13] = (char)('0' + r);
+        ln_str(14, ab ? " B" : " A");
+    } else {
+        uint32_t r, mhz = udiv(rxf(), 100000, &r);
+        if (mode == M_CH) {
+            ln_str(0, "CH ");
+            ln_num(3, CH(ch).num, 3, '0');
+        } else
+            ln_str(0, "VFO");
+        if (mhz >= 1000u) {
+            ln_num(9, mhz, 4, ' ');
+            ln[13] = '.';
+            ln_num(14, udiv(r, 100, &r), 3, '0');
+        } else {
+            ln_num(9, mhz, 3, ' ');
+            ln[12] = '.';
+            ln_num(13, udiv(r, 10, &r), 4, '0');
+        }
+        {
+            const char *ms = dmr_on ? "DMR" : is_am() ? "AM" : RXM == 2u ? "NFM" : RXM == 4u ? "USB" : "FM";
+            uint32_t n = slen(ms);
+            ln_str(18, ms);
+            ln[19u + n] = ab ? 'B' : 'A';
+        }
+    }
+    diag_put(54, C_TEXT);
+
+    ln_clear(29);                                  /* raw 0x67, corrected reading, S level and dBm */
+    ln_str(0, "raw"); ln_num(4, raw, 3, ' ');
+    ln_str(8, "sig"); ln_num(12, sig, 3, ' ');
+    ln[16] = 'S';
+    ln[17] = (char)('0' + (lv > 9u ? 9u : lv));
+    if (lv > 9u) {
+        ln[18] = '+';
+        ln_num(19, (lv - 9u) * 10u, 2, '0');
+    }
+    {
+        uint32_t half = sig >> 1;
+        if (half < 160u) {
+            uint32_t d = 160u - half;
+            if (d >= 100u) {
+                ln[22] = '-';
+                ln_num(23, d, 3, ' ');
+            } else if (d >= 10u) {
+                ln[22] = ' ';
+                ln[23] = '-';
+                ln_num(24, d, 2, '0');
+            } else {
+                ln[24] = '-';
+                ln[25] = (char)('0' + d);
+            }
+        } else
+            ln_num(23, half - 160u, 3, ' ');
+    }
+    ln_str(26, "dBm");
+    diag_put(86, is_open ? C_GREEN : C_TEXT);
+
+    ln_clear(29);                                  /* noise, glitch and battery ADC */
+    ln_str(0, "nz"); ln_num(3, r65 & 0x7Fu, 3, ' ');
+    ln_str(8, "gl"); ln_num(11, r63 & 0xFFu, 3, ' ');
+    ln_str(16, "batt"); ln_num(21, batt, 3, ' ');
+    diag_put(106, C_TEXT);
+
+    ln_clear(29);                                  /* squelch level, type, state and threshold */
+    ln_str(0, "SQ "); ln[3] = (char)('0' + (sql > 9u ? 9u : sql));
+    ln_str(5, sq_fac ? "Factory" : "Classic");
+    ln_str(13, mon ? "MON " : is_open ? "OPEN" : "SHUT");
+    ln_str(18, "th "); ln_num(21, sq_fac ? sq_op : SQ_TH, 3, ' ');
+    diag_put(126, C_TEXT);
+
+    ln_clear(29);                                  /* receive and transmit tone or code */
+    ln_str(0, "RX"); diag_tone(3, rt, rd);
+    ln_str(11, "TX"); diag_tone(14, tt, td);
+    if (rt || rd)
+        ln_str(21, "TSQ");
+    diag_put(158, C_TEXT);
+
+    ln_clear(29);
+    diag_reg(0, 0x0C, r0c); diag_reg(10, 0x68, r68); diag_reg(20, 0x69, r69);
+    diag_put(178, C_TEXT);
+    ln_clear(29);
+    diag_reg(0, 0x6A, r6a); diag_reg(10, 0x51, r51); diag_reg(20, 0x52, r52);
+    diag_put(198, C_TEXT);
+    ln_clear(29);
+    diag_reg(0, 0x67, r67); diag_reg(10, 0x65, r65); diag_reg(20, 0x63, r63);
+    diag_put(230, C_TEXT);
+    ln_clear(29);
+    diag_reg(0, 0x00, r0); diag_reg(10, 0x10, r10); diag_reg(20, 0x78, r78);
+    diag_put(250, C_TEXT);
+}
+static void diag_open(void)
+{
+    in_menu = SCR_DIAG;
+    tool_bar("DIAGNOSTICS");
+    lcd_rect(4, 78, 232, 1, C_SEG);
+    lcd_rect(4, 150, 232, 1, C_SEG);
+    lcd_rect(4, 222, 232, 1, C_SEG);
+    hint(4, 290, "OK or back: Settings");
+    diag_draw();
+}
+static void diag_key(uint32_t k)
+{
+    if (k == K_OK || k == K_BACK) {
+        in_menu = SCR_MENU;
+        menu_draw();
+    }
+}
+static void diag_update(void)
+{
+    diag_draw();
 }
 
 /* Settings > Tone (the VFO's): # jumps between the tones and the DCS codes; digits type one directly:
@@ -10988,6 +11161,7 @@ static void on_key(uint32_t k)
         else if (in_menu == SCR_CHM) cm_key(k);
         else if (in_menu == SCR_BRI) bri_key(k);
         else if (in_menu == SCR_MOFF) moff_key(k);
+        else if (in_menu == SCR_DIAG) diag_key(k);
         else if (in_menu == SCR_FC && k == K_OK && fc_same >= 2u && fc_last >= 1800000u && fc_last <= 60000000u) {
             uint32_t r;                            /* 8.5: copy that radio: to the nearest 1.25 kHz, into the VFO; */
             tool_close();                          /* its tone shows up by itself, then the name is asked for */
@@ -12024,6 +12198,8 @@ void main_c(void)
         }
         if ((tick & 127u) == 0 && in_menu == SCR_FC)
             fc_update();
+        if ((tick & 127u) == 0 && in_menu == SCR_DIAG)
+            diag_update();
         if ((tick & 255u) == 0) {
             draw_meter_text();
             if (bt_link)                           /* the computer's live view: about twice a second */

@@ -546,3 +546,20 @@ were identical.
 **Not tested:** side switching needs the radio: put a CTCSS channel and a DCS channel on A and B, check
 that name, frequency, tone or code, shift, power and receive mode all change with `*` and in the receive
 and transmit paths, also with dual watch, and that a channel with its own NFM or AM mode keeps it.
+
+**The 10.1s build.** Diagnostics page. Settings has a new row, Diagnostics, between S-meter and Start-up
+(shown in all builds). It opens a read-only page that refreshes from the main loop every 127 ticks (about four
+times a second): firmware and radio chip version and set-up (`chip_id19`, `chip_set`), channel or VFO
+receive frequency (`rxf()`, so reverse shows the input; above 1 GHz three decimals), mode and side, raw `0x67`
+reading, corrected reading, S level and dBm, `0x65` noise and `0x63` glitch (low bits), battery ADC, squelch
+level, type, state and threshold (`sq_op` or `SQ_TH`), decoded RX/TX
+tone or code and `TSQ`, plus the raw registers `0x0C`, `0x68`, `0x69`, `0x6A`, `0x51`, `0x52`, `0x67`, `0x65`,
+`0x63`, `0x00`, `0x10` and `0x78`, read with `rf_read_up()`. OK or Back returns to Settings. The page uses
+`SCR_DIAG`; `diag_draw()` paints 29-character rows in `F_S8` so each update overwrites the old values in place.
+`FW_VER` is `10.1` and `FW_TAG` is `s`; the file is `firmware/wavex-uv32-10.1s.bin`, 122,364 bytes (CRC
+`0xF07A`, sha256 `8ff62e024cb634528e320579c4d37aa258e9481821d60c9b82cd10f6007feb60`), with 516 bytes free. Two
+builds were identical.
+
+**Not tested:** the page needs the radio: check Settings > Diagnostics opens in channel, VFO and FM modes, the
+values follow a signal and squelch changes, and OK or Back returns to Settings (and the settings list scrolls
+to the new row).

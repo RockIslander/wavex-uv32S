@@ -1,6 +1,6 @@
 # Using WaveX on the UV-32
 
-For WaveX 10.0s on the Baofeng UV-32. What each key does, how to switch between channels, the VFO, sides A and B and the FM radio, every app and setting, and what to do when something does not work. Every screen here is the real firmware. You can try the keys in the [emulator](https://wavexradio.com/try) first. This guide is also on the website: [wavexradio.com/guide](https://wavexradio.com/guide).
+For WaveX 10.1s on the Baofeng UV-32. What each key does, how to switch between channels, the VFO, sides A and B and the FM radio, every app and setting, and what to do when something does not work. Every screen here is the real firmware. You can try the keys in the [emulator](https://wavexradio.com/try) first. This guide is also on the website: [wavexradio.com/guide](https://wavexradio.com/guide).
 
 **Contents:** [The keys](#keys) · [The home screen](#home) · [How do I ...](#howto) · [Channels, zones and the VFO](#channels) · [Scanning](#scan) · [Sides A and B, dual watch](#ab) · [Talking](#talk) · [FM broadcast radio](#fm) · [The apps](#apps) · [Settings](#settings) · [The PC pages](#pc) · [Troubleshooting](#trouble)
 
@@ -453,12 +453,30 @@ Open: <kbd>OK</kbd>, <kbd>Down</kbd> to the bottom row, <kbd>P2</kbd> to the gea
 | DCS TX | DCS codes sent Normal or Invert. |
 | Brightness | Its own page: 5 to 100 % with the knob, <kbd>Up</kbd> / <kbd>Down</kbd> or <kbd>P1</kbd> / <kbd>P2</kbd>. |
 | S-meter | Its own page: the meter offset, 0 to 60 dB (default 42 dB), with the live noise reading. |
+| Diagnostics | Its own live page, read only, for fault reports: firmware and radio chip version and set-up, frequency, channel, mode and side, raw 0x67 reading, corrected reading, S level and dBm, noise, glitch, battery ADC, squelch level, type, state and threshold, receive and transmit tone or code, and the chip's status and tone/code registers. |
 | Start-up | Only after a Studio start-up picture was sent: back to the WaveX start-up screen (press twice). |
 
 <table>
 <tr><td align="center" valign="top" width="220"><img src="guide/set2.png" width="200" alt="Settings, further down."><br><sub>Settings, further down.</sub></td><td align="center" valign="top" width="220"><img src="guide/set5.png" width="200" alt="Settings: transmit rows."><br><sub>Settings: transmit rows.</sub></td><td align="center" valign="top" width="220"><img src="guide/set8.png" width="200" alt="Settings: the last rows."><br><sub>Settings: the last rows.</sub></td></tr>
 <tr><td align="center" valign="top" width="220"><img src="guide/bt.png" width="200" alt="Settings &gt; Bluetooth."><br><sub>Settings &gt; Bluetooth.</sub></td></tr>
 </table>
+
+### Diagnostics (10.1s)
+
+Settings \> Diagnostics opens a live, read-only page for fault reports. It refreshes about four times a second. <kbd>OK</kbd> or <kbd>Back</kbd> returns to Settings. The frequency is the receive frequency (the repeater input while reverse is on). In FM broadcast, the rows below the frequency line are still the radio chip's: that chip is idle unless FM watch is listening on the other side, and the squelch lines are not used in FM.
+
+| Line | Meaning |
+|---|---|
+| `FW 10.1s chip 4819 Auto` | Firmware version, radio chip ID (`00`) and set-up: `Auto` or `8.4` (only on a 4819), or `4829` for the other chip. |
+| `CH 002 146.5200 FM A` | Channel or VFO, receive frequency, receive mode and side in use (above 1000 MHz the frequency has three decimals, e.g. `1296.200`). In FM broadcast the line reads `FM radio 94.9 A`. |
+| `raw 123 sig 81 S5 -120dBm` | Raw `0x67` reading (low 9 bits), corrected reading after the S-meter offset, S level and dBm. Green while the squelch is open. |
+| `nz 15 gl 0 batt 174` | Noise (`0x65`), glitch (`0x63`) and battery ADC (0-255). |
+| `SQ 2 Factory OPEN th 123` | Squelch level, type (Factory or Classic), state (`OPEN`, `SHUT` or `MON` monitor) and threshold `th` (the factory open reading or the Classic threshold). |
+| `RX T100.0 TX T100.0 TSQ` | Receive and transmit tone (`T` and Hz) or DCS code (`D` and three digits), or `off`. `TSQ` shows while the radio listens for the receive tone or code. |
+| `0C:xxxx 68:xxxx 69:xxxx` | Chip status (`0C`: bit 1 chip squelch decision (Factory only), bit 10 tone found, bit 11 tail, bit 14 DCS code found, bit 15 inverted code found; on a code channel bit 10 is its 134.4 Hz turn-off code), tone measure (`68`: bit 15 clear = tone found, low 13 bits = Hz × 20.65) and DCS detect flag (`69`: bit 15 clear = code found). |
+| `6A:xxxx 51:xxxx 52:xxxx` | Detected DCS code word (`6A`, low 12 bits), tone/DCS set-up (`51`) and tone/DCS filter word (`52`: from the tone table, `0049` for DCS, `828F` for the 134.4 Hz tail). |
+| `67:xxxx 65:xxxx 63:xxxx` | Radio chip's raw reading, noise and glitch registers. |
+| `00:xxxx 10:xxxx 78:xxxx` | Chip ID (`00`), set-up check (`10`: `007A` for the 4819 Auto set-up, `0318` for 4829 or 4819 8.4; another value means the chip was reset) and squelch threshold word (`78`). |
 
 <a id="pc"></a>
 
@@ -483,7 +501,7 @@ These pages on wavexradio.com talk to the radio. You need the programming cable 
 
 ## Troubleshooting
 
-Find what you see. For anything else, open TOOLS \> Radio check with the cable in and the [Radio check](https://wavexradio.com/check) page, and post its report in a [GitHub issue](https://github.com/uv32-wavex/wavex-uv32/issues/new/choose).
+Find what you see. For a fault report, open Settings \> Diagnostics for the live numbers, or TOOLS \> Radio check with the cable in and the [Radio check](https://wavexradio.com/check) page, and post the report in a [GitHub issue](https://github.com/uv32-wavex/wavex-uv32/issues/new/choose).
 
 <details>
 <summary>PTT does nothing and the screen says &quot;No TX here&quot;</summary>
