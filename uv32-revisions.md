@@ -636,14 +636,26 @@ and `home_draw()` resets the flag. `text2()` draws the medium font at 2x in one 
 scan screenshot (`docs/guide/scan.png`) is removed. The source cleanup, settings simplification and icon trim
 bring Full 1,160 bytes below the first 10.3s build (Listen-only 1,132, Lite 1,204).
 
-`FW_VER` is `10.3` and `FW_TAG` is `s`; the files are `firmware/wavex-uv32-10.3s.bin`, 113,628 bytes (CRC
-`0x9162`, sha256 `eb65fa30c98340b09825999ddc8652beb993d9f717a6e13ee5ab63edf54891bc`), 9,252 bytes free;
-`firmware/wavex-uv32-10.3s-listen.bin`, 106,348 bytes (CRC `0xE467`, sha256
-`f62397a9d7398da617f494b38d71399c08f0e54d3e51a8d2afb258b2796c5d87`), 16,532 bytes free; and
-`firmware/wavex-uv32-10.3s-lite.bin`, 102,248 bytes (CRC `0xF30C`, sha256
-`070b8785add92dbdb82512e5715e4a72505702baa46348489b7e816b745941f5`), 20,632 bytes free. Full is 8,732 bytes
-smaller than 10.2s. `index.html` embeds all three images in `PROGRAMS`; the build box lists Full 12 apps,
-Listen-only 11 apps and Lite 7 apps, and the custom hide mask uses the new full-grid bits. The README, guide,
+**Voice audio meter (test).** A slim cyan overlay now runs along the bottom of the signal meter in both 2VFO and
+1VFO. The signal segments keep the upper part of the bar (`MTR_SH` 11 px in 2VFO, `MTR1_SH` 18 px in 1VFO), and the
+bottom strip (`MTR_AH` 3 px / `MTR1_AH` 4 px) is a `C_GROUP` track with a `C_CYAN` fill. While radio-chip receive audio
+is open and not transmitting, `draw_meter()` reads register `0x6F` bits 6:0 (BK4819 AF Tx/Rx Input Amplitude, dB) and
+scales 40–100 dB across the bar; it rises at once and falls 3 px per normal look (about 20 ms) or 1 px per scan
+look (about 8 ms), so the release stays much the same while scanning.
+The bar is empty when audio is closed, clears as transmit starts, and snaps to the live reading on a full redraw.
+FM broadcast hides the overlay and draws the signal bar at full height, because the separate RDA5807 chip has no
+audio-level register; when FM watch plays the other side's voice, the radio chip is active and the overlay appears.
+The scale and the behavior of `0x6F` are not calibrated on a radio yet.
+
+`FW_VER` is `10.3` and `FW_TAG` is `s`; the files are `firmware/wavex-uv32-10.3s.bin`, 113,968 bytes (CRC
+`0xB2DE`, sha256 `b7bc3c3da582b72cbf135e8edef939d0620134bdda96eb0390f89cac6f3d1e27`), 8,912 bytes free;
+`firmware/wavex-uv32-10.3s-listen.bin`, 106,644 bytes (CRC `0x9F2B`, sha256
+`c0967eaedaa1a3eaad86e57d13f0e1e3e657a09990c54e69e56d60d1969d2e5a`), 16,236 bytes free; and
+`firmware/wavex-uv32-10.3s-lite.bin`, 102,616 bytes (CRC `0xF868`, sha256
+`502b99f69cfcff8de24b118b4d81f998933d110a263a1301a25118d7479133f3`), 20,264 bytes free. Full is 8,392 bytes
+smaller than 10.2s. The voice overlay adds 340 bytes to Full, 296 to Listen-only and 368 to Lite. `index.html` embeds
+all three images in `PROGRAMS`; the build box lists Full 12 apps, Listen-only 11 apps and Lite 7 apps, and the custom
+hide mask uses the new full-grid bits. The README, guide,
 features list and CI comparison use the 10.3s names.
 
 Checked: all three presets compile with clang 19.1.7 and `-Wall -Wextra -Werror`; `sh build.sh` builds all
@@ -651,7 +663,8 @@ three and updates the page; `update_page.py --check` passes; no removed app iden
 no removed app names remain in the full binary (except the built-in channel name "ISS APRS"); the icon map
 uses all 12 remaining rows, every grid app still maps to its original icon, and no removed or dock-only row
 is referenced; AU CB and pager objects compile; the
-settings layout and reserved masks match the old 16-word record; page JavaScript syntax and preset
+settings layout and reserved masks match the old 16-word record; the voice overlay compiles in all three presets
+and the AU CB and pager objects, and its bar geometry fits both meter layouts; page JavaScript syntax and preset
 build-choice logic were checked outside a browser, including 0x1EB26A for the all-hidden custom case
 (1 app: TOOLS); the SCANNING tile fits both layouts (176 x 46 in the 214 x 64 and 228 x 101 tiles),
 `scan_word()` is false in menus, and the `text2()` glyph indexing matches `text()` for every medium glyph.
@@ -659,5 +672,6 @@ build-choice logic were checked outside a browser, including 0x1EB26A for the al
 **Not tested:** check on the radio or emulator that the Full app grid has 12 apps over two pages (SCOPE, SCAN,
 REPEAT, SAT, FM, DUAL, COMPASS, RANGE, DTMF on page 1; COUNTER, CLOCK, TOOLS on page 2), Listen-only has 11
 (no DTMF), Lite has 7, that TOOLS > Diagnostics opens in channel, VFO and FM modes and OK or Back returns
-to Tools, and that SCANNING is steady while scanning, larger in 2VFO and 1VFO, hidden in apps and Settings,
-and returns after a held signal.
+to Tools, that SCANNING is steady while scanning, larger in 2VFO and 1VFO, hidden in apps and Settings,
+and returns after a held signal, and that the voice audio bar follows receive voice level in 2VFO and 1VFO, stays
+empty when audio is shut, clears during transmit, and is absent in FM broadcast (present during FM watch voice).

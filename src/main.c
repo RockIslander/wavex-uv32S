@@ -1758,6 +1758,7 @@ static void rf_start(void)
 
 /* Transmit on: the factory sequence (0x0800E4B4 -> 0x0800F7C0) for a plain FM channel without tones. */
 static void t_bg_stop(void);
+static void draw_meter(uint32_t force);
 static uint16_t tx_r40;                           /* 8.5: 0x40 as it was before talking */
 static void tx_start(void)
 {
@@ -1849,6 +1850,7 @@ static void tx_start(void)
     R32(GPIOC + BSRR) = (f < 30000000u ? TX_B : TX_A) | TXLED;      /* factory: PC2 for VHF, PC1 for UHF */
     txing = 1;
     tx_scans = 0;
+    draw_meter(0);                                 /* 10.3s: the voice audio overlay is for receive: clear it */
     if (burst && !au_cb_tx(f)) {                                   /* 1750 Hz for half a second, from tone generator 1 */
         rf_write(0x30, 0xC3FA);
         rf_write(0x70, 0xC200);
@@ -2989,6 +2991,9 @@ static uint32_t fm_level(void)                    /* 8.2: FM radio bars from the
 #define MTR_N   36u                                /* 9.8: meter segments across the scale */
 #define MTR_X   32u
 #define MTR_W   178u
+#define MTR_BW  179u                               /* 10.3s: bar pixels across (36 segments at 5 px pitch) */
+#define MTR_SH  11u                                /* 10.3s: signal part above the voice audio overlay */
+#define MTR_AH  3u                                 /* 10.3s: voice audio overlay height */
 #define MTR_S1  38u                                /* corrected reading: S1, -141 dBm */
 #define MTR_S9  134u                               /* corrected reading: S9, -93 dBm */
 #define MTR_V1  214u                               /* corrected reading: S9+40, -53 dBm */
@@ -2996,6 +3001,17 @@ static uint32_t fm_level(void)                    /* 8.2: FM radio bars from the
 #define MTR1_W  215u
 #define MTR1_Y  209u
 #define MTR1_H  22u
+#define MTR1_SH 18u                                /* 10.3s: signal part above the voice audio overlay */
+#define MTR1_AH 4u                                 /* 10.3s: voice audio overlay height */
+/* 10.3s: voice audio overlay. Register 0x6F bits 6:0 (AF Tx/Rx Input Amplitude, dB) is the radio chip's
+   audio detector; it is read while receive audio is open. The scale is not calibrated on this radio: 40 dB
+   at the left end and 100 dB at the right (the compander thresholds in 0x28/0x29 are 56 and 86 dB). The FM
+   broadcast chip has no audio-level register, so the overlay is hidden in FM radio and the signal bar keeps
+   its full height. */
+#define AUD_DB_LO   40u
+#define AUD_DB_SPAN 60u
+#define AUD_FALL    3u                             /* pixels a look: fast attack, smooth release */
+static uint32_t aud_px;                            /* shown voice level: audio bar width in pixels */
 static uint32_t mtr_x(uint32_t v)                  /* corrected reading to screen x */
 {
     uint32_t r;
@@ -3022,9 +3038,22 @@ static void mtr_seg(uint32_t i, uint32_t segs)
 {
     uint32_t c = i >= segs ? C_SEG : i < 20u ? C_GREEN : i < 32u ? C_ORNG : C_RED;
     if (vfo1)
-        lcd_rect(MTR1_X + i * 6u, MTR1_Y, 5, MTR1_H, c);
+        lcd_rect(MTR1_X + i * 6u, MTR1_Y, 5, MTR1_SH, c);
     else
-        lcd_rect(MTR_X + i * 5u, Y_METER, 4, 14, c);
+        lcd_rect(MTR_X + i * 5u, Y_METER, 4, MTR_SH, c);
+}
+static void aud_paint(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint32_t now)
+{
+    lcd_rect(x, y, w, h, C_GROUP);
+    if (now)
+        lcd_rect(x, y, now, h, C_CYAN);
+}
+static void aud_change(uint32_t x, uint32_t y, uint32_t h, uint32_t old, uint32_t now)
+{
+    if (now > old)
+        lcd_rect(x + old, y, now - old, h, C_CYAN);
+    else if (old > now)
+        lcd_rect(x + now, y, old - now, h, C_GROUP);
 }
 static void draw_meter_scale(uint32_t numbers)     /* S values on top, dBm values below */
 {
@@ -3071,24 +3100,46 @@ static void draw_meter_scale(uint32_t numbers)     /* S values on top, dBm value
 }
 static void draw_meter(uint32_t force)
 {
-    uint32_t level, segs, old;
+    uint32_t level, segs, old, aold, aud = 0, fmchip = mode == M_FM && !fmw_open;
+    uint32_t mx = vfo1 ? MTR1_X : MTR_X, my = vfo1 ? MTR1_Y : Y_METER;
+    uint32_t mw = vfo1 ? MTR1_W : MTR_BW, mh = vfo1 ? MTR1_H : 14u;
+    uint32_t sh = vfo1 ? MTR1_SH : MTR_SH, ah = vfo1 ? MTR1_AH : MTR_AH;
     if (in_menu)
         return;
-    if (mode == M_FM && !fmw_open) {
+    if (fmchip) {
         level = fm_level();
         segs = level * 3u;
     } else {
         level = s_level();
         segs = mtr_segs(s_meter_value(rssi));
+        if (is_open && !txing) {
+            uint32_t db = rf_read(0x6F) & 0x7Fu;
+            if (db > AUD_DB_LO) {
+                db -= AUD_DB_LO;
+                if (db > AUD_DB_SPAN)
+                    db = AUD_DB_SPAN;
+                aud = (db * mw * 1093u) >> 16;     /* mw / 60, rounded down */
+            }
+        }
+    }
+    aold = aud_px;
+    if (force || !is_open || txing || fmchip)
+        aud_px = aud;
+    else if (aud >= aud_px)
+        aud_px = aud;
+    else {
+        uint32_t fall = scanning ? 1u : AUD_FALL, d = aud_px - aud;
+        aud_px -= d > fall ? fall : d;
     }
     if (force)
-        draw_meter_scale(mode != M_FM || fmw_open);
+        draw_meter_scale(!fmchip);
     if (force || level != meter_bars) {
         meter_bars = level;
         draw_bars(level);
     }
     old = meter_segs;
     if (force) {
+        lcd_rect(mx, my, mw, mh, C_TILE);
         for (uint32_t i = 0; i < MTR_N; i++)
             mtr_seg(i, segs);
     } else if (segs != old) {
@@ -3097,6 +3148,12 @@ static void draw_meter(uint32_t force)
             mtr_seg(i, segs);
     }
     meter_segs = segs;
+    if (!fmchip) {
+        if (force)
+            aud_paint(mx, my + sh, mw, ah, aud_px);
+        else if (aud_px != aold)
+            aud_change(mx, my + sh, ah, aold, aud_px);
+    }
 }
 
 static void draw_meter_text(void)                 /* "S9+20" at the card's bottom left */

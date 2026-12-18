@@ -50,7 +50,7 @@ The holds of <kbd>&#35;</kbd>, <kbd>Back</kbd>, <kbd>P1</kbd> and <kbd>P2</kbd> 
 8. **CH 002**, **VFO** or **FM RADIO** (blue).
 9. **SQ 2**: the squelch level, 0 to 9, or **MON** while the squelch is held open (orange).
 10. **A** or **B**: the side in use. In its place: **LOCK** (red) when the keys are locked, **REV** in reverse, **DUAL** with dual watch on.
-11. **S-meter**: a bar with a scale: S values above it (S1, S3, S5, S7, S9, +20 and +40) and dBm values below it (-140 to -60). In FM broadcast the bar follows the FM chip's reading and shows "FM SIGNAL" instead of numbers.
+11. **S-meter**: a bar with a scale: S values above it (S1, S3, S5, S7, S9, +20 and +40) and dBm values below it (-140 to -60). In FM broadcast the bar follows the FM chip's reading and shows "FM SIGNAL" instead of numbers. From 10.3s, while voice audio is heard, a slim cyan bar along the bottom of the S-meter shows the voice audio level; it is empty when the squelch is shut and is not shown in FM broadcast.
 12. **S reading**: S0 to S9, then S9+10 and up.
 13. **Detail line**: the mode (FM, NFM, AM, USB), the repeater offset (+0.6, -5.0), the tone: T100.0 is a tone you set, A and a tone is the tone measured from the repeater, D023 a DCS code. TSQ: the squelch waits for a tone or code. "skip" (left out of scans), "listen only", or VHF / UHF on the VFO.
 14. **The other side**: what side B (or A) is on. <kbd>&&#35;42;</kbd> swaps.
@@ -140,7 +140,7 @@ The radio has two sides, A and B. Each keeps its own channel or VFO frequency. W
 
 **Dual watch** (hold <kbd>P1</kbd>, or the DUAL app) listens to the other side between looks at yours. When a signal comes on the other side, that side becomes the one in use. It needs a squelch above 0, and the two sides on different frequencies. It works in both displays: 2VFO and 1VFO.
 
-**FM watch** (Settings \> FM watch): while the FM radio plays, the radio keeps listening on your other side. When someone talks there, the music stops and you hear them; it comes back about 2.5 seconds after they stop.
+**FM watch** (Settings \> FM watch): while the FM radio plays, the radio keeps listening on your other side. When someone talks there, the music stops and you hear them; it comes back about 2.5 seconds after they stop. While FM watch plays the other side's voice, the voice audio bar under the S-meter shows its level.
 
 <a id="talk"></a>
 
@@ -197,7 +197,7 @@ Press the lower side key (or Settings \> Mode). 87.5 to 108 MHz on the radio's o
 - Stations that send RDS: the station name shows in the name line, and radio text (up to 64 characters) scrolls along the bottom line when it is long. Both clear when you tune to another station.
 - <kbd>&&#35;42;</kbd>: leave the FM radio and swap sides. The lower side key again: back where you were.
 
-With FM watch on, a call on your other side stops the music while it lasts.
+With FM watch on, a call on your other side stops the music while it lasts. In FM broadcast the signal meter has no voice audio bar: the radio chip that measures it is idle unless FM watch is playing a voice.
 
 <a id="apps"></a>
 
