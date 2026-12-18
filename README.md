@@ -4,7 +4,7 @@
 
 # WaveX — custom firmware for the Baofeng UV-32
 
-**A new operating system for a $30 handheld radio.** Typed repeater offsets, auto tone, FM radio that pauses when someone calls you, radio-to-radio texting, satellites, APRS, GPS, a spectrum scope, Bluetooth with a PC app, firmware updates over the air, and Pac-Man.
+**A new operating system for a $30 handheld radio.** Typed repeater offsets, auto tone, FM radio that pauses when someone calls you, radio-to-radio texting, satellites, GPS, a spectrum scope, Bluetooth with a PC app, firmware updates over the air, and Pac-Man.
 
 Flash it from your browser. No software to install. The factory loader is never touched.
 
@@ -50,8 +50,8 @@ The UV-32 has a big colour screen, GPS, Bluetooth, an FM broadcast chip and a ca
 | 🔌 **My radio** | Plug in the cable and open [wavexradio.com/radio](https://wavexradio.com/radio): the radio answers by itself. Channels (up to 1000, with zones), repeaters, satellite passes, the Heard log and a backup, all without reflashing. Also over Bluetooth from a phone. |
 | 🎨 **Studio** | Your own start-up picture, every colour of the screen, your own start-up tune and roger beep, your call sign on the start-up screen, and what the side buttons do: [wavexradio.com/studio](https://wavexradio.com/studio). |
 | 🧭 **Find my group** | One key sends your GPS position as a TEXT; the other radios show how far and which way. |
-| 📍 **GPS, APRS, waypoints** | Position, speed, compass, US time zones with daylight saving, six saved waypoints with distance and direction, and an APRS position beacon (144.390 or your region's frequency). |
-| 📈 **Spectrum scope, signal hunter, range scanner** | See activity across a band, hunt a transmitter by signal strength, sweep a band and list what was found. |
+| 📍 **GPS** | Position, speed, compass, US time zones with daylight saving, and a typed position for REPEAT and TEXT when there is no fix. |
+| 📈 **Spectrum scope and range scanner** | See activity across a band, sweep a band and list what was found. |
 | 🔵 **Bluetooth + PC app** | Live S-meter, frequency and status on your PC, remote keypad, channel list, send and receive texts, and **firmware updates over Bluetooth**. Runs in Chrome; nothing to install. |
 | 📟 **CTCSS, DCS and MDC1200** | Separate receive and transmit tones or DCS codes, auto detect, MDC1200 caller ID and roger, DTMF decoding, squelch tail elimination. |
 | 🔋 **Everyday extras** | VOX, busy-channel lockout, talk timer, stopwatch and countdown timer, frequency counter, battery saver, scan groups with one-key skip, key lock, three power levels, 1750 Hz burst, NOAA weather alert (experimental). |
@@ -60,7 +60,7 @@ The UV-32 has a big colour screen, GPS, Bluetooth, an FM broadcast chip and a ca
 Full list: **[docs/FEATURES.md](docs/FEATURES.md)**
 
 <div align="center">
-<img src="screenshots/repeaters.png" width="200"> <img src="screenshots/fm-watch.png" width="200"> <img src="screenshots/smeter.png" width="200">
+<img src="screenshots/repeaters.png" width="200"> <img src="screenshots/fm-watch.png" width="200">
 </div>
 
 ## Flash it in 2 minutes
@@ -104,11 +104,11 @@ sh build.sh                          # -> full, listen and lite images; updates 
 python3 update_page.py --check       # checks ../index.html matches the three built images
 ```
 
-`build.sh` builds the three compile-time presets from `WX_PRESET` in `main.c`: **full** (`wavex-uv32.bin`, `WX_PRESET=0`), **listen-only** (`wavex-uv32-listen.bin`, `WX_PRESET=1`: transmit locked in the image, no APRS or DTMF app) and **lite** (`wavex-uv32-lite.bin`, `WX_PRESET=2`: only SCOPE, SCAN, REPEAT, FM, DUAL, COMPASS and CLOCK in the grid, plus the dock). Apps a preset leaves out are not compiled, which frees flash space. For a single image, pass `-DWX_PRESET=0`, `1` or `2` to clang directly.
+`build.sh` builds the three compile-time presets from `WX_PRESET` in `main.c`: **full** (`wavex-uv32.bin`, `WX_PRESET=0`), **listen-only** (`wavex-uv32-listen.bin`, `WX_PRESET=1`: transmit locked in the image, no DTMF app) and **lite** (`wavex-uv32-lite.bin`, `WX_PRESET=2`: only SCOPE, SCAN, REPEAT, FM, DUAL, COMPASS and CLOCK in the grid, plus the dock). Apps a preset leaves out are not compiled, which frees flash space. HUNT, APRS, SMETER and WAYPT are removed from the firmware in 10.3s (Full 12 grid apps, Listen-only 11, Lite 7). For a single image, pass `-DWX_PRESET=0`, `1` or `2` to clang directly.
 
 `build.sh` writes the three images, their version text and the saved-firmware file names into `../index.html` (`PROGRAMS`). `update_page.py --check` fails if the page and any image differ; CI runs it on every push. Variant builds (`WX_PAGER=1`, `WX_AU_CB=1`) and builds with `WX_NO_PAGE=1` build only the full image and leave the page alone.
 
-The build is reproducible: with clang 18 (the one in Ubuntu 24.04), `src/` builds byte-for-byte into `firmware/wavex-uv32-10.2s.bin` (full), `firmware/wavex-uv32-10.2s-listen.bin` and `firmware/wavex-uv32-10.2s-lite.bin`. GitHub Actions builds every push and compares the results with those files.
+The build is reproducible: with clang 18 (the one in Ubuntu 24.04), `src/` builds byte-for-byte into `firmware/wavex-uv32-10.3s.bin` (full), `firmware/wavex-uv32-10.3s-listen.bin` and `firmware/wavex-uv32-10.3s-lite.bin`. GitHub Actions builds every push and compares the results with those files.
 
 How it fits: plain C, no libraries, no hardware divide (Cortex-M0), `clang -Oz`, linked at `0x08001000` behind the factory loader. Every radio-chip register sequence was worked out by reading what the factory program writes; see **[docs/HARDWARE.md](docs/HARDWARE.md)**.
 
@@ -117,7 +117,7 @@ How it fits: plain C, no libraries, no hardware divide (Cortex-M0), `clang -Oz`,
 | | |
 |---|---|
 | ✅ Confirmed on a real radio | Receive, screen, keys, both squelch types and the meter, scan, transmit, FM broadcast, GPS, TEXT between radios, speech, Bluetooth link (9600 baud) and the PC app, update over Bluetooth, the REPEAT list with a GPS fix, DCS receive and the MDC1200 roger (7.4), CTCSS/DCS pages, busy lock, tail, VOX, CLOCK, COUNTER, talk timer, 1750 Hz (8.0); 1.25 m transmit, USB, audio level, waterfall, Heard log, Morse (8.1); FM radio on older radios (8.2); a 243-channel list sent from the website and scanned (8.4); 8.5 on a 4829 radio: receive, transmit, Mic levels, Tail cut, FM radio, saving settings, P1/P2 holds, Studio picture and colours (kept through a reflash); 8.5a on a 4829 radio: Clear sound, microphone steps, narrow FM transmit and receive |
-| 🧪 Tested in an emulator only (feedback welcome) | The new Low / Mid / High power values (not measured), battery saver, scan groups and skip, key lock, reverse, weather alert, air-band AM, tuning in a repeater from REPEAT, FM watch, typed/auto offsets, auto tone, NFM, MDC1200 caller ID, DTMF decoding, auto DCS; Wide RX, VOR ident, APRS region, antenna compare, DMR tag (8.1); TX off, FM radio bars, wrapping app menu (8.2); build choices, radio check (8.3); lists up to the full 1000 channels, crystal trim (8.4) |
+| 🧪 Tested in an emulator only (feedback welcome) | The new Low / Mid / High power values (not measured), battery saver, scan groups and skip, key lock, reverse, weather alert, air-band AM, tuning in a repeater from REPEAT, FM watch, typed/auto offsets, auto tone, NFM, MDC1200 caller ID, DTMF decoding, auto DCS; Wide RX, VOR ident, DMR tag (8.1); TX off, FM radio bars, wrapping app menu (8.2); build choices, radio check (8.3); lists up to the full 1000 channels, crystal trim (8.4) |
 
 If you try something from the second row, please [open an issue](../../issues/new/choose) with what happened.
 

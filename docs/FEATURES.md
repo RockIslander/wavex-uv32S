@@ -1,6 +1,6 @@
 # WaveX features
 
-Everything WaveX adds to the Baofeng UV-32, as of firmware 10.2s. Website: [wavexradio.com](https://wavexradio.com).
+Everything WaveX adds to the Baofeng UV-32, as of firmware 10.3s. Website: [wavexradio.com](https://wavexradio.com).
 
 ## Radio
 
@@ -15,14 +15,18 @@ Everything WaveX adds to the Baofeng UV-32, as of firmware 10.2s. Website: [wave
 - **Busy lock** (Settings): no transmitting while the channel is busy. **Tail** (Settings): 55 Hz / DCS turn-off tail when you let go, and other radios' tails are cut off. **VOX** (Settings): Off, 1 (loud voice) to 5 (soft voice); it reads the microphone level the way Baofeng's firmware does and ignores key and knob clicks. **Beep** (Settings): a key beep, a talk permit chirp before you transmit, or both. **1750 Hz** burst (Settings). **Caller ID** (Settings): MDC1200 IDs of stations heard.
 - **Roger** (Settings → Roger): Off, Beep, or MDC1200 PTT ID with your own ID (Settings → MDC ID).
 - **Two squelch types** (Settings → Sq). **Factory**, the default: the radio chip decides from signal strength and noise with the factory's thresholds for each band, the way the stock firmware does; level 1–3 is usual. **Classic**: by signal strength alone, as in 6.8.
-- **S-meter** with S-units and dBm, plus a full-screen needle meter app with peak hold and a line of the chip's numbers (corrected strength, noise, crackle, open or not); with a receive tone or code set, that line shows what the chip reports about the tone or code. The meter always shows the current signal or noise level, also when the squelch is shut. From 9.5s the meter subtracts a calibration offset, so the noise floor reads about S3–S5 instead of S9+10; from 9.6s **Settings → S-meter** sets that offset from 0 to 60 dB (default 42 dB) on a page with the live noise reading. From 9.8s the home meter has a scale: S values above the bar (S1, S3, S5, S7, S9, +20 and +40) and dBm values below it (-140 to -60, with ticks every 5 dB; the bar runs from -141 dBm at S1 to -53 dBm at S9+40). In 1VFO (9.9s) the meter is wider and taller, with the same scale. In FM broadcast the bar follows the FM chip's own reading and the numbers are hidden. The squelch still uses the raw reading.
-- **Diagnostics (10.1s).** Settings → Diagnostics opens a live, read-only page for fault reports: firmware and radio chip version and set-up, frequency, channel, mode and side, the raw `0x67` reading, corrected reading, S level and dBm, noise, glitch, battery ADC, squelch level, type, state and threshold, the receive and transmit tone or code, and the radio chip's status and tone/code registers. Values refresh about four times a second. In FM broadcast the rows below the frequency line are still the radio chip's: that chip is idle unless FM watch is listening on the other side, and the squelch lines are not used in FM.
+- **S-meter** with S-units and dBm. The meter always shows the current signal or noise level, also when the squelch is shut. From 9.5s the meter subtracts a calibration offset, so the noise floor reads about S3–S5 instead of S9+10; from 9.6s **Settings → S-meter** sets that offset from 0 to 60 dB (default 42 dB) on a page with the live noise reading. From 9.8s the home meter has a scale: S values above the bar (S1, S3, S5, S7, S9, +20 and +40) and dBm values below it (-140 to -60, with ticks every 5 dB; the bar runs from -141 dBm at S1 to -53 dBm at S9+40). In 1VFO (9.9s) the meter is wider and taller, with the same scale. In FM broadcast the bar follows the FM chip's own reading and the numbers are hidden. The squelch still uses the raw reading.
+- **Diagnostics (10.1s; in TOOLS from 10.3s).** TOOLS → Diagnostics opens a live, read-only page for fault reports: firmware and radio chip version and set-up, frequency, channel, mode and side, the raw `0x67` reading, corrected reading, S level and dBm, noise, glitch, battery ADC, squelch level, type, state and threshold, the receive and transmit tone or code, and the radio chip's status and tone/code registers. Values refresh about four times a second. OK or Back returns to Tools. Lite has no TOOLS app. In FM broadcast the rows below the frequency line are still the radio chip's: that chip is idle unless FM watch is listening on the other side, and the squelch lines are not used in FM.
 - **Dual watch.** Watches the other side; a signal there switches you to it. It works in 2VFO and 1VFO.
 - **Scan** (`#`) through channels or VFO steps, with a **priority channel**. Settings → Scan picks a group: All, Ham, GMRS, Air or Other. While scanning, Up/Down moves on and **Back** leaves that channel out from now on (Settings → Skips brings them back).
 - **Key lock.** Hold `*`. The talk button still works.
 - **Battery saver** (Settings → Saver, off at first): after ten quiet seconds the receiver naps between short looks.
 - **Weather alert** (Settings → WX alert, experimental): checks the strongest NOAA weather channel for the alert tone every few quiet seconds.
 - **Activity log.** The last places a signal was heard are kept.
+
+## New in 10.3s
+- **More flash space.** HUNT, APRS, SMETER and WAYPT are removed from the firmware: their app code, screen state, launcher entries, unused settings variables and unused 36px icon rows are gone. Full has 12 apps, 113,096 bytes (9,784 bytes free); Listen-only has 11 apps, 105,828 bytes (17,052 bytes free); Lite has 7 apps, 101,720 bytes (21,160 bytes free). Saved settings and WXCF hide-mask indices stay compatible.
+- **Diagnostics moved to TOOLS.** TOOLS → Diagnostics opens the live, read-only page. OK or Back returns to Tools. Lite has no TOOLS app. Morse practice no longer has the APRS call sign shortcut.
 
 ## New in 10.2s
 - **Real build presets.** Lite and Listen-only are now compile-time choices (`WX_PRESET` in `main.c`), not only hidden apps:
@@ -34,8 +38,8 @@ Everything WaveX adds to the Baofeng UV-32, as of firmware 10.2s. Website: [wave
 ## New in 8.5e
 - **Mic Auto** (Settings → Mic: 1-5, then Auto): the radio chip's voice compressor while transmitting. The mic starts at 4.
 - **Brightness** page (Settings → Brightness, 5-100% with the knob), and the light comes on with a received signal.
-- **My position** typed in the GPS app (P2) for APRS and repeaters without a fix.
-- **FM broadcast seek and scan** (P2 / P1 / #), **APRS on 432.500 MHz**, half-hour time zones, key lock remembered.
+- **My position** typed in the GPS app (P2) for REPEAT and TEXT without a fix.
+- **FM broadcast seek and scan** (P2 / P1 / #), half-hour time zones, key lock remembered.
 
 ## New in 8.5a
 
@@ -80,8 +84,8 @@ Everything WaveX adds to the Baofeng UV-32, as of firmware 10.2s. Website: [wave
 
 - **Wide RX** (Settings): VFO receive 14–660 and 894–1850 MHz (cell bands skipped). **USB** receive (Settings → Modulation). Auto AM also on 225–400 MHz.
 - **1.25 m transmit** (222–225 MHz, experimental: check the 2nd harmonic first). **VOR ident** decoded on 108–118 MHz.
-- **Settings → Audio**: receive level Normal / Low / High. **APRS**: `*` picks the frequency for your region.
-- **SCOPE** waterfall, **S-meter** antenna compare (OK saves antenna A), **DMR** tag on home, **TOOLS** app: Heard log, Morse practice, Antenna test, Registers.
+- **Settings → Audio**: receive level Normal / Low / High. **DMR** tag on home.
+- **SCOPE** waterfall, **TOOLS** app: Heard log, Morse practice, Registers.
 
 ## Repeaters
 
@@ -110,7 +114,6 @@ Everything WaveX adds to the Baofeng UV-32, as of firmware 10.2s. Website: [wave
 | App | What it does |
 |---|---|
 | SCOPE | Spectrum view around the current frequency. |
-| HUNT | Signal hunter: strength of one frequency, big and live, for finding a transmitter. |
 | SCAN | Scan the channel list. |
 | REPEAT | The five repeaters nearest to you by GPS; OK tunes it in. |
 | RANGE | Range scanner: sweeps a band over and over and lists where signals were found. |
@@ -118,14 +121,12 @@ Everything WaveX adds to the Baofeng UV-32, as of firmware 10.2s. Website: [wave
 | FM | FM broadcast radio. |
 | GPS | Position, altitude, speed, satellites, UTC and local time (US zones with automatic daylight saving). OK switches to a compass. |
 | COMPASS | Direction of travel from GPS (while moving). |
-| WAYPT | Six saved places with distance and direction from where you are. |
 | SAT | Satellite passes (sent from wavexradio.com/satellites for your location): next passes, countdown, pointing, Doppler-corrected receive, and on the FM satellites transmit on the uplink with its tone. |
-| APRS | Sends your GPS position as an APRS beacon on 144.390 MHz. |
 | TEXT | Messages between radios with the radio chip's data modem: chat bubbles, delivery ticks, retries, new-message chime, optional spoken messages. OK with nothing typed sends your position. |
 | DTMF | DTMF keypad; digits heard from other stations are shown too. |
 | CLOCK | Stopwatch, and a countdown timer that rings anywhere. |
 | COUNTER | Reads the frequency of a radio keyed up close by; OK copies it to the VFO. |
-| SMETER | Needle S-meter. |
+| TOOLS | Heard log, Morse practice, Registers, Diagnostics, Radio check and Website link. |
 | PACMAN, TETRIS, SNAKE, FLAPPY | Games. |
 | SETUP | Settings. |
 

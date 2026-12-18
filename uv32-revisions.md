@@ -603,3 +603,53 @@ link (flash overflow, pre-existing).
 **Not tested:** the presets need the radio or emulator: check the app grid of each image (full 16 apps,
 listen-only 14, lite 7, plus the dock), that both pages and every kept app open, that listen-only ignores PTT,
 and that full behaves as 10.1s.
+
+**The 10.3s build.** Remove HUNT, APRS, SMETER and WAYPT from the firmware, and move Diagnostics into TOOLS.
+Their source blocks are deleted from `main.c`: the `WX_HAS_HUNT`, `WX_HAS_WAYPT`, `WX_HAS_SMETER` and
+`WX_HAS_APRS` switches and all guarded app code, the `SCR_HUNT`, `SCR_WPT`, `SCR_SMTR` and `SCR_APRS` screen
+values, launcher entries and dispatch branches are gone. The `ap_call`, `ap_ssid`, `ap_iv` and `ap_fi`
+globals, APRS tables, waypoint flash records, S-meter needle state and Morse APRS call-sign shortcut are gone
+too; full has 12 grid apps, listen-only 11 and lite 7. Removed app slots in `apps[]` stay empty at indices 2,
+10, 14 and 16 so the `WXCF` hide-mask bits remain compatible; the full-grid hide mask is `0x1EB26A`, and
+`vis()` keeps TOOLS (bit 20) visible when all grid apps are hidden. `icon36_map[]` maps the old app indices
+to the 12 remaining 36x36 icon rows in `icons36.h`. Only the 12 grid apps use 36px icons; the dock apps use
+`icons.h`. The four removed-app rows and the five rows used only by the dock or the unlisted SONDE app are
+gone, cutting the table from 21 to 12 rows (1,620 bytes of icon data less, plus the 21-byte map). The pager
+icon check in `draw_icon36()` now uses the pager app index 21 instead of the stale 25.
+Settings stay compatible: the 16-halfword record layout, word offsets and checksum are unchanged.
+`set_saved[]` keeps the reserved bytes unchanged in `set_pack`: word 3 bits 12-14, word 11 bits 8-15, and
+words 13-14 pass through from the previous record. Old records load as before, and a downgrade still sees
+the old APRS settings; the new firmware just does not use them. `rf_read_up()` is guarded by `WX_HAS_TOOLS`,
+so Lite compiles without it. Diagnostics leaves Settings (`MI_DIAG` removed from the
+menu enum, labels and icons), is guarded by `WX_HAS_TOOLS`, and replaces Antenna test in the TOOLS list
+(Antenna test used the removed SMETER screen). TOOLS > Diagnostics opens the same live read-only page; OK
+or Back returns to Tools instead of Settings. Lite has no TOOLS app, so Diagnostics is not in Lite. The
+S-meter offset setting, home S-meter and S-meter calibration code remain; only the SMETER app is gone. The
+stale guide screenshots that showed the removed apps and the old TOOLS list are removed; the text lists
+remain. The page reports 1 app (TOOLS) for a custom build with every full-grid app hidden, as the firmware
+keeps TOOLS visible. The source cleanup, settings simplification and icon trim bring Full 1,692 bytes below
+the first 10.3s build (Listen-only 1,652, Lite 1,732).
+
+`FW_VER` is `10.3` and `FW_TAG` is `s`; the files are `firmware/wavex-uv32-10.3s.bin`, 113,096 bytes (CRC
+`0x9C63`, sha256 `c53dcd9912900191b2b6c70e637f8f69813e06813b1b61356a3e12a8af58c19d`), 9,784 bytes free;
+`firmware/wavex-uv32-10.3s-listen.bin`, 105,828 bytes (CRC `0x7A06`, sha256
+`92dbba6c36e4f0536c1f4e6285df38f7d536acd7ff4c25802aa384f15c248a6a`), 17,052 bytes free; and
+`firmware/wavex-uv32-10.3s-lite.bin`, 101,720 bytes (CRC `0x2CE9`, sha256
+`760beea527bbf22da2cf9ac1f632a08315c2423dfe51ccf2b3ec57eedfaf8e6c`), 21,160 bytes free. Full is 9,264 bytes
+smaller than 10.2s. `index.html` embeds all three images in `PROGRAMS`; the build box lists Full 12 apps,
+Listen-only 11 apps and Lite 7 apps, and the custom hide mask uses the new full-grid bits. The README, guide,
+features list and CI comparison use the 10.3s names.
+
+Checked: all three presets compile with clang 19.1.7 and `-Wall -Wextra -Werror`; `sh build.sh` builds all
+three and updates the page; `update_page.py --check` passes; no removed app identifiers remain in `main.c`;
+no removed app names remain in the full binary (except the built-in channel name "ISS APRS"); the icon map
+uses all 12 remaining rows, every grid app still maps to its original icon, and no removed or dock-only row
+is referenced; AU CB and pager objects compile; the
+settings layout and reserved masks match the old 16-word record; page JavaScript syntax and preset
+build-choice logic were checked outside a browser, including 0x1EB26A for the all-hidden custom case
+(1 app: TOOLS).
+
+**Not tested:** check on the radio or emulator that the Full app grid has 12 apps over two pages (SCOPE, SCAN,
+REPEAT, SAT, FM, DUAL, COMPASS, RANGE, DTMF on page 1; COUNTER, CLOCK, TOOLS on page 2), Listen-only has 11
+(no DTMF), Lite has 7, and that TOOLS > Diagnostics opens in channel, VFO and FM modes and OK or Back returns
+to Tools.

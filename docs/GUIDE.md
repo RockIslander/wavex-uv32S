@@ -1,6 +1,6 @@
 # Using WaveX on the UV-32
 
-For WaveX 10.2s on the Baofeng UV-32. What each key does, how to switch between channels, the VFO, sides A and B and the FM radio, every app and setting, and what to do when something does not work. Every screen here is the real firmware. You can try the keys in the [emulator](https://wavexradio.com/try) first. This guide is also on the website: [wavexradio.com/guide](https://wavexradio.com/guide).
+For WaveX 10.3s on the Baofeng UV-32. What each key does, how to switch between channels, the VFO, sides A and B and the FM radio, every app and setting, and what to do when something does not work. Every screen here is the real firmware. You can try the keys in the [emulator](https://wavexradio.com/try) first. This guide is also on the website: [wavexradio.com/guide](https://wavexradio.com/guide).
 
 **Contents:** [The keys](#keys) · [The home screen](#home) · [How do I ...](#howto) · [Channels, zones and the VFO](#channels) · [Scanning](#scan) · [Sides A and B, dual watch](#ab) · [Talking](#talk) · [FM broadcast radio](#fm) · [The apps](#apps) · [Settings](#settings) · [The PC pages](#pc) · [Troubleshooting](#trouble)
 
@@ -205,19 +205,14 @@ With FM watch on, a call on your other side stops the music while it lasts.
 
 ## The apps
 
-<table>
-<tr><td align="center" valign="top" width="220"><img src="guide/apps1.png" width="200" alt="Apps, page 1."><br><sub>Apps, page 1.</sub></td><td align="center" valign="top" width="220"><img src="guide/apps3.png" width="200" alt="Apps, page 3, and the four in the row at the bottom."><br><sub>Apps, page 3, and the four in the row at the bottom.</sub></td></tr>
-</table>
-
-<kbd>OK</kbd> on the home screen opens the apps: three pages of up to nine, and a row of four at the bottom (RADIO, TEXT, GPS, SETUP).
+<kbd>OK</kbd> on the home screen opens the apps: up to two pages of nine, and a row of four at the bottom (RADIO, TEXT, GPS, SETUP).
 
 - <kbd>1</kbd>-<kbd>9</kbd>: open that app on this page. <kbd>0</kbd>: the next page.
 - <kbd>Up</kbd> / <kbd>Down</kbd> / <kbd>P1</kbd> / <kbd>P2</kbd>: move; <kbd>OK</kbd> opens; <kbd>Back</kbd>: home.
-- Page 1: SCOPE, HUNT, SCAN, REPEAT, APRS, SAT, FM, DUAL, COMPASS.
-- Page 2: SMETER (<kbd>1</kbd>), RANGE (<kbd>6</kbd>), WAYPT (<kbd>7</kbd>), DTMF (<kbd>8</kbd>), COUNTER (<kbd>9</kbd>), and a few small games.
-- Page 3: CLOCK, TOOLS.
+- Page 1: SCOPE, SCAN, REPEAT, SAT, FM, DUAL, COMPASS, RANGE, DTMF.
+- Page 2: COUNTER (<kbd>1</kbd>), CLOCK (<kbd>2</kbd>), TOOLS (<kbd>3</kbd>).
 
-[Build your radio](https://wavexradio.com/build) can leave apps out, so your pages may hold fewer. Listen-only and Lite are separate compiled images with the APRS and DTMF apps (and, in Lite, the other tools) left out. <kbd>Back</kbd> leaves any app.
+[Build your radio](https://wavexradio.com/build) can leave apps out, so your pages may hold fewer. Listen-only leaves out DTMF: page 1 ends with COUNTER, and page 2 has CLOCK and TOOLS. Lite has SCOPE, SCAN, REPEAT, FM, DUAL, COMPASS and CLOCK on page 1 (no second page) plus the dock. HUNT, APRS, SMETER and WAYPT are not built in (removed in 10.3s). <kbd>Back</kbd> leaves any app.
 
 ### SCOPE
 
@@ -230,17 +225,6 @@ The band around the frequency you are on, as bars and a waterfall.
 - <kbd>Up</kbd> / <kbd>Down</kbd>: move a quarter of the width.
 - <kbd>P1</kbd> / <kbd>P2</kbd>: narrower or wider (kHz per bar).
 - <kbd>OK</kbd>: go and listen to the strongest bar, on the VFO.
-
-### HUNT
-
-<table>
-<tr><td align="center" valign="top" width="220"><img src="guide/hunt.png" width="200" alt="HUNT: one frequency, big and live."><br><sub>HUNT: one frequency, big and live.</sub></td></tr>
-</table>
-
-The strength of one frequency in dBm, big, with the peak, for finding a transmitter.
-
-- <kbd>Up</kbd> / <kbd>Down</kbd>: tune.
-- <kbd>OK</kbd>: reset the peak.
 
 ### SCAN, DUAL and FM
 
@@ -257,22 +241,6 @@ The five repeaters nearest you by GPS, with offset, tone, distance and direction
 - <kbd>Up</kbd> / <kbd>Down</kbd>: choose.
 - <kbd>P1</kbd> / <kbd>P2</kbd>: all, 2 m or 70 cm.
 - <kbd>OK</kbd>: tune it in on the VFO, with its offset and tone.
-
-### APRS
-
-<table>
-<tr><td align="center" valign="top" width="220"><img src="guide/aprs.png" width="200" alt="APRS before a call sign is set."><br><sub>APRS before a call sign is set.</sub></td></tr>
-</table>
-
-Sends your GPS position as an APRS beacon. It transmits: you need a licence and your call sign.
-
-- <kbd>&#35;</kbd>: type your call sign (keys like a phone keypad, <kbd>&&#35;42;</kbd> deletes, <kbd>OK</kbd> keeps it).
-- <kbd>P1</kbd> / <kbd>P2</kbd>: the SSID.
-- <kbd>OK</kbd>: send a beacon now.
-- <kbd>Up</kbd> / <kbd>Down</kbd>: how often it sends by itself (Off, or 1 to 30 minutes).
-- <kbd>&&#35;42;</kbd>: the frequency for your region.
-
-It needs a GPS fix, or a position typed in the GPS app (<kbd>P2</kbd> there). Messages: "Set a callsign first", "No fix, no position".
 
 ### SAT
 
@@ -296,21 +264,9 @@ GPS shows status, satellites, position, altitude, speed, heading and time. COMPA
 
 - <kbd>OK</kbd>: switch between the GPS page and the compass.
 - <kbd>P1</kbd>: set the trip distance to 0.
-- <kbd>P2</kbd>: type **My position** (used by APRS, REPEAT and TEXT when there is no fix).
+- <kbd>P2</kbd>: type **My position** (used by REPEAT and TEXT when there is no fix).
 
 The GPS is on while these apps are open. Settings \> GPS = Always keeps it on (the clock and the GPS line on the home screen need it).
-
-### SMETER
-
-<table>
-<tr><td align="center" valign="top" width="220"><img src="guide/smeter.png" width="200" alt="SMETER with a needle and peak."><br><sub>SMETER with a needle and peak.</sub></td></tr>
-</table>
-
-A needle S-meter with the peak and the reading in dBm.
-
-- <kbd>Up</kbd> / <kbd>Down</kbd>: tune.
-- <kbd>OK</kbd>: save this reading as antenna A, then compare another antenna with it.
-- Any other key: clear the peak.
 
 ### RANGE
 
@@ -323,18 +279,6 @@ Sweeps a whole band again and again and lists where signals were found.
 - <kbd>P1</kbd> / <kbd>P2</kbd>: the band.
 - <kbd>OK</kbd>: clear the list.
 - <kbd>1</kbd>-<kbd>8</kbd>: listen to that one, on the VFO.
-
-### WAYPT
-
-<table>
-<tr><td align="center" valign="top" width="220"><img src="guide/waypt.png" width="200" alt="WAYPT: six places."><br><sub>WAYPT: six places.</sub></td></tr>
-</table>
-
-Six saved places with the distance and direction from where you are.
-
-- <kbd>Up</kbd> / <kbd>Down</kbd>: choose.
-- <kbd>P2</kbd>: save where you are now (needs a fix).
-- <kbd>P1</kbd>: delete.
 
 ### DTMF
 
@@ -371,16 +315,12 @@ Both keep going when you leave. The timer rings on any screen; any key stops it.
 
 ### TOOLS
 
-<table>
-<tr><td align="center" valign="top" width="220"><img src="guide/tools.png" width="200" alt="TOOLS."><br><sub>TOOLS.</sub></td></tr>
-</table>
-
 <kbd>Up</kbd> / <kbd>Down</kbd> pick, <kbd>OK</kbd> opens, <kbd>Back</kbd> leaves.
 
 - **Heard log**: every signal that held the squelch open for a second or more. <kbd>Up</kbd> / <kbd>Down</kbd>: older or newer.
-- **Morse**: practice by ear. <kbd>OK</kbd> plays five letters and then shows them; <kbd>&#35;</kbd> plays your APRS call sign; <kbd>&&#35;42;</kbd> the speed. Nothing is transmitted.
-- **Antenna test**: the SMETER screen, to compare antennas.
+- **Morse**: practice by ear. <kbd>OK</kbd> plays five letters and then shows them; <kbd>&&#35;42;</kbd> the speed. Nothing is transmitted.
 - **Registers**: the radio chip's registers, read only. <kbd>Up</kbd> / <kbd>Down</kbd>: eight at a time.
+- **Diagnostics**: the live, read-only page for fault reports (moved here in 10.3s). <kbd>OK</kbd> or <kbd>Back</kbd> returns to Tools.
 - **Radio check**: with the cable in, it sends a hardware report to the [Radio check](https://wavexradio.com/check) page.
 - **Website link**: connects to [My radio](https://wavexradio.com/radio) over the cable.
 
@@ -453,7 +393,6 @@ Open: <kbd>OK</kbd>, <kbd>Down</kbd> to the bottom row, <kbd>P2</kbd> to the gea
 | DCS TX | DCS codes sent Normal or Invert. |
 | Brightness | Its own page: 5 to 100 % with the knob, <kbd>Up</kbd> / <kbd>Down</kbd> or <kbd>P1</kbd> / <kbd>P2</kbd>. |
 | S-meter | Its own page: the meter offset, 0 to 60 dB (default 42 dB), with the live noise reading. |
-| Diagnostics | Its own live page, read only, for fault reports: firmware and radio chip version and set-up, frequency, channel, mode and side, raw 0x67 reading, corrected reading, S level and dBm, noise, glitch, battery ADC, squelch level, type, state and threshold, receive and transmit tone or code, and the chip's status and tone/code registers. |
 | Start-up | Only after a Studio start-up picture was sent: back to the WaveX start-up screen (press twice). |
 
 <table>
@@ -461,13 +400,13 @@ Open: <kbd>OK</kbd>, <kbd>Down</kbd> to the bottom row, <kbd>P2</kbd> to the gea
 <tr><td align="center" valign="top" width="220"><img src="guide/bt.png" width="200" alt="Settings &gt; Bluetooth."><br><sub>Settings &gt; Bluetooth.</sub></td></tr>
 </table>
 
-### Diagnostics (10.1s)
+### Diagnostics (10.1s, in TOOLS from 10.3s)
 
-Settings \> Diagnostics opens a live, read-only page for fault reports. It refreshes about four times a second. <kbd>OK</kbd> or <kbd>Back</kbd> returns to Settings. The frequency is the receive frequency (the repeater input while reverse is on). In FM broadcast, the rows below the frequency line are still the radio chip's: that chip is idle unless FM watch is listening on the other side, and the squelch lines are not used in FM.
+TOOLS \> Diagnostics opens a live, read-only page for fault reports. It refreshes about four times a second. <kbd>OK</kbd> or <kbd>Back</kbd> returns to Tools. Lite has no TOOLS app, so Diagnostics is not in Lite. The frequency is the receive frequency (the repeater input while reverse is on). In FM broadcast, the rows below the frequency line are still the radio chip's: that chip is idle unless FM watch is listening on the other side, and the squelch lines are not used in FM.
 
 | Line | Meaning |
 |---|---|
-| `FW 10.2s chip 4819 Auto` | Firmware version, radio chip ID (`00`) and set-up: `Auto` or `8.4` (only on a 4819), or `4829` for the other chip. |
+| `FW 10.3s chip 4819 Auto` | Firmware version, radio chip ID (`00`) and set-up: `Auto` or `8.4` (only on a 4819), or `4829` for the other chip. |
 | `CH 002 146.5200 FM A` | Channel or VFO, receive frequency, receive mode and side in use (above 1000 MHz the frequency has three decimals, e.g. `1296.200`). In FM broadcast the line reads `FM radio 94.9 A`. |
 | `raw 123 sig 81 S5 -120dBm` | Raw `0x67` reading (low 9 bits), corrected reading after the S-meter offset, S level and dBm. Green while the squelch is open. |
 | `nz 15 gl 0 batt 174` | Noise (`0x65`), glitch (`0x63`) and battery ADC (0-255). |
@@ -501,7 +440,7 @@ These pages on wavexradio.com talk to the radio. You need the programming cable 
 
 ## Troubleshooting
 
-Find what you see. For a fault report, open Settings \> Diagnostics for the live numbers, or TOOLS \> Radio check with the cable in and the [Radio check](https://wavexradio.com/check) page, and post the report in a [GitHub issue](https://github.com/uv32-wavex/wavex-uv32/issues/new/choose).
+Find what you see. For a fault report, open TOOLS \> Diagnostics for the live numbers, or TOOLS \> Radio check with the cable in and the [Radio check](https://wavexradio.com/check) page, and post the report in a [GitHub issue](https://github.com/uv32-wavex/wavex-uv32/issues/new/choose).
 
 <details>
 <summary>PTT does nothing and the screen says &quot;No TX here&quot;</summary>
@@ -594,13 +533,6 @@ Reverse needs a repeater offset on this channel or VFO frequency. Hold <kbd>&#35
 <summary>REPEAT says &quot;No list loaded&quot;, SAT says &quot;No passes loaded&quot;</summary>
 
 Send the lists from [Repeaters](https://wavexradio.com/repeaters) and [Satellites](https://wavexradio.com/satellites). "All past: get new ones" in SAT: send new passes.
-
-</details>
-
-<details>
-<summary>APRS: &quot;Set a callsign first&quot; or &quot;No fix, no position&quot;</summary>
-
-Press <kbd>&#35;</kbd> in APRS and type your call sign. Go outside for a GPS fix, or type My position in the GPS app (<kbd>P2</kbd>).
 
 </details>
 

@@ -21,9 +21,9 @@ jobs:
       - name: Check it matches the release binaries
         run: |
           ok=1
-          cmp src/wavex-uv32.bin firmware/wavex-uv32-10.2s.bin || ok=0
-          cmp src/wavex-uv32-listen.bin firmware/wavex-uv32-10.2s-listen.bin || ok=0
-          cmp src/wavex-uv32-lite.bin firmware/wavex-uv32-10.2s-lite.bin || ok=0
+          cmp src/wavex-uv32.bin firmware/wavex-uv32-10.3s.bin || ok=0
+          cmp src/wavex-uv32-listen.bin firmware/wavex-uv32-10.3s-listen.bin || ok=0
+          cmp src/wavex-uv32-lite.bin firmware/wavex-uv32-10.3s-lite.bin || ok=0
           if [ "$ok" = 1 ]; then echo "identical to the release binaries"; else echo "::warning::differs from firmware/ (expected if src/ changed)"; fi
       - uses: actions/upload-artifact@v4
         with:
