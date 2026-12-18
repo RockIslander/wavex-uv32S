@@ -13,14 +13,25 @@ jobs:
       - name: Install clang and lld
         run: sudo apt-get update && sudo apt-get install -y clang lld llvm
       - name: Build
+        env:
+          WX_NO_PAGE: 1   # the next step checks the committed index.html
         run: sh src/build.sh
-      - name: Check it matches the release binary
+      - name: Check the flasher page matches the binary
+        run: python3 src/update_page.py --check
+      - name: Check it matches the release binaries
         run: |
-          if cmp src/wavex-uv32.bin firmware/wavex-uv32-9.0.bin; then echo "identical to the release binary"; else echo "::warning::differs from firmware/ (expected if src/ changed)"; fi
+          ok=1
+          cmp src/wavex-uv32.bin firmware/wavex-uv32-10.2s.bin || ok=0
+          cmp src/wavex-uv32-listen.bin firmware/wavex-uv32-10.2s-listen.bin || ok=0
+          cmp src/wavex-uv32-lite.bin firmware/wavex-uv32-10.2s-lite.bin || ok=0
+          if [ "$ok" = 1 ]; then echo "identical to the release binaries"; else echo "::warning::differs from firmware/ (expected if src/ changed)"; fi
       - uses: actions/upload-artifact@v4
         with:
           name: wavex-uv32-firmware
-          path: src/wavex-uv32.bin
+          path: |
+            src/wavex-uv32.bin
+            src/wavex-uv32-listen.bin
+            src/wavex-uv32-lite.bin
       - name: Test POCSAG decoder
         run: cc -Wall -Wextra -Werror tests/test_pocsag_rx.c -o /tmp/test-pocsag && /tmp/test-pocsag
       - name: Build pager variant
