@@ -1037,6 +1037,7 @@ static uint32_t mode, freq, ch, fm, sql, mon, rxm, step_i, scanning, is_open, rs
 static uint8_t ent_lead;                           /* 8.5: the first digit typed (FM: 8 or 9 = three digits) */
 static uint32_t entry, nentry, hi, lo, scan_hold, scan_wait, meter_segs, meter_bars;
 static uint8_t scan_car;                           /* 9.0: this channel's wait for a carrier has been given */
+static uint8_t scan_shown;                         /* 10.3s: the SCANNING tile is on the home screen */
 /* 9.1: the scan runs on its own tick (about 8 ms a look), so that a hop costs a look, not four.
    sc_ok: the channels this scan may stop on, one bit each, built once when the scan starts, so a
    hop does not read channel records, skip flags and the scan group of every channel it passes. */
@@ -2190,6 +2191,42 @@ static uint32_t slen(const char *p)
     return n;
 }
 
+/* 10.3s: the medium font at twice its size, for the SCANNING word. One window for the whole string. */
+static void text2(const Font *f, uint32_t x, uint32_t y, const char *s, uint32_t fg, uint32_t bg)
+{
+    uint32_t n = slen(s), w = n * f->w * 2u, h = f->h * 2u, sh[4];
+    if (!n || x + w > WIDTH || y + h > HEIGHT)
+        return;
+    fg = cx(fg);
+    bg = cx(bg);
+    for (uint32_t a = 0; a < 4; a++)
+        sh[a] = (mix(fg >> 11, bg >> 11, a) << 11) | (mix((fg >> 5) & 63u, (bg >> 5) & 63u, a) << 5) | mix(fg & 31u, bg & 31u, a);
+    lcd_window(x, y, w, h);
+    for (uint32_t row = 0; row < f->h; row++) {
+        knob_poll();
+        for (uint32_t rep = 0; rep < 2u; rep++) {
+            for (uint32_t ci = 0; ci < n; ci++) {
+                uint32_t c = (uint8_t)s[ci] - f->first, a = 0, b = 0;
+                if (c < f->count) {
+                    a = f->lead[c];
+                    b = a + f->off[c + 1u] - f->off[c];
+                }
+                const uint8_t *p = f->bits + (c < f->count ? f->off[c] : 0u);
+                for (uint32_t col = 0; col < f->w; col++) {
+                    uint32_t idx = row * f->w + col, byte = idx >> 2;
+                    uint32_t v = byte >= a && byte < b ? (p[byte - a] >> (6u - 2u * (idx & 3u))) & 3u : 0u;
+                    uint32_t px = sh[v];
+                    wr_byte(px >> 8);
+                    wr_byte(px & 0xFFu);
+                    wr_byte(px >> 8);
+                    wr_byte(px & 0xFFu);
+                }
+            }
+        }
+    }
+    R32(GPIOC + BSRR) = LCD_CS;
+}
+
 static void batt_icon(void)
 {
     uint32_t w = batt_bar();
@@ -2385,8 +2422,10 @@ static uint32_t chan_at(uint32_t f)
     return hit;
 }
 
+static void scan_leave(void);
 static void name_put(uint32_t color)              /* ln, left in the card where the name goes */
 {
+    scan_leave();
     uint32_t n = 15;
     while (n && (ln[n - 1u] == ' ' || !ln[n - 1u])) n--;
     ln[n] = 0;
@@ -2429,21 +2468,37 @@ static uint32_t scan_holds(void)
 
 static uint32_t scan_word(void)
 {
-    return scanning && !scan_hold && !wx_alarm && !txing && !ptt;
+    return scanning && !in_menu && !scan_hold && !wx_alarm && !txing && !ptt;
 }
 
 /* 9.2: while the scan looks for a signal, the word takes the place of the name and the frequency. The
    channel's name and frequency come back when the scan holds a signal (scan_hold), and the word comes
-   back when the scan moves on. */
+   back when the scan moves on. 10.3s: the word is twice the medium size, and it is painted once, not
+   again on every carrier flicker. */
+static void scan_clear(void)
+{
+    if (vfo1)
+        lcd_rect(6, 39, 228, 101, C_TILE);
+    else
+        lcd_rect(14, 38, 214, 64, C_TILE);         /* the name card and the frequency card, one after the other */
+}
+
+static void scan_leave(void)
+{
+    if (!scan_shown)
+        return;
+    if (!in_menu)
+        scan_clear();
+    scan_shown = 0;
+}
+
 static void scan_show(void)
 {
-    if (vfo1) {
-        lcd_rect(6, 39, 228, 101, C_TILE);
-        text_c(&F_MED, 78, "SCANNING", C_ORNG, C_TILE);
+    if (scan_shown)
         return;
-    }
-    lcd_rect(14, 38, 214, 64, C_TILE);         /* the name card and the frequency card, one after the other */
-    text_c(&F_MED, 58, "SCANNING", C_ORNG, C_TILE);
+    scan_clear();
+    text2(&F_MED, (WIDTH - 8u * F_MED.w * 2u) >> 1, vfo1 ? 67u : 48u, "SCANNING", C_ORNG, C_TILE);
+    scan_shown = 1;
 }
 
 static void draw_name_std(void)
@@ -2744,15 +2799,19 @@ static void draw_freq_au(void)
    layout (the frequency large) */
 static void draw_name(void)
 {
-    if (scan_word())                            /* 9.2: the one place the scan word is put on the screen, for both
+    if (scan_word()) {                          /* 9.2: the one place the scan word is put on the screen, for both
                                                    themes, over the name and the frequency */
         scan_show();
-    else if (vfo1) draw_name_std(); else if (theme == THEME_AU_LIGHT) draw_name_au(); else draw_name_std();
+        return;
+    }
+    scan_leave();                               /* 10.3s: the word is leaving: clear its tile first */
+    if (vfo1) draw_name_std(); else if (theme == THEME_AU_LIGHT) draw_name_au(); else draw_name_std();
 }
 static void draw_freq(void)
 {
     if (scan_word())                            /* 9.2: the scan word has this part of the screen while it looks */
         return;
+    scan_leave();                               /* 10.3s: the word is leaving: clear its tile first */
     if (vfo1) draw_freq_1(); else if (theme == THEME_AU_LIGHT) draw_freq_au(); else draw_freq_std();
 }
 
@@ -3091,7 +3150,7 @@ static void rds_step(void)
 
 static void draw_rx(void)
 {
-    if (in_menu)
+    if (in_menu || scan_word())
         return;
     uint32_t c = txing ? C_RED : (mode == M_FM || is_open) ? C_GREEN : C_TILE;   /* a dot by the name */
     if (nb_left)
@@ -4161,6 +4220,7 @@ static void home_draw(void)
     lcd_clear();
     lcd_rect(0, 22, WIDTH, 118, C_WALL);
     rcard(6, 30, 228, vfo1 ? 262u : Y_OTHER - 38u, C_TILE);
+    scan_shown = 0;
     draw_all();
 }
 

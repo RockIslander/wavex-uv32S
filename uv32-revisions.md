@@ -627,15 +627,21 @@ or Back returns to Tools instead of Settings. Lite has no TOOLS app, so Diagnost
 S-meter offset setting, home S-meter and S-meter calibration code remain; only the SMETER app is gone. The
 stale guide screenshots that showed the removed apps and the old TOOLS list are removed; the text lists
 remain. The page reports 1 app (TOOLS) for a custom build with every full-grid app hidden, as the firmware
-keeps TOOLS visible. The source cleanup, settings simplification and icon trim bring Full 1,692 bytes below
-the first 10.3s build (Listen-only 1,652, Lite 1,732).
+keeps TOOLS visible. The SCANNING word is now twice the medium text size, centred in the open space in both
+2VFO and 1VFO, and it is painted once per appearance instead of on every carrier flicker. `scan_shown`
+records that the tile is up, so `scan_show()` does nothing while the word is already on screen; `scan_leave()`
+clears the tile and the flag in one place when the word leaves, including when `name_put()` draws a note.
+`scan_word()` now also requires the home screen (`!in_menu`), so the word is not drawn over apps or Settings,
+and `home_draw()` resets the flag. `text2()` draws the medium font at 2x in one LCD window. The stale guide
+scan screenshot (`docs/guide/scan.png`) is removed. The source cleanup, settings simplification and icon trim
+bring Full 1,160 bytes below the first 10.3s build (Listen-only 1,132, Lite 1,204).
 
-`FW_VER` is `10.3` and `FW_TAG` is `s`; the files are `firmware/wavex-uv32-10.3s.bin`, 113,096 bytes (CRC
-`0x9C63`, sha256 `c53dcd9912900191b2b6c70e637f8f69813e06813b1b61356a3e12a8af58c19d`), 9,784 bytes free;
-`firmware/wavex-uv32-10.3s-listen.bin`, 105,828 bytes (CRC `0x7A06`, sha256
-`92dbba6c36e4f0536c1f4e6285df38f7d536acd7ff4c25802aa384f15c248a6a`), 17,052 bytes free; and
-`firmware/wavex-uv32-10.3s-lite.bin`, 101,720 bytes (CRC `0x2CE9`, sha256
-`760beea527bbf22da2cf9ac1f632a08315c2423dfe51ccf2b3ec57eedfaf8e6c`), 21,160 bytes free. Full is 9,264 bytes
+`FW_VER` is `10.3` and `FW_TAG` is `s`; the files are `firmware/wavex-uv32-10.3s.bin`, 113,628 bytes (CRC
+`0x9162`, sha256 `eb65fa30c98340b09825999ddc8652beb993d9f717a6e13ee5ab63edf54891bc`), 9,252 bytes free;
+`firmware/wavex-uv32-10.3s-listen.bin`, 106,348 bytes (CRC `0xE467`, sha256
+`f62397a9d7398da617f494b38d71399c08f0e54d3e51a8d2afb258b2796c5d87`), 16,532 bytes free; and
+`firmware/wavex-uv32-10.3s-lite.bin`, 102,248 bytes (CRC `0xF30C`, sha256
+`070b8785add92dbdb82512e5715e4a72505702baa46348489b7e816b745941f5`), 20,632 bytes free. Full is 8,732 bytes
 smaller than 10.2s. `index.html` embeds all three images in `PROGRAMS`; the build box lists Full 12 apps,
 Listen-only 11 apps and Lite 7 apps, and the custom hide mask uses the new full-grid bits. The README, guide,
 features list and CI comparison use the 10.3s names.
@@ -647,9 +653,11 @@ uses all 12 remaining rows, every grid app still maps to its original icon, and 
 is referenced; AU CB and pager objects compile; the
 settings layout and reserved masks match the old 16-word record; page JavaScript syntax and preset
 build-choice logic were checked outside a browser, including 0x1EB26A for the all-hidden custom case
-(1 app: TOOLS).
+(1 app: TOOLS); the SCANNING tile fits both layouts (176 x 46 in the 214 x 64 and 228 x 101 tiles),
+`scan_word()` is false in menus, and the `text2()` glyph indexing matches `text()` for every medium glyph.
 
 **Not tested:** check on the radio or emulator that the Full app grid has 12 apps over two pages (SCOPE, SCAN,
 REPEAT, SAT, FM, DUAL, COMPASS, RANGE, DTMF on page 1; COUNTER, CLOCK, TOOLS on page 2), Listen-only has 11
-(no DTMF), Lite has 7, and that TOOLS > Diagnostics opens in channel, VFO and FM modes and OK or Back returns
-to Tools.
+(no DTMF), Lite has 7, that TOOLS > Diagnostics opens in channel, VFO and FM modes and OK or Back returns
+to Tools, and that SCANNING is steady while scanning, larger in 2VFO and 1VFO, hidden in apps and Settings,
+and returns after a held signal.

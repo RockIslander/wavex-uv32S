@@ -49,7 +49,7 @@ The holds of <kbd>&#35;</kbd>, <kbd>Back</kbd>, <kbd>P1</kbd> and <kbd>P2</kbd> 
 7. **Frequency** in MHz.
 8. **CH 002**, **VFO** or **FM RADIO** (blue).
 9. **SQ 2**: the squelch level, 0 to 9, or **MON** while the squelch is held open (orange).
-10. **A** or **B**: the side in use. In its place: **LOCK** (red) when the keys are locked, **SCAN** while scanning, **REV** in reverse, **DUAL** with dual watch on.
+10. **A** or **B**: the side in use. In its place: **LOCK** (red) when the keys are locked, **REV** in reverse, **DUAL** with dual watch on.
 11. **S-meter**: a bar with a scale: S values above it (S1, S3, S5, S7, S9, +20 and +40) and dBm values below it (-140 to -60). In FM broadcast the bar follows the FM chip's reading and shows "FM SIGNAL" instead of numbers.
 12. **S reading**: S0 to S9, then S9+10 and up.
 13. **Detail line**: the mode (FM, NFM, AM, USB), the repeater offset (+0.6, -5.0), the tone: T100.0 is a tone you set, A and a tone is the tone measured from the repeater, D023 a DCS code. TSQ: the squelch waits for a tone or code. "skip" (left out of scans), "listen only", or VHF / UHF on the VFO.
@@ -118,9 +118,7 @@ Hold the upper side key on the home screen. <kbd>Up</kbd> and <kbd>Down</kbd> pi
 
 ## Scanning
 
-<table>
-<tr><td align="center" valign="top" width="220"><img src="guide/scan.png" width="200" alt="Scanning: the SCAN pill."><br><sub>Scanning: the SCAN pill.</sub></td></tr>
-</table>
+While the scan looks for a signal, the screen shows **SCANNING** in large orange text where the channel name and frequency go. The word stays steady while the scan hops. It is hidden while an app or Settings is open. When a signal stops the scan, the channel name and frequency come back; when the signal ends, SCANNING comes back after three seconds.
 
 <kbd>&#35;</kbd> on the home screen starts the scan, or the SCAN app. On channels it goes through the channels of the zone shown; on the VFO it steps through frequencies. It stops on a signal and goes on three seconds after the signal ends.
 
