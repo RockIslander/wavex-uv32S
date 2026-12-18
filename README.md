@@ -100,10 +100,15 @@ Optional on the flasher page: your build (which apps, transmit choice) and your 
 sudo apt install clang lld llvm      # or: brew install llvm lld
 cd src
 python3 gen_chans.py                 # only if you edited channels.csv
-sh build.sh                          # -> wavex-uv32.bin
+sh build.sh                          # -> full, listen and lite images; updates ../index.html
+python3 update_page.py --check       # checks ../index.html matches the three built images
 ```
 
-The build is reproducible: with clang 18 (the one in Ubuntu 24.04), `src/` builds byte-for-byte into `firmware/wavex-uv32-9.0.bin`. GitHub Actions builds every push and compares the result with that file.
+`build.sh` builds the three compile-time presets from `WX_PRESET` in `main.c`: **full** (`wavex-uv32.bin`, `WX_PRESET=0`), **listen-only** (`wavex-uv32-listen.bin`, `WX_PRESET=1`: transmit locked in the image, no APRS or DTMF app) and **lite** (`wavex-uv32-lite.bin`, `WX_PRESET=2`: only SCOPE, SCAN, REPEAT, FM, DUAL, COMPASS and CLOCK in the grid, plus the dock). Apps a preset leaves out are not compiled, which frees flash space. For a single image, pass `-DWX_PRESET=0`, `1` or `2` to clang directly.
+
+`build.sh` writes the three images, their version text and the saved-firmware file names into `../index.html` (`PROGRAMS`). `update_page.py --check` fails if the page and any image differ; CI runs it on every push. Variant builds (`WX_PAGER=1`, `WX_AU_CB=1`) and builds with `WX_NO_PAGE=1` build only the full image and leave the page alone.
+
+The build is reproducible: with clang 18 (the one in Ubuntu 24.04), `src/` builds byte-for-byte into `firmware/wavex-uv32-10.2s.bin` (full), `firmware/wavex-uv32-10.2s-listen.bin` and `firmware/wavex-uv32-10.2s-lite.bin`. GitHub Actions builds every push and compares the results with those files.
 
 How it fits: plain C, no libraries, no hardware divide (Cortex-M0), `clang -Oz`, linked at `0x08001000` behind the factory loader. Every radio-chip register sequence was worked out by reading what the factory program writes; see **[docs/HARDWARE.md](docs/HARDWARE.md)**.
 

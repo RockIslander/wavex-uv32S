@@ -2,4 +2,6 @@
 *.elf
 *.map
 src/wavex-uv32.bin
+src/wavex-uv32-listen.bin
+src/wavex-uv32-lite.bin
 __pycache__/

@@ -401,6 +401,35 @@ static const uint8_t rf_init_seq[] = {      /* register, value high, value low *
 #ifndef WX_PAGER                                   /* 8.5b: the POCSAG pager (contributed, issue #12/#13): off unless built with WX_PAGER=1 */
 #define WX_PAGER 0
 #endif
+/* 10.2: build presets as compile-time choices, not just a hidden-app mask.  WX_PRESET=0 is the
+   full firmware; 1 is listen-only (transmit locked, no APRS or DTMF app); 2 is lite (only the
+   main radio apps).  Apps left out by a preset are not compiled in, which frees flash space.
+   The flasher page embeds one compiled image for each preset. */
+#ifndef WX_PRESET
+#define WX_PRESET 0
+#endif
+#define WX_PRESET_FULL 0
+#define WX_PRESET_LISTEN 1
+#define WX_PRESET_LITE 2
+#if WX_PRESET != WX_PRESET_FULL && WX_PRESET != WX_PRESET_LISTEN && WX_PRESET != WX_PRESET_LITE
+#error "WX_PRESET must be 0 (full), 1 (listen) or 2 (lite)"
+#endif
+#define WX_HAS_HUNT    (WX_PRESET != WX_PRESET_LITE)
+#define WX_HAS_RANGE   (WX_PRESET != WX_PRESET_LITE)
+#define WX_HAS_WAYPT   (WX_PRESET != WX_PRESET_LITE)
+#define WX_HAS_SAT     (WX_PRESET != WX_PRESET_LITE)
+#define WX_HAS_SMETER  (WX_PRESET != WX_PRESET_LITE)
+#define WX_HAS_COUNTER (WX_PRESET != WX_PRESET_LITE)
+#define WX_HAS_TOOLS   (WX_PRESET != WX_PRESET_LITE)
+#define WX_HAS_APRS    (WX_PRESET == WX_PRESET_FULL)
+#define WX_HAS_DTMF    (WX_PRESET == WX_PRESET_FULL)
+#if WX_HAS_SAT
+#define ST_TXF st_txf
+#define ST_TN st_tn
+#else
+#define ST_TXF 0u
+#define ST_TN 0u
+#endif
 
 /* ---- small helpers ----------------------------------------------------------------------- */
 /* The core has no divide instruction and there is no library: plain long division. */
@@ -942,9 +971,12 @@ typedef struct { uint32_t f; int32_t shift, lat, lon; uint8_t tone, flags; char 
 #define STU_BASE 0x1A6000u                         /* Studio: colours, sounds, texts, keys ("WXST") */
 #define PIC_BASE 0x180000u                         /* the boot picture: 240 x 320, two bytes a dot, as the screen takes them */
 #define XB ((uint8_t *)0x20003240u)                /* small buffers in the spare memory for records read from the chip */
-static uint16_t rp_n, st_np;
+static uint16_t rp_n;
+#if WX_HAS_SAT
+static uint16_t st_np;
 static uint32_t st_txf, st_up;                      /* 8.5: following a satellite with an uplink: what the talk button sends on (Doppler corrected), and the nominal uplink */
 static uint8_t st_tn;                               /* and its tone */
+#endif
 static uint8_t ch_mp;                               /* 8.5: the tuned channel's own power (bits 0-1: 1 low, 2 mid, 3 high) and receive mode (bits 2-4, as rxm) */
 #define RXM (ch_mp >> 2 ? (uint32_t)(ch_mp >> 2) : rxm)
 static uint32_t id_t0, id_last;
@@ -953,10 +985,15 @@ static void zone_step(void);
 static void side_act(uint32_t a);
 static void cm_open(void);
 static void cm_key(uint32_t k);
+#if WX_HAS_COUNTER
 static uint32_t cp_due;
+#endif
 static uint8_t knob_zones;                        /* Home memory mode: knob selects zones. */
 static uint8_t zone;                                /* 8.5: the chosen zone, 0 = every channel */
-static uint8_t st_ns, stu_fl, stu_id, stu_nj, stu_nr, stu_nc, stu_key[4];
+#if WX_HAS_SAT
+static uint8_t st_ns;
+#endif
+static uint8_t stu_fl, stu_id, stu_nj, stu_nr, stu_nc, stu_key[4];
 static void xf_read(uint32_t addr, uint8_t *to, uint32_t n);
 static void *xr(uint32_t addr, uint32_t n, uint32_t slot)   /* n bytes of the chip at addr; buffer 0 to 3, 40 bytes each */
 {
@@ -979,9 +1016,13 @@ static inline const WxCfg *wxcfg(void)
     __asm__ volatile("" : "+r"(p));
     return p;
 }
+#if WX_PRESET == WX_PRESET_LISTEN
+#define RX_LOCK 1u                                   /* the listen-only build: transmit is locked in the image */
+#else
 #define RX_LOCK (wxcfg()->flags & 1u)
-#define FW_VER "10.1"
-#define FW_TAG "s"                                 /* test build letter ("" for a release): 10.1s, diagnostics page */
+#endif
+#define FW_VER "10.2"
+#define FW_TAG "s"                                 /* test build letter ("" for a release): 10.2s, compile-time build presets */
 static uint32_t ch_hide(uint32_t i);
 static void pal_load(void);
 static uint16_t crc16x(const uint8_t *p, uint32_t n);
@@ -1009,9 +1050,11 @@ static uint32_t vtone, vrx, tsq, tone_lost, menu_top;   /* VFO transmit code (vt
 static uint32_t vc_n, vc_arr, sq_note;
 static uint32_t ap_call, ap_ssid, ap_iv;
 static uint8_t ap_fi;                              /* 8.1b: APRS frequency by region, saved in w[3] bits 12-14 */
+#if WX_HAS_APRS
 static const uint32_t ap_fq[7] = { 14439000u, 14480000u, 14517500u, 14457500u, 14464000u, 14557000u, 43250000u };
 static const char *const ap_fn[7] = { "N America", "Europe", "Australia", "New Zealand", "Japan/China", "Brazil", "Europe 70 cm" };   /* 8.5d: 432.500 */
 #define AP_F (ap_fq[ap_fi < 7u ? ap_fi : 0])
+#endif
 static uint32_t tick_seed, tx_plain_, up_s, prio, scan_n, scan_back, trip;
 /* Screen light: goes off after a while without a key, to save the battery. bl_i: 0 = 30 s, 1 = 60 s,
    2 = always on, 3 = 15 s. The first key press in the dark only brings the light back. */
@@ -1084,8 +1127,11 @@ static uint32_t am_on;                             /* the factory's AM set-up is
 static uint8_t cp4819, chip_set, chip_id19, rf_band;
 #define CHIP_WORD 226u                             /* 1 = the set-up of 8.4 on a 4819 radio; anything else = Auto */
 static uint8_t vo_dot;                             /* VOR: the shortest tone heard, in 10 ms (0 = 100 ms) */
-static uint8_t tx_off, usb_on, vo_st, vo_code, vo_n, aud_lv, wf_row, dmr_on, dmr_n, dmr_k, tl_i;
-static uint16_t dmr_last, sm_ref, sm_avg;   /* aud_lv: Settings > Audio, 0 Normal 1 Low 2 High (8.0h) */  /* USB set-up in force; VOR ident decoder (8.0h) */
+static uint8_t tx_off, usb_on, vo_st, vo_code, vo_n, aud_lv, wf_row, dmr_on, dmr_n, dmr_k;
+static uint16_t dmr_last;                   /* aud_lv: Settings > Audio, 0 Normal 1 Low 2 High (8.0h) */  /* USB set-up in force; VOR ident decoder (8.0h) */
+#if WX_HAS_SMETER
+static uint16_t sm_ref, sm_avg;
+#endif
 static char vo_txt[8];
 static uint32_t sq_fac, sq_op;                     /* Settings > Sq: 1 = the factory's squelch; its "open" reading here */
 static uint32_t wx_f, wx_best, wx_at, wx_last;
@@ -1318,7 +1364,7 @@ static uint32_t shifted(void)
    whether the other station can be reached directly. Any change of channel or frequency ends it. */
 static uint32_t tx_freq(void)
 {
-    return st_txf ? st_txf : rev ? freq : shifted();
+    return ST_TXF ? ST_TXF : rev ? freq : shifted();
 }
 static uint32_t rxf(void)                          /* the frequency really listened on */
 {
@@ -1367,7 +1413,7 @@ static uint32_t voice_tx_ok(void)
     uint32_t tx = tx_freq();
     if (au_cb_band(freq) || au_cb_band(tx)) {
         return !pager_active && !tx_off && !RX_LOCK && !in_menu && mode == M_CH &&
-               !(CH(ch).flags & CH_NOTX) && RXM == 2u && !rev && !st_txf &&
+               !(CH(ch).flags & CH_NOTX) && RXM == 2u && !rev && !ST_TXF &&
                au_cb_voice_pair(freq, tx);
     }
 #endif
@@ -1379,8 +1425,8 @@ static uint32_t voice_tx_ok(void)
 static uint32_t cur_tone(void)
 {
     uint32_t t = mode == M_CH ? CH(ch).tone : mode == M_VFO ? (rp_f && rp_f == freq && rp_tone ? rp_tone : vtone) : 0;
-    if (st_txf)
-        t = st_tn;
+    if (ST_TXF)
+        t = ST_TN;
     return t <= 50u ? t : 0;
 }
 #define NDCS 104u
@@ -1399,7 +1445,7 @@ static const uint16_t dcs_codes[NDCS] = {          /* the 104 standard DCS codes
 #define CH_RXD 16u                                 /* 9.0: ... it receives on its DCS code (else the CTCSS tone in dcs bits 9-14) */
 static uint32_t cur_dcs(void)
 {
-    if (st_txf)
+    if (ST_TXF)
         return 0;
     if (mode == M_CH)                              /* 9.0: a channel that receives on a code but sends a tone or nothing */
         return (CH(ch).flags & (CH_XT | CH_DCS)) == CH_XT ? 0u : CH(ch).dcs & 0x1FFu;
@@ -2186,27 +2232,33 @@ __attribute__((unused)) static void bt_rename(void);
 static void bt_check(void);
 static void menu_draw(void);
 static void on_key(uint32_t k);
-static void sm_open(void);
 static void moff_open(void);
 static void diag_open(void);
-static void fc_open(void);
 static void ck_open(void);
 static void ck_key(uint32_t k);
 static void ck_draw(void);
 static void ck_init(void);
 static void ck_poll(void);
+static uint32_t ck_ring;
+static void moff_update(void);
+#if WX_HAS_SMETER
+static void sm_open(void);
+static void sm_update(void);
+static void sm_title(void);
+static uint32_t sm_peak;
+#endif
+#if WX_HAS_COUNTER
+static void fc_open(void);
+#endif
+#if WX_HAS_TOOLS
 static void tl_open(void);
 static void tl_key(uint32_t k);
 static void hl_key(uint32_t k);
 static void cw_key(uint32_t k);
 static void rg2_key(uint32_t k);
 static void hl_heard(uint32_t open);
+#endif
 static uint16_t hl_pk;
-static uint32_t ck_ring;
-static void sm_update(void);
-static void moff_update(void);
-static void sm_title(void);
-static uint32_t sm_peak;
 static void half_disc(uint32_t cx, uint32_t cy, uint32_t r, uint32_t color, uint32_t full);
 /* The module's serial speed is not the cable's (the radio's lines came out as single junk bytes): find it.
    While a computer is linked and nothing sensible has come in, the speeds are tried in turn; two "?" or "S"
@@ -3578,8 +3630,10 @@ enum { SCR_HOME, SCR_MENU, SCR_HUNT, SCR_SPEC, SCR_APPS, SCR_GPS, SCR_RANGE, SCR
 static void set_mode(uint32_t m);
 static void home_draw(void);
 static void move(uint32_t up);
+#if WX_HAS_HUNT
 static uint16_t hunt_peak;
 static uint8_t hunt_div;
+#endif
 #define SP_BINS 110u
 #define SP_X    10u
 #define SP_TOP  96u
@@ -3620,6 +3674,7 @@ static void dbm_text(uint32_t at, uint32_t level)        /* "-103 dBm" into ln; 
     ln_str(at + 5, "dBm");
 }
 
+#if WX_HAS_HUNT
 static void hunt_static(void)
 {
     tool_bar("SIGNAL HUNTER");
@@ -3666,6 +3721,7 @@ static void hunt_update(void)
     dbm_text(5, hunt_peak);
     text(&F_MED, 10, 210, ln, C_TEXT, C_BG);
 }
+#endif
 
 static void rf_hop(uint32_t f)                     /* quick retune for the sweep: frequency only */
 {
@@ -3770,6 +3826,7 @@ static void t_bg_arm(void);
 #define SM_CY 232u
 #define SM_LEN 116u
 static const int8_t tts_sin[256];                 /* the speech sine table, further down */
+#if WX_HAS_SMETER
 static uint32_t sm_ang, sm_hold, sm_shown;
 static int32_t sm_sin(uint32_t a)                  /* -127..127 */
 {
@@ -3959,22 +4016,31 @@ static void sm_update(void)
     lcd_rect(0, 281, WIDTH, 17, C_BG);
     text_c(&F_S8, 281, ln, C_DIM, C_BG);
 }
+#endif
 
 static void hw_release(void);
+#if WX_HAS_TOOLS
 static void hl_close(void);
+#endif
 static void tool_close(void)
 {
+#if WX_HAS_SAT
     st_txf = 0;
+#endif
     if (in_menu == SCR_MOFF)
         of_put(SMTR_WORD, meter_offset_db + 1u);
     if (in_menu == SCR_HW)
         hw_release();
+#if WX_HAS_TOOLS
     if (in_menu == SCR_LOG)
         hl_close();
+#endif
+#if WX_HAS_COUNTER
     if (in_menu == SCR_FC) {
         rf_write(0x32, 0x0244);                    /* the chip's frequency counter off */
         rf_tune();                                 /* 8.5: and the receive path back to the band tuned */
     }
+#endif
     if (in_menu == SCR_TEXT)
         t_close();
     if ((in_menu == SCR_GPS || in_menu == SCR_WPT || in_menu == SCR_SAT || in_menu == SCR_APRS || in_menu == SCR_RPT || in_menu == SCR_TEXT) && !gps_keep)
@@ -3992,6 +4058,7 @@ static void tool_key(uint32_t k, uint32_t back, uint32_t ok, uint32_t up, uint32
         tool_close();
         return;
     }
+#if WX_HAS_HUNT
     if (in_menu == SCR_HUNT) {
         if (k == up || k == down) {
             move(k == up);
@@ -4001,6 +4068,8 @@ static void tool_key(uint32_t k, uint32_t back, uint32_t ok, uint32_t up, uint32
             hunt_peak = 0;
         return;
     }
+#endif
+#if WX_HAS_SMETER
     if (in_menu == SCR_SMTR) {
         if (k == up || k == down) {
             move(k == up);
@@ -4013,6 +4082,7 @@ static void tool_key(uint32_t k, uint32_t back, uint32_t ok, uint32_t up, uint32
         sm_peak = 0;                               /* any other key: forget the peak */
         return;
     }
+#endif
     if (k == up || k == down) {                    /* spectrum: shift by a quarter of the width */
         uint32_t d = (SP_BINS / 4u) * steps[sp_step];
         if (k == up && sp_center + d < 59000000u) sp_center += d;
@@ -5988,6 +6058,7 @@ static void gps_open(void)
 }
 
 /* ---- range scanner: sweep a band over and over and keep a list of where signals were found ------- */
+#if WX_HAS_RANGE
 static const struct { char name[8]; uint32_t lo, hi; uint16_t step; } bands[] = {
     {"2 m", 14400000, 14800000, 1250}, {"70 cm", 44000000, 45000000, 2500}, {"GMRS", 46255000, 46272500, 1250},
     {"MURS", 15182000, 15460000, 1250}, {"Marine", 15600000, 15740000, 2500}, {"Air", 11800000, 13700000, 2500},
@@ -6114,9 +6185,11 @@ static void rg_key(uint32_t k)
         home_draw();
     }
 }
+#endif
 
 /* ---- GPS waypoints: six saved places, with distance and direction from where you are ---------------
    Kept in their own flash page (0x0801F800), written with the same register sequence as the settings. */
+#if WX_HAS_WAYPT
 #define WP_PAGE 0x0801F800u
 #define NWP 6u
 #define WP_NONE 0x7FFFFFFF
@@ -6175,6 +6248,7 @@ static void wp_store(void)
     if (gps_on || bt_link)
         __asm__ volatile("cpsie i");
 }
+#endif
 
 static uint32_t isqrt(uint32_t n)
 {
@@ -6223,10 +6297,12 @@ static uint32_t geo(int32_t lat0, int32_t lon0, int32_t lat1, int32_t lon1, uint
     d = udiv(d * 1151u, 100000, &r);
     return d ? d : 1;
 }
+#if WX_HAS_WAYPT
 static uint32_t wp_calc(uint32_t i, uint32_t *brg)
 {
     return geo(g_lati, g_loni, wp[i].lat, wp[i].lon, brg);
 }
+#endif
 static void tool_close(void);
 static void home_draw(void);
 static void gps_stop(void);
@@ -6419,6 +6495,7 @@ static void rp_key(uint32_t k)
     }
 }
 
+#if WX_HAS_WAYPT
 static void wp_draw(void)
 {
     uint32_t r, b = 0, d;
@@ -6478,6 +6555,7 @@ static void wp_key(uint32_t k)
         wp_draw();
     }
 }
+#endif
 
 /* ---- speech: a very small formant voice ------------------------------------------------------------
    Text is turned into phonemes with a short word list and letter rules, and each phoneme into sound:
@@ -8817,6 +8895,7 @@ static void t_key(uint32_t k)
 
 /* ---- DTMF keypad: each key sends its two tones for a fifth of a second -----------------------------
    Experimental: the two tone generators (registers 0x70 to 0x72) as in the BK4819 family. */
+#if WX_HAS_DTMF
 static char dt_sent[20];
 static uint32_t dt_n;
 
@@ -8880,6 +8959,7 @@ static void dt_key(uint32_t k)
     delay_ms(40);
     tx_stop();
 }
+#endif
 
 /* 8.5+: DTMF digits while the talk button is held. A 0-9 * # key pressed during a transmission sends its two tones for as
    long as the key is down (80 ms at least, 2 s at most) with the microphone muted, so voice does not smear the tones,
@@ -8921,6 +9001,7 @@ static void dtmf_ptt(uint32_t k)
    The page puts a table of coming passes into the image before loading (it finds it by "SATP").
    Each pass has nine samples from rise to set: direction, height above the horizon, and how fast the
    distance is changing (for the Doppler shift). The clock is the GPS's. Listen only. */
+#if WX_HAS_SAT
 typedef struct { uint32_t t; uint16_t dur; uint8_t sat, maxel; uint8_t az[9], el[9]; int8_t rr[9]; uint8_t pad; } Pass;
 /* 8.5: in the memory chip at SAX_BASE: "SAXB", when made, passes (16 bits), satellites (16 bits), 4 spare;
    then 16 satellites of 24 bytes (name, downlink, uplink, uplink tone number), then the passes. */
@@ -8929,8 +9010,10 @@ typedef struct { char name[8]; uint32_t down, up; uint8_t tone, pad[7]; } Sat;
 #define ST_S(i) ((const Sat *)xr(SAX_BASE + 16u + (i) * 24u, 24, 2))
 #define ST_P(i) ((const Pass *)xr(SAX_BASE + 400u + (i) * 36u, 36, 1))
 static uint32_t st_first, st_sel, st_track, st_pass, st_last, st_seen;
+#endif
 
 /* Seconds since 1970 from the GPS's date and time; 0 if it has not given both yet. */
+#if WX_HAS_SAT || WX_HAS_TOOLS
 static uint32_t utc_now(void)
 {
     static const uint16_t before[12] = { 0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334 };
@@ -8947,7 +9030,9 @@ static uint32_t utc_now(void)
         + ((uint32_t)(g_time[3] - '0') * 10u + (uint32_t)(g_time[4] - '0')) * 60u
         + (uint32_t)(g_time[6] - '0') * 10u + (uint32_t)(g_time[7] - '0');
 }
+#endif
 
+#if WX_HAS_SAT
 /* "1h23m" or "12m34s" into ln at `at` */
 static void st_span(uint32_t at, uint32_t s)
 {
@@ -9141,6 +9226,7 @@ static void st_key(uint32_t k)
         st_follow();
     }
 }
+#endif
 
 
 /* ---- APRS: send your GPS position on 144.390 MHz -----------------------------------------------------
@@ -9148,10 +9234,14 @@ static void st_key(uint32_t k)
    Bell 202 tones (1200 / 2200 Hz) from the radio chip's tone generator, register 0x71 = Hz x 10.3245,
    switched every 1/1200 s; AX.25 UI frame with HDLC flags, bit stuffing, NRZI and the X.25 check.
    Destination APZUV3, path WIDE1-1,WIDE2-1, symbol "/[" (person). Tone set-up as the UV-K5 family does it. */
+#if WX_HAS_APRS
 static uint32_t ap_last, ap_sent, ap_edit;
 static char ap_buf[7];
 static const uint8_t ap_ivmin[6] = { 0, 1, 2, 5, 10, 30 };
+#endif
 
+/* Callsign pack and unpack: kept for the APRS settings and the Morse app's "my call" even in builds without APRS. */
+#if WX_HAS_APRS || WX_HAS_TOOLS
 static char ap_ch(uint32_t v) { return v == 0 ? ' ' : v <= 10u ? (char)('0' + v - 1u) : (char)('A' + v - 11u); }
 static void ap_unpack(char *o)
 {
@@ -9162,6 +9252,8 @@ static void ap_unpack(char *o)
     }
     o[6] = 0;
 }
+#endif
+#if WX_HAS_APRS
 static uint32_t ap_pack(const char *c)
 {
     uint32_t v = 0;
@@ -9429,6 +9521,7 @@ static void ap_tick(void)
         if (in_menu == SCR_APRS) ap_draw();
     }
 }
+#endif
 
 #if WX_PAGER
 #include "pager_app.h"
@@ -9473,11 +9566,40 @@ static uint32_t icon_px(uint32_t g, uint32_t r, uint32_t c)   /* menu_paint: mar
 #include "icons36.h"
 #define APG 9u
 static const uint8_t order0[] = {                   /* 9.2: the games are gone, so the grid is shorter */
-    1, 2, 3, 17, 14, 13, 6, 5, 15, 16,
+    1,
+#if WX_HAS_HUNT
+    2,
+#endif
+    3, 17,
+#if WX_HAS_APRS
+    14,
+#endif
+#if WX_HAS_SAT
+    13,
+#endif
+    6, 5, 15,
+#if WX_HAS_SMETER
+    16,
+#endif
 #if WX_PAGER
     21, /* the pager adds its own place in this build */
 #endif
-    9, 10, 12, 18, 19, 20
+#if WX_HAS_RANGE
+    9,
+#endif
+#if WX_HAS_WAYPT
+    10,
+#endif
+#if WX_HAS_DTMF
+    12,
+#endif
+#if WX_HAS_COUNTER
+    18,
+#endif
+    19
+#if WX_HAS_TOOLS
+    , 20
+#endif
 };
 /* 8.3: the grid holds only the apps the build keeps (no copy in memory: there is no room left there). */
 static uint32_t vis(uint32_t i)                    /* app at visible place i (i = array size: the count) */
@@ -9587,7 +9709,9 @@ static void apps_launch(uint32_t i)
 {
     switch (i) {
     case 1: spec_open(0); break;
+#if WX_HAS_HUNT
     case 2: hunt_open(); break;
+#endif
     case 3:                                        /* scan from the home screen */
         if (mode == M_FM)
             set_mode(before_fm);
@@ -9618,18 +9742,34 @@ static void apps_launch(uint32_t i)
         in_menu = SCR_MENU;
         menu_draw();
         break;
+#if WX_HAS_RANGE
     case 9: rg_open(); break;
+#endif
+#if WX_HAS_WAYPT
     case 10: wp_open(); break;
+#endif
     case 11: t_open(); break;
+#if WX_HAS_DTMF
     case 12: dt_open(); break;
+#endif
+#if WX_HAS_SAT
     case 13: st_open(); break;
+#endif
+#if WX_HAS_APRS
     case 14: ap_open(); break;
+#endif
     case 15: gps_open(); gps_show(1); break;      /* compass: the GPS app's compass view */
+#if WX_HAS_SMETER
     case 16: sm_open(); break;
+#endif
     case 17: rp_open(); break;
+#if WX_HAS_COUNTER
     case 18: fc_open(); break;
+#endif
     case 19: ck_open(); break;
+#if WX_HAS_TOOLS
     case 20: tl_open(); break;
+#endif
 #if WX_PAGER
     case 21: pager_open(); break;
 #endif
@@ -10244,6 +10384,7 @@ static void ck_key(uint32_t k)
    firmware uses it (0x32 = 0x0245 on, 0x0244 off; the answer in 0x0D / 0x0E in 10 Hz steps, 0x0D bit 15
    set while it is still counting). A radio keyed up close is read without knowing where it is. Whether
    this chip has the counter is what this app finds out; the raw words are shown underneath. */
+#if WX_HAS_COUNTER
 static uint32_t fc_last, fc_same, fc_n;
 static void fc_show(uint32_t v)
 {
@@ -10287,6 +10428,8 @@ static void fc_update(void)
     rf_write(0x32, 0x0244);                        /* and count again */
     rf_write(0x32, 0x0245);
 }
+#endif
+#if WX_HAS_COUNTER
 static void fc_open(void)
 {
     in_menu = SCR_FC;
@@ -10301,6 +10444,7 @@ static void fc_open(void)
     text_c(&F_S8, 280, "back: leave", C_DIM, C_BG);
     rf_write(0x32, 0x0245);
 }
+#endif
 
 static uint32_t hw_save[5];                       /* port A mode, pulls, levels, speed, alternate functions before the chip was woken */
 static void hw_release(void)
@@ -10375,12 +10519,15 @@ static void chx_init(void)
         CHX_TAG[k] = 0;
     xf_read(RPX_BASE, (uint8_t *)h, 8);             /* 8.5: repeaters, satellites, Studio */
     rp_n = h[0] == 0x42585052u && h[1] <= RPX_MAX ? (uint16_t)h[1] : 0;
+#if WX_HAS_SAT
     xf_read(SAX_BASE, (uint8_t *)h, 12);
-    st_np = st_ns = stu_fl = 0;
+    st_np = st_ns = 0;
     if (h[0] == 0x42584153u && (h[2] & 0xFFFFu) <= SAT_PASSES && (h[2] >> 16) <= 16u) {
         st_np = (uint16_t)h[2];
         st_ns = (uint8_t)(h[2] >> 16);
     }
+#endif
+    stu_fl = 0;
     xf_read(STU_BASE, b, 0xDA);
     if (b[0] == 'W' && b[1] == 'X' && b[2] == 'S' && b[3] == 'T' && b[4] == 1u && crc16x(b, 0xD8) == (b[0xD8] | (uint32_t)b[0xD9] << 8)) {
         stu_fl = b[5] | 0x80u;                     /* bit 7: there is a Studio block */
@@ -10394,8 +10541,12 @@ static void chx_init(void)
     if (woke)
         hw_release();
     chx_n = (uint16_t)n;
-    if (xf_dead)
-        chx_n = rp_n = st_np = stu_fl = 0;
+    if (xf_dead) {
+        chx_n = rp_n = stu_fl = 0;
+#if WX_HAS_SAT
+        st_np = 0;
+#endif
+    }
 }
 static uint32_t lum(uint32_t c)                     /* how bright a colour is: 0 (black) to 439 (white) */
 {
@@ -10454,6 +10605,7 @@ static const Chan *chp(uint32_t i)
    0x170000 (free, see vc_free), 4096 entries of 16 bytes, the oldest 4 KB sector wiped when the log comes round
    to it. The chip is woken for each write and put back into deep power-down at once: left awake it stops the
    power switch working. (From 8.0c, where it was an app of its own.) */
+#if WX_HAS_TOOLS
 #define HL_BASE 0x170000u
 #define HL_N 4096u
 struct hl_e { uint16_t seq, dur; uint32_t f, utc; uint16_t rssi, tag; };   /* tag 0x4C48 */
@@ -10523,7 +10675,6 @@ static void hl_heard(uint32_t open)                 /* from listen(): the squelc
     if (open) {
         hl_t0 = up_s;
         hl_f = sql && !mon && mode != M_FM ? freq : 0;
-        hl_pk = (uint16_t)rssi;
     } else if (hl_f && up_s - hl_t0 >= 1u) {
         hl_add(up_s - hl_t0);
         hl_f = 0;
@@ -10677,7 +10828,11 @@ static void cw_key(uint32_t k)
         text_c(&F_MED, 140, g, C_ACCENT, C_BG);
     } else if (k == K_HASH) {
         if (!ap_call) {
+#if WX_HAS_APRS
             text_c(&F_S8, 190, "Set a callsign in APRS first", C_ORNG, C_BG);
+#else
+            text_c(&F_S8, 190, "No APRS callsign saved", C_ORNG, C_BG);
+#endif
             return;
         }
         ap_unpack(g);
@@ -10753,6 +10908,7 @@ static void chk_send(void)
     puts_(" end");
     eol();
 }
+#endif
 
 /* ---- 8.5: changing the channel list on the radio ----------------------------------------------------
    The list in the memory chip is changed a 4 KB sector at a time, and a sector can only be wiped whole. So the
@@ -10908,6 +11064,7 @@ static void cm_open(void)
     cm_z = (uint8_t)(mode == M_CH ? ch_key(ch) >> 12 : 0);
     cm_draw();
 }
+#if WX_HAS_COUNTER
 static void cm_name(void)                           /* straight to the name of a new channel (after copying a radio) */
 {
     cm_open();
@@ -10915,6 +11072,7 @@ static void cm_name(void)                           /* straight to the name of a
     cm_n = 0;
     cm_draw();
 }
+#endif
 static void cm_save(void)                           /* the name is typed: a new channel from the VFO, or the new name */
 {
     Chan c;
@@ -11068,6 +11226,8 @@ static void cm_key(uint32_t k)
 }
 
 /* The TOOLS app: a list. *//* The TOOLS app: a list. */
+#if WX_HAS_TOOLS
+static uint8_t tl_i;
 #define TL_N 6u
 static void tl_draw(void)
 {
@@ -11105,6 +11265,7 @@ static void tl_key(uint32_t k)
         }
     }
 }
+#endif
 
 static void on_key(uint32_t k)
 {
@@ -11147,21 +11308,41 @@ static void on_key(uint32_t k)
         return;
     }
     if (in_menu >= SCR_RANGE) {
+#if WX_HAS_RANGE
         if (in_menu == SCR_RANGE) rg_key(k);
-        else if (in_menu == SCR_WPT) wp_key(k);
-        else if (in_menu == SCR_DTMF) dt_key(k);
-        else if (in_menu == SCR_SAT) st_key(k);
-        else if (in_menu == SCR_APRS) ap_key(k);
-        else if (in_menu == SCR_TEXT) t_key(k);
+        else
+#endif
+#if WX_HAS_WAYPT
+        if (in_menu == SCR_WPT) wp_key(k);
+        else
+#endif
+#if WX_HAS_DTMF
+        if (in_menu == SCR_DTMF) dt_key(k);
+        else
+#endif
+#if WX_HAS_SAT
+        if (in_menu == SCR_SAT) st_key(k);
+        else
+#endif
+#if WX_HAS_APRS
+        if (in_menu == SCR_APRS) ap_key(k);
+        else
+#endif
+        if (in_menu == SCR_TEXT) t_key(k);
+#if WX_HAS_SMETER
         else if (in_menu == SCR_SMTR) tool_key(k, K_BACK, K_OK, K_UP, K_DOWN, K_P1, K_P2);
+#endif
         else if (in_menu == SCR_OFFS) of_key(k);
         else if (in_menu == SCR_RPT) rp_key(k);
         else if (in_menu == SCR_CLK) ck_key(k);
+#if WX_HAS_TOOLS
         else if (in_menu == SCR_TOOLS) tl_key(k);
+#endif
         else if (in_menu == SCR_CHM) cm_key(k);
         else if (in_menu == SCR_BRI) bri_key(k);
         else if (in_menu == SCR_MOFF) moff_key(k);
         else if (in_menu == SCR_DIAG) diag_key(k);
+#if WX_HAS_COUNTER
         else if (in_menu == SCR_FC && k == K_OK && fc_same >= 2u && fc_last >= 1800000u && fc_last <= 60000000u) {
             uint32_t r;                            /* 8.5: copy that radio: to the nearest 1.25 kHz, into the VFO; */
             tool_close();                          /* its tone shows up by itself, then the name is asked for */
@@ -11170,9 +11351,12 @@ static void on_key(uint32_t k)
             note("Keep it keyed");
             cp_due = ck_t + 5000u;
         }
+#endif
+#if WX_HAS_TOOLS
         else if (in_menu == SCR_LOG) hl_key(k);
         else if (in_menu == SCR_CW) cw_key(k);
         else if (in_menu == SCR_REG) rg2_key(k);
+#endif
         else if (k == K_BACK) tool_close();       /* any screen without keys of its own: back still leaves */
         return;
     }
@@ -11474,7 +11658,11 @@ static void __attribute__((noinline)) listen(void)   /* 9.1: not inlined into th
     if (is_open && rssi > hl_pk)
         hl_pk = (uint16_t)rssi;
     if (want != is_open) {
+#if WX_HAS_TOOLS
         hl_heard(want);
+#endif
+        if (want)
+            hl_pk = (uint16_t)rssi;                /* the peak starts again with each signal (shared by the tail cut and the Heard log) */
         if (want && sql && !mon) {                 /* remember where and when something was heard */
             if (act[0].f != freq || up_s - act[0].t > 30u)
                 for (uint32_t i = 7; i > 0; i--) {
@@ -11763,7 +11951,9 @@ void main_c(void)
     boot_show();                                  /* stays up until the home screen is drawn */
     if (mode == M_VFO)
         rp_match();
+#if WX_HAS_WAYPT
     wp_load();
+#endif
     batt_init();
     batt_read();
     {                                              /* 8.4c: Settings > Chip, from the offsets page */
@@ -11851,11 +12041,13 @@ void main_c(void)
             ck_draw();
 
         knob_poll();
+#if WX_HAS_COUNTER
         if (cp_due && (int32_t)(ck_t - cp_due) >= 0) {   /* 8.5: a copied radio: its tone has had time to show */
             cp_due = 0;
             if (in_menu == SCR_HOME && mode == M_VFO)
                 cm_name();
         }
+#endif
         if (lk_ff >= 24u) {                        /* 8.5: wavexradio.com is knocking on the cable */
             lk_ff = 0;
             if (in_menu == SCR_HOME && !txing && !bt_link) {
@@ -11880,7 +12072,11 @@ void main_c(void)
             ps_kick();
             bl_idle = 0;
             knob_turned = 0;
+#if WX_HAS_SAT
             if (in_menu == SCR_GPS || in_menu == SCR_RANGE || in_menu == SCR_TEXT || (in_menu == SCR_SAT && st_track))
+#else
+            if (in_menu == SCR_GPS || in_menu == SCR_RANGE || in_menu == SCR_TEXT)
+#endif
                 ;
             else if (in_menu == SCR_APPS)
                 on_key(n > 0 ? K_KNOB_R : K_KNOB_L);
@@ -11912,8 +12108,10 @@ void main_c(void)
             }
         }
 
+#if WX_HAS_TOOLS
         if (in_menu == SCR_CHK && (tick & 511u) == 3u)   /* 8.3: the radio check, about once a second */
             chk_send();
+#endif
         if ((tick & 7u) == 0) {                   /* keys every 16 ms */
             /* The talk button shares its pin with the cable's data line, so it must read low for
                three looks in a row (48 ms) before it counts. */
@@ -11936,7 +12134,7 @@ void main_c(void)
                     note("Busy");
                     wx_ptt = 1;
                 }
-                if (p && !wx_ptt && (in_menu != SCR_SAT || st_txf) && voice_tx_ok()) {     /* the satellite screen: only on a pass with an uplink */
+                if (p && !wx_ptt && (in_menu != SCR_SAT || ST_TXF) && voice_tx_ok()) {     /* the satellite screen: only on a pass with an uplink */
                     tx_spent = 0;
                     id_due = 0;                    /* 8.5: the ID reminder (Studio sets the minutes) */
                     if (!id_last || up_s - id_last >= stu_id * 120u)
@@ -12094,8 +12292,10 @@ void main_c(void)
             if (gps_new && (tick & 127u) == 0) {
                 if (in_menu == SCR_GPS)
                     gps_draw();
+#if WX_HAS_WAYPT
                 else if (in_menu == SCR_WPT)
                     wp_draw();
+#endif
                 else if (in_menu == SCR_RPT) {     /* at the first fix, then every five seconds */
                     gps_new = 0;
                     if (g_fix != rp_fixed || up_s - rp_seen >= 5u) {
@@ -12103,6 +12303,7 @@ void main_c(void)
                         rp_draw();
                     }
                 }
+#if WX_HAS_SAT
                 else if (in_menu == SCR_SAT) {     /* once a second while following, every five in the list */
                     uint32_t n = utc_now();
                     gps_new = 0;
@@ -12114,6 +12315,7 @@ void main_c(void)
                             st_list();
                     }
                 }
+#endif
                 else if (in_menu == SCR_HOME) {
                     gps_new = 0;
                     draw_gps_home();
@@ -12130,8 +12332,10 @@ void main_c(void)
             if (!txing && !ptt) {
                 if (in_menu == SCR_SPEC)
                     spec_step();
+#if WX_HAS_RANGE
                 else
                     rg_tick();
+#endif
             }
         } else if (mode != M_FM && !txing) {
             static uint32_t sub;
@@ -12170,11 +12374,17 @@ void main_c(void)
                         vo_step();
                     wx_step();
                     ps_step();
+#if WX_HAS_HUNT
                     if (in_menu == SCR_HUNT)
                         hunt_update();
-                    else if (in_menu == SCR_SMTR)
+                    else
+#endif
+#if WX_HAS_SMETER
+                    if (in_menu == SCR_SMTR)
                         sm_update();
-                    else if (in_menu == SCR_MOFF)
+                    else
+#endif
+                    if (in_menu == SCR_MOFF)
                         moff_update();
                 }
             }
@@ -12196,8 +12406,10 @@ void main_c(void)
             if (batt_bar() != was)
                 draw_status();
         }
+#if WX_HAS_COUNTER
         if ((tick & 127u) == 0 && in_menu == SCR_FC)
             fc_update();
+#endif
         if ((tick & 127u) == 0 && in_menu == SCR_DIAG)
             diag_update();
         if ((tick & 255u) == 0) {
@@ -12208,7 +12420,9 @@ void main_c(void)
                 up_s++;
                 if (theme == THEME_AU_LIGHT && in_menu == SCR_HOME && !nb_left)
                     light_clock();
+#if WX_HAS_APRS
                 ap_tick();
+#endif
                 if (!txing && !ptt && in_menu != SCR_SPEC && in_menu != SCR_RANGE && in_menu != SCR_TEXT)
                     set_tick();
                 if (!bt_link) {

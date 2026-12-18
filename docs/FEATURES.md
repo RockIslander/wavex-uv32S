@@ -1,6 +1,6 @@
 # WaveX features
 
-Everything WaveX adds to the Baofeng UV-32, as of firmware 10.1s. Website: [wavexradio.com](https://wavexradio.com).
+Everything WaveX adds to the Baofeng UV-32, as of firmware 10.2s. Website: [wavexradio.com](https://wavexradio.com).
 
 ## Radio
 
@@ -23,6 +23,13 @@ Everything WaveX adds to the Baofeng UV-32, as of firmware 10.1s. Website: [wave
 - **Battery saver** (Settings → Saver, off at first): after ten quiet seconds the receiver naps between short looks.
 - **Weather alert** (Settings → WX alert, experimental): checks the strongest NOAA weather channel for the alert tone every few quiet seconds.
 - **Activity log.** The last places a signal was heard are kept.
+
+## New in 10.2s
+- **Real build presets.** Lite and Listen-only are now compile-time choices (`WX_PRESET` in `main.c`), not only hidden apps:
+  - **Full**: every app, 122,360 bytes (520 bytes free).
+  - **Listen-only**: transmit is locked in the image, and the APRS and DTMF apps are left out (14 grid apps), 112,124 bytes (10,756 bytes free).
+  - **Lite**: only SCOPE, SCAN, REPEAT, FM, DUAL, COMPASS and CLOCK in the grid, plus the dock. HUNT, RANGE, WAYPT, DTMF, SAT, APRS, SMETER, COUNTER and TOOLS are not compiled in, 105,348 bytes (17,532 bytes free).
+  The flasher page embeds all three images (`PROGRAMS`) and loads the one for the preset you pick. Custom app choices still use the full image with the "WXCF" hide mask. Settings, TEXT, GPS, channels, scanning, REPEAT and the website lists work the same in every preset.
 
 ## New in 8.5e
 - **Mic Auto** (Settings → Mic: 1-5, then Auto): the radio chip's voice compressor while transmitting. The mic starts at 4.
@@ -57,7 +64,7 @@ Everything WaveX adds to the Baofeng UV-32, as of firmware 10.1s. Website: [wave
 
 ## New in 8.3
 
-- **Build your radio** at [wavexradio.com/build](https://wavexradio.com/build): presets Full, Ham (no games), Listen-only and Lite, or tick apps one by one. The flasher writes the choices into the firmware ("WXCF" block); hidden apps are left off the app screen, RADIO / TEXT / GPS / SETUP stay in the dock.
+- **Build your radio** at [wavexradio.com/build](https://wavexradio.com/build): presets Full, Listen-only and Lite (from 10.2s separate compiled images), or tick apps one by one. Custom choices are written into the full image as a hidden-app mask ("WXCF" block); hidden apps are left off the app screen, RADIO / TEXT / GPS / SETUP stay in the dock.
 - **Transmit choice** in the build: ham bands and GMRS (default), listen only (locked; Settings → TX shows "Locked"), or the radio's factory transmit range after a disclaimer (136–174, 220–260, 400–520 MHz; Settings → TX shows "Wide").
 - **Radio check** (TOOLS → Radio check): a hardware report over the cable once a second, read by [wavexradio.com/check](https://wavexradio.com/check).
 - **Squelch hang time**: about 0.3 s, so fluttering signals stay open.

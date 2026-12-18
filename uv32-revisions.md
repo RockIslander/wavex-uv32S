@@ -563,3 +563,43 @@ builds were identical.
 **Not tested:** the page needs the radio: check Settings > Diagnostics opens in channel, VFO and FM modes, the
 values follow a signal and squelch changes, and OK or Back returns to Settings (and the settings list scrolls
 to the new row).
+
+**The 10.2s build.** Compile-time build presets. `WX_PRESET` in `main.c` (default 0) chooses the image:
+0 full, 1 listen-only, 2 lite. It derives `WX_HAS_APRS` and `WX_HAS_DTMF` (full only) and `WX_HAS_HUNT`,
+`WX_HAS_RANGE`, `WX_HAS_WAYPT`, `WX_HAS_SAT`, `WX_HAS_SMETER`, `WX_HAS_COUNTER` and `WX_HAS_TOOLS` (not
+lite). `RX_LOCK` is `1u` in the listen-only build, so transmit is locked in the image; `ST_TXF` and `ST_TN`
+become `0u` without SAT. The apps a preset leaves out are removed with `#if` guards: APRS (kept `ap_ch` and
+`ap_unpack` for the APRS settings and Morse "my call"), DTMF, SAT (kept `utc_now` when TOOLS is built),
+waypoints (kept `isqrt` and `geo` for REPEAT and TEXT), RANGE, HUNT, SMETER, COUNTER (kept `cm_name` out of
+lite) and TOOLS (Heard log, Morse, Registers, Radio check). The peak signal reset (`hl_pk = rssi` when the
+squelch opens) moved from `hl_heard()` into `listen()` so the squelch-tail cut works the same in Lite, where the
+Heard log is not compiled. The `apps[]` table keeps all 21 indices; `order0[]`,
+`apps_launch`, the `on_key` dispatch, the main-loop updates, the GPS tick, `wp_load()` and the SAT header load
+in `chx_init` are guarded. Lite keeps SCOPE, SCAN, REPEAT, FM, DUAL, COMPASS and CLOCK in the grid (7 apps)
+plus the dock; listen-only keeps 14 grid apps plus the dock. Settings, TEXT, GPS, channels and scanning are
+unchanged in all presets.
+
+`src/build.sh` now builds all three images: `wavex-uv32.bin` (full), `wavex-uv32-listen.bin` (listen) and
+`wavex-uv32-lite.bin` (lite), each checked against the 122,880-byte limit. The full image is 122,360 bytes (CRC
+`0xD660`, sha256 `b4ee1aefe2365871957b548d014f2e1ea7f207303a7f73efc72ab288e71e64c7`), 520 bytes free (4 bytes
+less than 10.1s); listen-only is 112,124 bytes (CRC `0x8A15`, sha256
+`72958829f206a1a02398c1b63cf9a42ce08c45365e22d39a3aba5cba0881be20`), 10,756 bytes free; lite is 105,348 bytes
+(CRC `0x83FC`, sha256 `8e1195a89554fb404c913409e12d8482ebf76248fe69f2ad5d36872bc4fc1317`), 17,532 bytes free.
+The binaries are in `firmware/wavex-uv32-10.2s.bin`, `firmware/wavex-uv32-10.2s-listen.bin` and
+`firmware/wavex-uv32-10.2s-lite.bin`. `FW_VER` is `10.2` and `FW_TAG` is `s`.
+
+`index.html` now embeds all three images in `PROGRAMS`; `programImage()` picks the image for the preset picked
+on the page (`listen` or `lite`, otherwise full). Custom app choices still use the full image with the `WXCF`
+hide mask. The listen preset sets the lock flag and disables the wide-transmit box; Lite and Full allow the
+transmit choices. `src/update_page.py` updates and checks all three `PROGRAMS` entries and the same version
+heading and file names. The README and CI check compare all three images; variant builds (`WX_PAGER=1`,
+`WX_AU_CB=1`) build only the full image as before. The pager variant still does not fit in flash (pre-existing).
+
+Checked: all three presets compile with clang 19.1.7 and `-Wall -Wextra -Werror`; `sh build.sh` builds all
+three and updates the page; `update_page.py --check` passes; page JavaScript syntax and preset switching were
+checked outside a browser. The AU CB and pager variants compile to object; the pager variant still does not
+link (flash overflow, pre-existing).
+
+**Not tested:** the presets need the radio or emulator: check the app grid of each image (full 16 apps,
+listen-only 14, lite 7, plus the dock), that both pages and every kept app open, that listen-only ignores PTT,
+and that full behaves as 10.1s.
