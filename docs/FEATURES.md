@@ -1,5 +1,7 @@
 # WaveX features
 
+> This is the `wavex_scanner` branch: receive-only. Transmit, TEXT, the DTMF app, speech and VOX are removed. See [SCANNER.md](SCANNER.md). Transmit sections below describe the main WaveX firmware.
+
 Everything WaveX adds to the Baofeng UV-32, as of firmware 10.3s. Website: [wavexradio.com](https://wavexradio.com).
 
 ## Radio

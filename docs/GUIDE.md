@@ -1,5 +1,7 @@
 # Using WaveX on the UV-32
 
+> This is the `wavex_scanner` branch: receive-only. Talk button, transmit settings, TEXT, the DTMF app, speech and VOX are removed. See [SCANNER.md](SCANNER.md). Sections below about those features describe the main WaveX firmware.
+
 For WaveX 10.3s on the Baofeng UV-32. What each key does, how to switch between channels, the VFO, sides A and B and the FM radio, every app and setting, and what to do when something does not work. Every screen here is the real firmware. You can try the keys in the [emulator](https://wavexradio.com/try) first. This guide is also on the website: [wavexradio.com/guide](https://wavexradio.com/guide).
 
 **Contents:** [The keys](#keys) · [The home screen](#home) · [How do I ...](#howto) · [Channels, zones and the VFO](#channels) · [Scanning](#scan) · [Sides A and B, dual watch](#ab) · [Talking](#talk) · [FM broadcast radio](#fm) · [The apps](#apps) · [Settings](#settings) · [The PC pages](#pc) · [Troubleshooting](#trouble)

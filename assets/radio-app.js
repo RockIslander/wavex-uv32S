@@ -376,8 +376,8 @@
       <td><input class="cell-input num-input" data-field="freq" value="${esc(freqText(ch.freq))}" inputmode="decimal" aria-label="Frequency of channel ${i + 1} in MHz" autocomplete="off"></td>
       <td><select class="cell-select" data-field="duplex" aria-label="Shift of channel ${i + 1}">${[['', 'Simplex'], ['+', '+ offset'], ['-', '− offset'], ['off', 'Listen only']].map(([v, l]) => `<option value="${v}"${ch.duplex === v ? ' selected' : ''}>${l}</option>`).join('')}</select></td>
       <td><input class="cell-input num-input" data-field="offset" value="${esc(offsetValue)}" inputmode="decimal" aria-label="Offset of channel ${i + 1} in MHz" ${offsetActive ? '' : 'disabled'} autocomplete="off"></td>
-      <td><select class="cell-select" data-field="tone" aria-label="Transmit tone type of channel ${i + 1}">${[['', 'None'], ['Tone', 'CTCSS'], ['DTCS', 'DCS']].map(([v, l]) => `<option value="${v}"${ch.tone === v ? ' selected' : ''}>${l}</option>`).join('')}</select></td>
-      <td><select class="cell-select" data-field="toneVal" aria-label="Transmit tone or code of channel ${i + 1}" ${ch.tone ? '' : 'disabled'}>${toneOptionsHtml(ch.tone, ch.toneVal)}</select></td>
+      <td><select class="cell-select" data-field="tone" aria-label="Tone type of channel ${i + 1}">${[['', 'None'], ['Tone', 'CTCSS'], ['DTCS', 'DCS']].map(([v, l]) => `<option value="${v}"${ch.tone === v ? ' selected' : ''}>${l}</option>`).join('')}</select></td>
+      <td><select class="cell-select" data-field="toneVal" aria-label="Tone or code of channel ${i + 1}" ${ch.tone ? '' : 'disabled'}>${toneOptionsHtml(ch.tone, ch.toneVal)}</select></td>
       <td><label class="scan-check"><input type="checkbox" data-field="scan" ${ch.skip ? '' : 'checked'} aria-label="Scan channel ${i + 1}"><span class="sr-only">Scan</span></label></td>
       <td><select class="cell-select" data-field="zone" aria-label="Zone of channel ${i + 1}"><option value="0">—</option>${state.zones.map((z, k) => `<option value="${k + 1}"${ch.zone === k + 1 ? ' selected' : ''}>${esc(z || 'Zone ' + (k + 1))}</option>`).join('')}</select></td>
       <td class="acts"><button type="button" class="row-btn${hasExtra ? ' has-extra' : ''}" data-act="more" aria-label="Mode, power and receive tone for channel ${i + 1}" aria-expanded="${isOpen}" title="Mode, power and receive tone">⋯</button><button type="button" class="row-btn" data-act="up" aria-label="Move channel ${i + 1} up" title="Move up"${i === 0 ? ' disabled' : ''}>↑</button><button type="button" class="row-btn" data-act="down" aria-label="Move channel ${i + 1} down" title="Move down"${i === state.channels.length - 1 ? ' disabled' : ''}>↓</button><button type="button" class="row-btn del" data-act="del" aria-label="Delete channel ${i + 1}" title="Delete">×</button></td>
@@ -389,13 +389,13 @@
       html += `<tr class="more-row" data-i="${i}"><td colspan="10">
         <div class="more-controls">
           <label>Receive mode <select class="cell-select more-select" data-field="mode" aria-label="Receive mode">${D.MODES.map((m, k) => `<option value="${k}"${ch.mode === k ? ' selected' : ''}>${k ? m : "Auto (the radio's setting)"}</option>`).join('')}</select></label>
-          <label>Transmit power <select class="cell-select more-select" data-field="power" aria-label="Transmit power">${D.POWERS.map((p, k) => `<option value="${k}"${ch.power === k ? ' selected' : ''}>${esc(p)}</option>`).join('')}</select></label>
+          <label>Power (ignored) <select class="cell-select more-select" data-field="power" aria-label="Power (ignored by scanner)">${D.POWERS.map((p, k) => `<option value="${k}"${ch.power === k ? ' selected' : ''}>${esc(p)}</option>`).join('')}</select></label>
           <label>Receive tone <select class="cell-select more-select" data-field="rxTone" aria-label="Receive tone">${[['', "The radio's Ch squelch"], ['none', 'None (open)'], ['Tone', 'CTCSS'], ['DTCS', 'DCS']].map(([v, l]) => `<option value="${v}"${ch.rxTone === v ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
           ${rxValue}
-          ${ch.tone === 'DTCS' ? `<label class="check-inline"><input type="checkbox" data-field="txInv" ${ch.txInv ? 'checked' : ''}> Send DCS inverted</label>` : ''}
+          ${ch.tone === 'DTCS' ? `<label class="check-inline"><input type="checkbox" data-field="txInv" ${ch.txInv ? 'checked' : ''}> DCS polarity inverted</label>` : ''}
           ${ch.rxTone === 'DTCS' ? `<label class="check-inline"><input type="checkbox" data-field="rxInv" ${ch.rxInv ? 'checked' : ''}> Listen for DCS inverted</label>` : ''}
         </div>
-        <p class="more-note">For this channel only. Mode and power need WaveX 8.5. Receive tone and DCS polarity need WaveX 9.0.</p>
+        <p class="more-note">For this channel only. The scanner firmware is receive only: power is ignored; tone, receive tone, mode and DCS polarity are used for listening.</p>
       </td></tr>`;
     }
     if (problems.length) {
@@ -648,7 +648,7 @@
     if (!info || info === true) return;
     let msg = `Done: ${info.total} channels are on the radio.`;
     if (uses85 && !info.radio85) msg += ' Zones, modes and power need WaveX 8.5; this radio ignored them.';
-    if (uses90 && !info.v90) msg += ' Receive tones and DCS polarity need WaveX 9.0; this radio got the transmit tones only.';
+    if (uses90 && !info.v90) msg += ' Receive tones and DCS polarity need WaveX 9.0; this radio uses only the plain tone fields.';
     if (usesRxInv && info.v90) msg += ' Inverted receive DCS needs WaveX 9.0c.';
     if (info.radio85) msg += ' It restarts now.';
     linkUI.say(msg, 'ok');

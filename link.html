@@ -72,12 +72,12 @@ main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(380p
   #helpbtn { display: none; }
   main { display: block; overflow-y: auto; padding: 10px 10px calc(72px + env(safe-area-inset-bottom)); -webkit-overflow-scrolling: touch; }
   .card { display: none; min-height: 100%; }
-  body[data-pane=radio] .radio, body[data-pane=msgs] .msgs, body[data-pane=ctl] .ctl { display: flex; }
-  .msgs, .ctl { height: 100%; }
+  body[data-pane=radio] .radio, body[data-pane=ctl] .ctl { display: flex; }
+  .ctl { height: 100%; }
   .freq { font-size: 50px; }
   .chname { font-size: 24px; }
   #gauge { height: 210px; }
-  input, .tune input, .composer input { font-size: 16px; }
+  input, .tune input { font-size: 16px; }
   .tabbar { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; height: calc(58px + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom); background: rgba(22,22,24,.94); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); border-top: 1px solid rgba(255,255,255,.08); }
   .tabbar button { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 10.5px; font-weight: 600; color: #8e8e93; position: relative; }
   .tabbar button.on { color: var(--blue); }
@@ -90,8 +90,7 @@ main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(380p
 .tags { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; min-height: 26px; }
 .tag { height: 24px; padding: 0 10px; border-radius: 12px; background: var(--card2); color: var(--dim); font-size: 12px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; }
 .tag.rx { background: rgba(48,209,88,.16); color: var(--green); }
-.tag.tx { background: rgba(255,69,58,.2); color: var(--red); }
-.tag.rx::before, .tag.tx::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.tag.rx::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
 .tag.blue { background: rgba(10,132,255,.18); color: #5eb0ff; }
 .tag.orange { background: rgba(255,159,10,.17); color: var(--orange); }
 .chname { font-size: 26px; font-weight: 700; letter-spacing: -.4px; margin-top: 8px; min-height: 34px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -122,31 +121,6 @@ body:not(.live) .radio .live-dim { opacity: .35; }
 .chip .x { display: none; position: absolute; top: -6px; right: -6px; width: 18px; height: 18px; border-radius: 9px; background: var(--card3); color: var(--text); font-size: 11px; line-height: 18px; text-align: center; }
 .chip:hover .x { display: block; }
 .chip.active { background: rgba(10,132,255,.22); color: #8cc6ff; }
-
-/* ---- messages ---- */
-.msgs { padding: 0; overflow: hidden; }
-.msgs .cardhead { padding: 16px 18px 12px; margin: 0; border-bottom: 1px solid rgba(255,255,255,.06); }
-.avatar { width: 38px; height: 38px; border-radius: 19px; background: linear-gradient(160deg, #9aa0a6, #5f6368); display: grid; place-items: center; font-weight: 700; font-size: 14px; flex: none; }
-.chat { flex: 1; overflow-y: auto; padding: 14px 16px; display: flex; flex-direction: column; gap: 3px; user-select: text; }
-.empty { margin: auto; text-align: center; color: var(--dim); max-width: 260px; font-size: 13px; }
-.empty big { display: block; font-size: 40px; margin-bottom: 6px; opacity: .6; }
-.when { text-align: center; color: var(--dim); font-size: 11.5px; margin: 12px 0 6px; font-weight: 500; }
-.row { display: flex; }
-.row.out { justify-content: flex-end; }
-.bubble { max-width: 76%; padding: 8px 13px; border-radius: 19px; font-size: 14.5px; line-height: 1.35; word-wrap: break-word; white-space: pre-wrap; }
-.in .bubble { background: #3a3a3c; border-bottom-left-radius: 6px; }
-.out .bubble { background: var(--blue); border-bottom-right-radius: 6px; }
-.out.failed .bubble { background: #34343a; color: #c7c7cc; }
-.cap { text-align: right; color: var(--dim); font-size: 11px; margin: 2px 4px 6px; }
-.cap.bad { color: var(--red); }
-.composer { display: flex; align-items: center; gap: 8px; padding: 10px 12px 12px; border-top: 1px solid rgba(255,255,255,.06); }
-.composer .field { flex: 1; display: flex; align-items: center; height: 38px; border-radius: 19px; border: 1px solid var(--card3); padding: 0 6px 0 15px; }
-.composer input { flex: 1; min-width: 0; background: none; border: 0; outline: none; font-size: 14.5px; }
-.composer .field:focus-within { border-color: #4a4a4e; }
-#cnt { color: var(--dim2); font-size: 11px; margin: 0 6px; font-variant-numeric: tabular-nums; }
-.sendbtn { width: 30px; height: 30px; border-radius: 15px; background: var(--blue); display: grid; place-items: center; transition: opacity .15s, transform .08s; }
-.sendbtn:disabled { opacity: .3; cursor: default; }
-.sendbtn:active:not(:disabled) { transform: scale(.92); }
 
 /* ---- control card ---- */
 .ctl { padding: 14px; }
@@ -266,22 +240,6 @@ kbd { display: inline-block; min-width: 18px; padding: 0 5px; border-radius: 5px
     <div class="chips" id="favs"></div>
   </section>
 
-  <!-- messages -->
-  <section class="card msgs">
-    <div class="cardhead">
-      <div class="avatar" id="avatar">UV</div>
-      <div><h2 id="msgtitle">Messages</h2><small id="msgsub">Radio texts on the frequency you are on</small></div>
-      <span class="grow"></span>
-      <button id="bell" class="iconbtn" title="Desktop alerts for new messages"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8.5a6 6 0 10-12 0c0 7-3 8.5-3 8.5h18s-3-1.5-3-8.5M13.7 20.5a2 2 0 01-3.4 0"/></svg></button>
-      <button id="clear" class="btn small">Clear</button>
-    </div>
-    <div class="chat" id="chat"></div>
-    <div class="composer">
-      <div class="field"><input id="msgin" maxlength="50" placeholder="Text message" autocomplete="off"><span id="cnt">0/50</span>
-        <button id="send" class="sendbtn" title="Send (Enter)" disabled><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5.5 11.5L12 5l6.5 6.5"/></svg></button></div>
-    </div>
-  </section>
-
   <!-- remote, channels, console -->
   <section class="card ctl">
     <div class="seg" id="seg"><button data-tab="remote" class="on">Remote</button><button data-tab="chans">Channels</button><button data-tab="update">Update</button><button data-tab="console">Console</button></div>
@@ -329,7 +287,6 @@ kbd { display: inline-block; min-width: 18px; padding: 0 5px; border-radius: 5px
 
 <nav class="tabbar" id="tabbar">
   <button data-pane="radio" class="on"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4.5 16a8 8 0 0115 0"/><path d="M12 16l4-6"/><circle cx="12" cy="16" r="1.4" fill="currentColor"/></svg>Radio</button>
-  <button data-pane="msgs"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/></svg>Messages</button>
   <button data-pane="ctl"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="5" y="3" width="14" height="18" rx="3"/><path d="M9 8h0M12 8h0M15 8h0M9 12h0M12 12h0M15 12h0M9 16h0M12 16h0M15 16h0" stroke-width="2.6"/></svg>Controls</button>
 </nav>
 <div id="toast"></div>
@@ -380,10 +337,8 @@ function otaRefuse(o) {
 const OTA_PACE = 24;                             // ms per 20-byte piece: the chip passes 960 bytes a second to the radio
 const pend = [];                                 // commands waiting for OK / ERR
 let chans = [], chLoading = false, chT = null, chTried = false;
-let msgs = store.get('msgs', []);
 let favs = store.get('favs', [{ hz: 146520000, label: '2 m calling' }, { hz: 446000000, label: '70 cm calling' },
                               { hz: 462562500, label: 'GMRS 1' }, { hz: 162550000, label: 'NOAA WX1' }]);
-let notifyOn = store.get('notify', false), unread = 0;
 const hist = [];                                 // signal level, twice a second, one minute
 let needle = 0, target = 0, peak = 0, peakT = 0;
 
@@ -429,7 +384,6 @@ function refresh() {
   const busy = linked || retryT;
   $('connect').classList.toggle('hide', !!busy);
   $('disconnect').classList.toggle('hide', !busy);
-  $('send').disabled = !linked || !$('msgin').value.trim();
   $('go').disabled = !linked;
   $('sendraw').disabled = !linked;
   if (typeof updUI === 'function' && $('updgo')) updUI();
@@ -573,10 +527,6 @@ async function remembered() {                    // Chrome may let us reopen the
 setInterval(() => {                              // silence for 5 s: probably switched off; older firmware needs asking
   if (!linked || ota.state === 'running') return;
   const now = Date.now();
-  for (const p of pend) if (p.kind === 'T' && !p.done && now - p.t > 8000 && p.extra.state === 'sending') {   // no word back: not sent
-    p.done = true; p.extra.state = 'failed'; saveMsgs(); drawMsgs();
-    toast('The radio did not take the message. Try again in a moment.', 'bad');
-  }
   if (now - lastHeard > 5000) setConn('bad', 'Radio not answering');
   if (now - lastStatus > 2200) send('S');
 }, 1000);
@@ -652,7 +602,7 @@ function handle(line) {
     else updUI('The radio is waiting for the rest of an update: choose the same firmware file and it carries on.', true);
     return;
   }
-  if (/^(S;|c;|#UV32|R|OK$|ERR$|K$|X$)/.test(line)) talking = true;
+  if (/^(S;|c;|#UV32|OK$|ERR$)/.test(line)) talking = true;
   if (!heardHello && /^#UV32 fw \d+\.\d+[a-z]?$/.test(line)) { heardHello = Date.now(); locked(); }
   if (line.startsWith('S;')) { log('‹ ' + line, 'st'); status(line.split(';')); return; }
   if (line.startsWith('c;')) { chanLine(line.split(';')); return; }
@@ -665,8 +615,6 @@ function handle(line) {
     return;
   }
   if (line[0] === '#') return;
-  if (line[0] === 'R') { msgIn(line.slice(1)); return; }
-  if (line === 'K' || line === 'X') { msgDone(line === 'K'); return; }
   if (line === 'OK' || line === 'ERR') { ack(line === 'OK'); return; }
 }
 
@@ -674,11 +622,7 @@ function ack(ok) {
   while (pend.length && Date.now() - pend[0].t > 10000) pend.shift();
   const p = pend.shift();
   if (!p) return;
-  if (p.kind === 'T') {
-    p.extra.state = ok ? 'sent' : 'failed';
-    if (!ok) toast("The radio couldn't send here (no transmit on this frequency, or it is busy)", 'bad');
-    saveMsgs(); drawMsgs();
-  } else if (p.kind === 'U') {
+  if (p.kind === 'U') {
     if (ok) { ota.state = 'running'; ota.t0 = Date.now(); updUI('The radio is ready: sending…'); }
     else { ota.state = 'idle'; updUI('The radio said no: battery too low, or it is still matching speed. Try again in a moment.', true); refresh(); }
   } else if (!ok && (p.kind === 'F' || p.kind === 'G')) toast("The radio couldn't go there", 'bad');
@@ -717,8 +661,8 @@ function drawStatus() {
   $('modetag').textContent = fm ? 'FM radio' : s.mode === 'C' ? 'CH ' + (c ? c.num : s.chan) : s.mode === 'V' ? 'VFO' : '—';
   $('modetag').className = 'tag ' + (s.mode === 'C' ? 'blue' : '');
   if (linked) {
-    $('rxtag').textContent = s.tx ? 'Transmitting' : (s.open && !fm) ? 'Receiving' : fm ? 'Broadcast FM' : 'Standby';
-    $('rxtag').className = 'tag ' + (s.tx ? 'tx' : s.open && !fm ? 'rx' : '');
+    $('rxtag').textContent = (s.open && !fm) ? 'Receiving' : fm ? 'Broadcast FM' : 'Standby';
+    $('rxtag').className = 'tag ' + (s.open && !fm ? 'rx' : '');
   }
   $('scantag').classList.toggle('hide', !s.scan);
   $('dualtag').classList.toggle('hide', !s.dual);
@@ -739,7 +683,6 @@ function drawStatus() {
     $('gpspill').removeAttribute('href'); $('gpspill').className = 'pill opt';
   }
   $('scrname').textContent = s.screen === null ? 'needs firmware 6.0' : (SCREENS[s.screen] || 'Screen ' + s.screen);
-  $('msgsub').textContent = fm ? 'Texts work on radio frequencies, not FM broadcast' : 'Texts on ' + mhz(s.hz) + ' MHz' + (s.name && s.name !== 'VFO' ? ' · ' + s.name : '');
   $('star').classList.toggle('on', favs.some(x => x.hz === s.hz));
   for (const el of document.querySelectorAll('.chip')) el.classList.toggle('active', +el.dataset.hz === s.hz);
   for (const el of document.querySelectorAll('.ch')) el.classList.toggle('active', +el.dataset.idx === s.chan - 1);
@@ -872,98 +815,6 @@ function starNow() {
   const i = favs.findIndex(x => x.hz === st.hz);
   if (i >= 0) favs.splice(i, 1); else favs.push({ hz: st.hz, label: st.name && st.name !== 'VFO' ? st.name : mhz(st.hz) });
   store.set('favs', favs); drawFavs(); drawStatus();
-}
-
-// ---------------------------------------------------------------- messages
-function saveMsgs() { store.set('msgs', msgs.slice(-200).map(m => ({ side: m.side, text: m.text, t: m.t, state: m.state }))); }
-function fmtWhen(t) {
-  const d = new Date(t), now = new Date(), time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-  if (d.toDateString() === now.toDateString()) return 'Today ' + time;
-  const y = new Date(now); y.setDate(now.getDate() - 1);
-  if (d.toDateString() === y.toDateString()) return 'Yesterday ' + time;
-  return d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }) + ' ' + time;
-}
-function drawMsgs() {
-  const c = $('chat'); c.innerHTML = '';
-  if (!msgs.length) {
-    c.innerHTML = '<div class="empty"><big>💬</big>Texts sent and heard on the radio\'s frequency show up here, both sides, like iMessage.</div>';
-    return;
-  }
-  let prev = 0;
-  const lastOut = [...msgs].reverse().find(m => m.side === 'out');
-  for (const m of msgs) {
-    if (m.t - prev > 15 * 60000) { const w = document.createElement('div'); w.className = 'when'; w.textContent = fmtWhen(m.t); c.appendChild(w); }
-    prev = m.t;
-    const row = document.createElement('div'), b = document.createElement('div');
-    row.className = 'row ' + m.side + (m.state === 'failed' ? ' failed' : '');
-    b.className = 'bubble'; b.textContent = m.text; b.title = new Date(m.t).toLocaleString();
-    row.appendChild(b); c.appendChild(row);
-    if (m.side === 'out' && (m === lastOut || m.state === 'failed')) {
-      const cap = document.createElement('div');
-      cap.className = 'cap' + (m.state === 'failed' ? ' bad' : '');
-      cap.textContent = { sending: 'Sending…', sent: 'Sent', delivered: 'Delivered', failed: '! Not Delivered' }[m.state] || '';
-      c.appendChild(cap);
-    }
-  }
-  c.scrollTop = c.scrollHeight;
-}
-function sendMsg() {
-  const t = $('msgin').value.trim().replace(/[^\x20-\x7e]/g, '?');
-  if (!t) return;
-  if (!linked) { toast('Connect to the radio first', 'bad'); return; }
-  if (ota.state === 'running' || ota.state === 'starting') { toast('The radio is updating', 'bad'); return; }
-  if (st && st.mode === 'F') { toast('Switch the radio off FM broadcast first', 'bad'); return; }
-  const m = { side: 'out', text: t, t: Date.now(), state: 'sending' };
-  msgs.push(m);
-  if (cmd('T' + t, 'T', m)) { $('msgin').value = ''; count(); } else m.state = 'failed';   // not handed to the radio: say so
-  saveMsgs(); drawMsgs();
-}
-function msgIn(text) {
-  msgs.push({ side: 'in', text, t: Date.now() });
-  saveMsgs(); drawMsgs(); chime();
-  if (document.body.dataset.pane !== 'msgs' && getComputedStyle($('tabbar')).display !== 'none') document.querySelector('#tabbar [data-pane=msgs]').classList.add('dot');
-  if (document.hidden) { unread++; document.title = '(' + unread + ') UV-32 Link'; }
-  try {
-    if (notifyOn && document.hidden && 'Notification' in window && Notification.permission === 'granted')
-      new Notification('UV-32 message', { body: text, silent: true });
-  } catch (e) {}
-}
-function msgDone(ok) {                           // the other radio answered (K) or not (X)
-  const m = [...msgs].reverse().find(x => x.side === 'out' && (x.state === 'sent' || x.state === 'sending'));
-  if (!m) return;
-  m.state = ok ? 'delivered' : 'failed';
-  saveMsgs(); drawMsgs();
-}
-function count() { const n = $('msgin').value.length; $('cnt').textContent = n + '/50'; refresh(); }
-let ac;
-function chime() {                               // two soft notes
-  try {
-    ac = ac || new (window.AudioContext || window.webkitAudioContext)();
-    const t0 = ac.currentTime + 0.02;
-    [[1046.5, 0], [1568, 0.13]].forEach(([f, d]) => {
-      const o = ac.createOscillator(), g = ac.createGain();
-      o.type = 'sine'; o.frequency.value = f;
-      g.gain.setValueAtTime(0, t0 + d); g.gain.linearRampToValueAtTime(0.22, t0 + d + 0.012);
-      g.gain.exponentialRampToValueAtTime(0.0008, t0 + d + 0.42);
-      o.connect(g).connect(ac.destination); o.start(t0 + d); o.stop(t0 + d + 0.45);
-    });
-  } catch (e) {}
-}
-async function toggleBell() {
-  if (!notifyOn) {
-    if (!('Notification' in window)) { toast('Desktop alerts are not available here; the chime still plays', 'bad'); return; }
-    let p = Notification.permission;
-    if (p !== 'granted') p = await Notification.requestPermission();
-    notifyOn = p === 'granted';
-    toast(notifyOn ? 'Desktop alerts on for new messages' : 'The browser blocked desktop alerts; the chime still plays', notifyOn ? '' : 'bad');
-  } else { notifyOn = false; toast('Desktop alerts off'); }
-  store.set('notify', notifyOn);
-  $('bell').classList.toggle('on', notifyOn);
-}
-let clearArm = 0;
-function clearMsgs() {
-  if (Date.now() - clearArm > 3000) { clearArm = Date.now(); $('clear').textContent = 'Clear all?'; setTimeout(() => { $('clear').textContent = 'Clear'; }, 3000); return; }
-  msgs = []; saveMsgs(); drawMsgs(); $('clear').textContent = 'Clear'; clearArm = 0;
 }
 
 // ---------------------------------------------------------------- remote keys
@@ -1170,11 +1021,6 @@ $('scan2').onclick = () => scan(1);
 $('go').onclick = tune;
 $('fin').onkeydown = e => { if (e.key === 'Enter') tune(); if (e.key === 'Escape') e.target.blur(); };
 $('star').onclick = starNow;
-$('send').onclick = sendMsg;
-$('msgin').oninput = count;
-$('msgin').onkeydown = e => { if (e.key === 'Enter') sendMsg(); if (e.key === 'Escape') e.target.blur(); };
-$('bell').onclick = toggleBell;
-$('clear').onclick = clearMsgs;
 $('chq').oninput = drawChans;
 $('updinput').onchange = e => { if (e.target.files[0]) updPick(e.target.files[0]); e.target.value = ''; };
 $('updgo').onclick = updStart;
@@ -1188,19 +1034,16 @@ for (const b of document.querySelectorAll('#seg button')) b.onclick = () => {
   for (const t of document.querySelectorAll('.tab')) t.classList.toggle('on', t.id === 'tab-' + b.dataset.tab);
   if (b.dataset.tab === 'chans' && linked && !chans.length && !chLoading) loadChannels();
 };
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { unread = 0; document.title = 'UV-32 Link'; } });
 document.body.dataset.pane = 'radio';
 for (const b of document.querySelectorAll('#tabbar button')) b.onclick = () => {      // the phone's tab bar
   document.body.dataset.pane = b.dataset.pane;
   for (const x of document.querySelectorAll('#tabbar button')) x.classList.toggle('on', x === b);
-  if (b.dataset.pane === 'msgs') { b.classList.remove('dot'); $('chat').scrollTop = $('chat').scrollHeight; }
   if (b.dataset.pane === 'radio') resize();
   if (b.dataset.pane === 'ctl' && linked && !chans.length && !chLoading) loadChannels();
 };
 window.addEventListener('resize', resize);
-$('bell').classList.toggle('on', notifyOn);
 setConn('', 'Not connected');
-drawFavs(); drawMsgs(); drawChans(); refresh(); updUI(); resize(); requestAnimationFrame(frame);
+drawFavs(); drawChans(); refresh(); updUI(); resize(); requestAnimationFrame(frame);
 remembered();
 </script>
 </body>

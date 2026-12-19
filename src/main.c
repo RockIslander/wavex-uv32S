@@ -1,6 +1,6 @@
-/* uv32-fw: custom firmware 7.4 for the Baofeng UV-32. Loaded through the radio's update loader
- * at 0x08001000; the loader is not touched. Transmit exists from 0.2: only while the talk button
- * is held, only inside 144-148 MHz, 420-450 MHz and on GMRS channels and repeater inputs, at a fixed low power setting, 3 minutes at most.
+/* uv32-fw: WaveX Scanner (wavex_scanner branch), receive-only firmware for the Baofeng UV-32.
+ * Based on the listen-only build: all transmit code, TEXT, speech output, the DTMF app and VOX
+ * are removed. Loaded through the radio's update loader at 0x08001000; the loader is not touched.
  *
  * Hardware facts are in ../docs/HARDWARE.md (taken from the factory program; receive, screen and keys
  * confirmed on the radio). The FM broadcast part follows the factory routines 0x0800889C
@@ -392,41 +392,12 @@ static const uint8_t rf_init_seq[] = {      /* register, value high, value low *
     0x00,0x80,0x00,0x00,0x00,0x00,0x37,0x9d,0x1f,0x10,0x03,0x18,0x11,0x03,0x3a,0x12,0x03,0xdb,0x13,0x03,0xde,0x14,0x02,0x10,0x49,0x2a,0x32,0x7b,0x73,0xdc,0x17,0x78,0x29,0x1c,0x04,0x22,0x1d,0x2a,0xab,0x1e,0x4c,0x58,0x1f,0x16,0x57,0x3e,0x94,0xc6,0x73,0x66,0x81,0x77,0x88,0xef,0x28,0x0b,0x40,0x29,0xaa,0x00,0x2a,0x66,0x00,0x2c,0x00,0x22,0x2f,0x98,0x90,0x53,0x20,0x28,0x7e,0x30,0x3e,0x19,0x10,0x41,0x3a,0x9a,0x7c,0x46,0x60,0x50,0x4d,0xa0,0x15,0x4e,0x5c,0x10,0x4f,0x2a,0x28,0x4c,0xe5,0x20,0x25,0x6d,0xba,0xff,0x00,0x00,0x7d,0xe9,0x12,0x48,0xb3,0xff,0x09,0x00,0x6f,0x09,0x10,0x6b,0x09,0x20,0x67,0x09,0x30,0x62,0x09,0x40,0x50,0x09,0x50,0x47,0x09,0x60,0x3a,0x09,0x70,0x2c,0x09,0x80,0x41,0x09,0x90,0x37,0x09,0xa0,0x25,0x09,0xb0,0x17,0x09,0xc0,0xe4,0x09,0xd0,0xcb,0x09,0xe0,0xb5,0x09,0xf0,0x9f,0x74,0xfe,0xf0,0x44,0x8d,0x8f,0x45,0x33,0x59
 };
 
-#ifndef WX_AU_CB                                   /* 8.5b: Australian UHF CB voice channels (contributed, #14): off unless built with WX_AU_CB=1 */
-#define WX_AU_CB 0
-#endif
-#if WX_AU_CB
-#include "au_cb.h"
-#endif
 #ifndef WX_PAGER                                   /* 8.5b: the POCSAG pager (contributed, issue #12/#13): off unless built with WX_PAGER=1 */
 #define WX_PAGER 0
 #endif
-/* 10.2: build presets as compile-time choices, not just a hidden-app mask.  WX_PRESET=0 is the
-   full firmware; 1 is listen-only (transmit locked, no DTMF app); 2 is lite (only the main
-   radio apps).  Apps left out by a preset are not compiled in, which frees flash space.
-   10.3: HUNT, APRS, SMETER and WAYPT are removed from the firmware.  The flasher page embeds
-   one compiled image for each preset. */
-#ifndef WX_PRESET
-#define WX_PRESET 0
-#endif
-#define WX_PRESET_FULL 0
-#define WX_PRESET_LISTEN 1
-#define WX_PRESET_LITE 2
-#if WX_PRESET != WX_PRESET_FULL && WX_PRESET != WX_PRESET_LISTEN && WX_PRESET != WX_PRESET_LITE
-#error "WX_PRESET must be 0 (full), 1 (listen) or 2 (lite)"
-#endif
-#define WX_HAS_RANGE   (WX_PRESET != WX_PRESET_LITE)
-#define WX_HAS_SAT     (WX_PRESET != WX_PRESET_LITE)
-#define WX_HAS_COUNTER (WX_PRESET != WX_PRESET_LITE)
-#define WX_HAS_TOOLS   (WX_PRESET != WX_PRESET_LITE)
-#define WX_HAS_DTMF    (WX_PRESET == WX_PRESET_FULL)
-#if WX_HAS_SAT
-#define ST_TXF st_txf
-#define ST_TN st_tn
-#else
-#define ST_TXF 0u
-#define ST_TN 0u
-#endif
+/* wavex_scanner: receive-only scanner firmware, based on the listen-only WaveX 10.3s build.
+   Transmit, TEXT messaging, speech output and the DTMF app are removed.  The scanner apps
+   (Range, Satellite Doppler, Counter, Tools) are always built in. */
 
 /* ---- small helpers ----------------------------------------------------------------------- */
 /* The core has no divide instruction and there is no library: plain long division. */
@@ -624,7 +595,7 @@ static void batt_init(void)
     R32(0x40021018u) |= 1u << 9;                  /* converter clock on, then a reset pulse */
     R32(0x4002100Cu) |= 1u << 9;
     R32(0x4002100Cu) &= ~(1u << 9);
-    R32(GPIOA + MODER) |= 0xFu;                   /* PA1 (battery) and PA0 (9.0f: the microphone level, for VOX) analogue */
+    R32(GPIOA + MODER) |= 3u << 2;                /* PA1 (battery) analogue; PA0 (microphone) is not used */
     ADC_CFGR1 = 0;
     ADC_CHSELR = 2;
     ADC_SMPR = 7;
@@ -969,28 +940,18 @@ typedef struct { uint32_t f; int32_t shift, lat, lon; uint8_t tone, flags; char 
 #define PIC_BASE 0x180000u                         /* the boot picture: 240 x 320, two bytes a dot, as the screen takes them */
 #define XB ((uint8_t *)0x20003240u)                /* small buffers in the spare memory for records read from the chip */
 static uint16_t rp_n;
-#if WX_HAS_SAT
 static uint16_t st_np;
-static uint32_t st_txf, st_up;                      /* 8.5: following a satellite with an uplink: what the talk button sends on (Doppler corrected), and the nominal uplink */
-static uint8_t st_tn;                               /* and its tone */
-#endif
 static uint8_t ch_mp;                               /* 8.5: the tuned channel's own power (bits 0-1: 1 low, 2 mid, 3 high) and receive mode (bits 2-4, as rxm) */
 #define RXM (ch_mp >> 2 ? (uint32_t)(ch_mp >> 2) : rxm)
-static uint32_t id_t0, id_last;
-static uint8_t id_due;
 static void zone_step(void);
 static void side_act(uint32_t a);
 static void cm_open(void);
 static void cm_key(uint32_t k);
-#if WX_HAS_COUNTER
 static uint32_t cp_due;
-#endif
 static uint8_t knob_zones;                        /* Home memory mode: knob selects zones. */
 static uint8_t zone;                                /* 8.5: the chosen zone, 0 = every channel */
-#if WX_HAS_SAT
 static uint8_t st_ns;
-#endif
-static uint8_t stu_fl, stu_id, stu_nj, stu_nr, stu_nc, stu_key[4];
+static uint8_t stu_fl, stu_nj, stu_nc, stu_key[4];
 static void xf_read(uint32_t addr, uint8_t *to, uint32_t n);
 static void *xr(uint32_t addr, uint32_t n, uint32_t slot)   /* n bytes of the chip at addr; buffer 0 to 3, 40 bytes each */
 {
@@ -1003,23 +964,8 @@ static void *xr(uint32_t addr, uint32_t n, uint32_t slot)   /* n bytes of the ch
 }
 #define RP_R(i) ((const Rptr *)xr(RPX_BASE + 16u + (i) * 24u, 24, 0))
 #define RP_N ((uint32_t)rp_n)
-/* 8.3 build choices, written in by the flash page (found by its first word "WXCF"), like the lists above:
-   hide = apps left off the app screen (bit n = app n), flags bit 0 = listen only, locked (no transmit). */
-typedef struct { uint32_t magic, hide, flags, spare; } WxCfg;
-static const WxCfg wxcfg_ = { 0x46435857u, 0, 0, 0 };
-static inline const WxCfg *wxcfg(void)
-{
-    const WxCfg *p = &wxcfg_;
-    __asm__ volatile("" : "+r"(p));
-    return p;
-}
-#if WX_PRESET == WX_PRESET_LISTEN
-#define RX_LOCK 1u                                   /* the listen-only build: transmit is locked in the image */
-#else
-#define RX_LOCK (wxcfg()->flags & 1u)
-#endif
-#define FW_VER "10.3"
-#define FW_TAG "s"                                 /* test build letter ("" for a release): 10.3s, smaller presets and Diagnostics in Tools */
+#define FW_VER "10.4"
+#define FW_TAG "scan"                              /* wavex_scanner: receive-only scanner build */
 static uint32_t ch_hide(uint32_t i);
 static void pal_load(void);
 static uint16_t crc16x(const uint8_t *p, uint32_t n);
@@ -1033,7 +979,7 @@ static uint32_t pager_active;
 #else
 #define pager_active 0u
 #endif
-static uint32_t mode, freq, ch, fm, sql, mon, rxm, step_i, scanning, is_open, rssi, ptt;
+static uint32_t mode, freq, ch, fm, sql, mon, rxm, step_i, scanning, is_open, rssi;
 static uint8_t ent_lead;                           /* 8.5: the first digit typed (FM: 8 or 9 = three digits) */
 static uint32_t entry, nentry, hi, lo, scan_hold, scan_wait, meter_segs, meter_bars;
 static uint8_t scan_car;                           /* 9.0: this channel's wait for a carrier has been given */
@@ -1043,13 +989,13 @@ static uint8_t scan_shown;                         /* 10.3s: the SCANNING tile i
    hop does not read channel records, skip flags and the scan group of every channel it passes. */
 #define SC_MAX 1000u
 static uint8_t sc_ok[(SC_MAX + 7u) / 8u];
-static uint32_t vtone, vrx, tsq, tone_lost, menu_top;   /* VFO transmit code (vtone) and receive code (vrx, 7.5e): 0 none, 1-50 CTCSS, 51-154 DCS;
-                                                            tsq: channels listen for their own code */
-static uint32_t vc_n, vc_arr, sq_note;
-static uint32_t tick_seed, tx_plain_, up_s, prio, scan_n, scan_back, trip;
+static uint32_t vrx, tsq, tone_lost, menu_top;     /* VFO receive code (vrx, 7.5e): 0 none, 1-50 CTCSS, 51-154 DCS;
+                                                      tsq: channels listen for their own code */
+static uint32_t sq_note;
+static uint32_t tick_seed, up_s, prio, scan_n, scan_back, trip;
 /* Screen light: goes off after a while without a key, to save the battery. bl_i: 0 = 30 s, 1 = 60 s,
    2 = always on, 3 = 15 s. The first key press in the dark only brings the light back. */
-static uint32_t bl_i, bl_idle, bl_dark, bl_swallow, no_speak;
+static uint32_t bl_i, bl_idle, bl_dark, bl_swallow;
 /* 8.5e: Settings > Brightness, its own page: 5 to 100 % in 5 % steps (knob, Up/Down, P1/P2). 100 % = the light
    pin simply on, as before; below that timer 14 channel 1 drives PA4 (alternate function 4) as a 1000-step pulse
    train of about 12-24 kHz. bri (percent) is kept in the offsets page, BRI_WORD. */
@@ -1080,7 +1026,7 @@ static void bl_on(void)
         return;
     }
     R32(0x4002101Cu) |= 1u << 8;                  /* timer 14 clock */
-    R32(TIM14_BASE + 0x28) = 0;                    /* v8: no prescaler: 4x faster, out of the voice band (no buzz on transmit) */
+    R32(TIM14_BASE + 0x28) = 0;                    /* v8: no prescaler: 4x faster, out of the voice band */
     R32(TIM14_BASE + 0x2C) = 999;
     R32(TIM14_BASE + 0x18) = 0x68;                 /* channel 1: pulse width mode 1, buffered */
     R32(TIM14_BASE + 0x34) = BRI_PCT * 10u;
@@ -1105,7 +1051,7 @@ static void bl_wake(void)
     }
 }
 static struct { uint32_t f, t; uint16_t level; } act[8];
-static uint32_t txing, tx_scans, tx_spent, ptt_low, before_fm, in_menu, menu_i, theme, ab, txp;
+static uint32_t before_fm, in_menu, menu_i, theme, ab;
 static uint32_t vfo1;                              /* 9.9: Settings > Display: 0 = 2VFO (two sides), 1 = 1VFO (one, larger) */
 /* 7.1 */
 static uint32_t saver_off, ps_idle, ps_sleep, ps_win, ps_skip, ps_looked;     /* battery saver: see ps_step() */
@@ -1118,7 +1064,7 @@ static uint32_t am_on;                             /* the factory's AM set-up is
 static uint8_t cp4819, chip_set, chip_id19, rf_band;
 #define CHIP_WORD 226u                             /* 1 = the set-up of 8.4 on a 4819 radio; anything else = Auto */
 static uint8_t vo_dot;                             /* VOR: the shortest tone heard, in 10 ms (0 = 100 ms) */
-static uint8_t tx_off, usb_on, vo_st, vo_code, vo_n, aud_lv, wf_row, dmr_on, dmr_n, dmr_k;
+static uint8_t usb_on, vo_st, vo_code, vo_n, aud_lv, wf_row, dmr_on, dmr_n, dmr_k;
 static uint16_t dmr_last;                   /* aud_lv: Settings > Audio, 0 Normal 1 Low 2 High (8.0h) */  /* USB set-up in force; VOR ident decoder (8.0h) */
 static char vo_txt[8];
 static uint32_t sq_fac, sq_op;                     /* Settings > Sq: 1 = the factory's squelch; its "open" reading here */
@@ -1129,14 +1075,12 @@ static struct { uint32_t mode, ch, freq; } wx_back;
 static uint32_t rp_f, rp_tone, rp_i, rp_band, rp_seen, rp_has, rp_cnt, rp_fixed;
 static int32_t rp_shift, rp_lat, rp_lon;
 static char rp_name[7];
-static uint32_t wx_ptt;                           /* the talk button press that ended an alarm is still held */
 static void ps_kick(void);
 /* 8.4c: the chip does not put a 1 on the data line for the first bit of an answer: the line keeps what the address
    left on it, so the top bit of every even register read 0 (0x30 came back 3FF1 for BFF1, and the counter's low
    word in 0x0E was 327.68 kHz short whenever that bit was set: 146.520 showed as 146.192). The factory's read
    routine (0x0800F3A0) pulls the line up while it listens. So does this one, for the readings that are shown:
    the counter and the Registers page. Everything else reads as before. */
-#if WX_HAS_TOOLS
 static uint32_t rf_read_up(uint32_t reg)
 {
     uint32_t v;
@@ -1145,7 +1089,6 @@ static uint32_t rf_read_up(uint32_t reg)
     R32(GPIOC + PUPDR) &= ~(3u << 28);
     return v;
 }
-#endif
 /* Repeater offsets typed on the radio: one half-word per channel (0..199) and two for the VFO (200 below
    300 MHz, 201 above: a +5 MHz typed on 70 cm must not follow the VFO to 2 m), in kHz
    + 0x8000; 0xFFFF = none typed (a channel then keeps the shift from the channel list, the VFO has none).
@@ -1168,19 +1111,8 @@ static int32_t ch_shift(uint32_t i)
 /* Channels a scan leaves out, marked on the radio (Back during a scan): one bit a channel in the same page,
    half-words 208-220, 0 = leave out, so a fresh page leaves none out. Settings > Skips clears them. */
 #define SK_WORD 208u
-/* Roger (7.4): what goes out when the talk button is let go. 0 off, 1 a two-tone beep, 2 an MDC1200 burst
-   (Motorola's data signal) carrying the radio's ID. The ID is kept in the same page, half-word 224
-   (0xFFFF = never set: 1234). Typed in Settings > MDC ID; written to flash when Settings closes. */
-#define MDC_WORD 224u
-static uint32_t roger, mdc_new, mdc_dirty, mdc_sent, cid, burst, t_mdc, t_neg;
-static uint32_t busy_lock, tail_on, vox_lv, vox_hit, vox_tx, wide_rx;   /* 8.0: no talking over a busy channel; tail tone; VOX level 0-5 */
-static uint32_t mdc_id(void)
-{
-    volatile const uint16_t *pg = (volatile const uint16_t *)OF_PAGE;
-    if (mdc_dirty)
-        return mdc_new;
-    return pg[511] == OF_MAGIC && pg[MDC_WORD] != 0xFFFFu ? pg[MDC_WORD] : 0x1234u;
-}
+static uint32_t cid, t_mdc, t_neg;                 /* Caller ID (MDC1200 receive) */
+static uint32_t wide_rx;
 static uint32_t sk_get(uint32_t i)
 {
     volatile const uint16_t *pg = (volatile const uint16_t *)OF_PAGE;
@@ -1243,151 +1175,28 @@ static const uint16_t themes[] = { 0x2EB7, 0x262B, 0xFE62, 0xF7BE, 0x3C1E };
 #define THEME_AU_LIGHT 6u
 #define NTHEME 7u                /* 8.5: a sixth, "Studio", when wavexradio.com/studio sent one */
 
-#define TXLED     (1u << 6)                       /* PC6: red lamp */
-#define TX_LIMIT  11250u                          /* key scans of 16 ms: 3 minutes */
-/* Register 0x36 for low / mid / high power: bias in the top byte, gain below. 9.0: each radio's own factory
-   power table is read from its memory chip (pa_reg), so it transmits the power it does on stock firmware.
-   These are the values the factory program itself uses for a radio without calibration data (bias 100 / 150 /
-   200, gain D7 for low and FF above): they are used only when that table can't be read. */
-#define PA_LOW    0x64D7u
-#define PA_MID_V  0x96FFu
-#define PA_MID_U  0x96FFu
-#define PA_HIGH   0xC8FFu
-static uint8_t cal_mic, cal_dcs, cal_ok;           /* 9.0: this radio's own factory calibration (memory chip 0xF210, 0xF212; 0 = none);
-                                                      cal_ok: its power table at 0xF000 looks like one */
-static uint8_t beep_m, dcs_inv;                    /* 9.0: Settings > Beep (bit 0 keys, bit 1 talk permit); Settings > DCS TX: 1 = inverted */
+static uint8_t cal_dcs;                            /* 9.0: this radio's own factory DCS level (memory chip 0xF212; 0 = none) */
+static uint8_t beep_m, dcs_inv;                    /* Settings > Beep (bit 0: keys); Settings > DCS: 1 = inverted polarity */
 #define BEEP_WORD 238u
 #define SQT_WORD 240u                              /* 9.0: 1 = this radio has had its start on the Factory squelch */
 #define SMTR_WORD 241u                             /* 9.6: Settings > S-meter offset, dB + 1 (0xFFFF = 42 dB) */
 #define DCSI_WORD 239u
-#define MIC_GAIN  0x1Cu                           /* register 0x7D, low six bits: a UV-32's own calibration value
-                                                     (8.5; up to 8.4c the chip's start-up value 0x12, which is about 5 dB
-                                                     quieter: owners reported that the other side could barely hear them) */
-/* 8.5: Settings > Mic, five levels; level 5 is MIC_GAIN. Kept in the offsets page (MIC_WORD, 1-5; else the default). */
-#define MIC_DEF   4u
-#define MIC_WORD  228u
-#define FL_WORD   229u                            /* 8.5: stamp of the build that last started */
-#define SND_WORD  230u                            /* 8.5a: Settings > Sound, 1 = Classic, 2 = Clear (else by chip) */
+#define SND_WORD  230u                             /* 8.5a: Settings > Sound, 1 = Classic, 2 = Clear (else by chip) */
 static uint8_t snd_pref;                           /* 8.5b: Settings > Sound as chosen: 0 not chosen, 1 Classic, 2 Clear */
 #define snd_wx (snd_pref ? snd_pref == 1u : cp4819 != 0u)   /* 1 = Classic. Not chosen: Clear on a 4829, Classic on a 4819 */
-static uint8_t mic_lv;                             /* 1-5; 0 = the build's default */
-#define SND_DM (!snd_wx)
-#define TX_DM (SND_DM && cp4819)                      /* 8.6 (#31): the DM-32's transmit words only on the FD6818 chip; a 4829 radio
-                                                     transmits with the factory's words whichever Sound is chosen (Clear sounded muffled) */
-static uint32_t mic_level(void) { return mic_lv ? mic_lv : 5u; }   /* 8.6: 5 (this radio's calibration, as stock) by default; 6 = Auto */
-#define MIC_AUTO (mic_level() == 6u)
-static uint32_t mic_gain(void)
-{
-    static const uint8_t dm[5] = { 22, 24, 26, 28, 30 };   /* 8.5a: the DM-32's own five steps, 26 its default */
-    uint32_t l = MIC_AUTO ? 3u : mic_level();      /* Auto: the middle level, the compressor does the rest (8.6: was the lowest) */
-    uint32_t top = cal_mic ? cal_mic : MIC_GAIN, d = (5u - l) * 3u;   /* 9.0: level 5 = this radio's factory value, 3 steps apart */
-    return TX_DM ? dm[l - 1u] : top > d ? top - d : 0u;
-}
-
-static uint32_t au_cb_tx(uint32_t f)
-{
-#if WX_AU_CB
-    return au_cb_band(f);
-#else
-    (void)f;
-    return 0;
-#endif
-}
-
-static uint32_t au_cb_emergency_tx(uint32_t f)
-{
-#if WX_AU_CB
-    return au_cb_emergency(f);
-#else
-    (void)f;
-    return 0;
-#endif
-}
-
-/* The power level really used: the setting, except on GMRS channels 1-7 (462.5625 to 462.7125, the ones
-   between the 25 kHz channels), which the GMRS rules limit to 5 W of radiated power: those stay on low.
-   A nearly empty battery stays on low too. */
-static uint32_t tx_level(uint32_t f)
-{
-    if (au_cb_tx(f)) return 0;
-    uint32_t r = 0;
-    if (f >= 46255000u && f <= 46272500u)
-        udiv(f - 46255000u, 2500, &r);
-    if (r || (batt && batt_bar() < 4u))
-        return 0;
-    return mode == M_CH && (ch_mp & 3u) ? (ch_mp & 3u) - 1u : txp;   /* the channel's own power, if its list gave one (8.6: until P2 or Settings changes it, #32) */
-}
-static uint32_t tx_lvl;                            /* the level this transmission started with (for the screen) */
 static void *xr(uint32_t addr, uint32_t n, uint32_t slot);
 static uint32_t xf_dead;
-/* 9.0: register 0x36 from this radio's own factory power table, as the factory reads it (routine 0x0800F1B4):
-   memory chip 0xF000 + 16 x (row), row = band + 4 x level (level 0 high, 1 mid, 2 low; band 0 UHF, 1 VHF,
-   2 200-260 MHz), entry (MHz - 400) / 10, (MHz - 130) / 3, (MHz - 200) / 5; gain FF for high and mid, D7 for
-   low. A byte the factory could not have written (an empty or wiped chip) leaves the built-in values. */
-static uint32_t pa_reg(uint32_t f)
-{
-    uint32_t p = tx_lvl = tx_level(f);
-    uint32_t r, mhz = udiv(f, 100000, &r), b, i, v;
-    if (f < 19000000u)
-        b = 1, i = mhz > 130u ? udiv(mhz - 130u, 3, &r) : 0;
-    else if (f < 33000000u)
-        b = 2, i = mhz > 200u ? udiv(mhz - 200u, 5, &r) : 0;
-    else
-        b = 0, i = mhz > 400u ? udiv(mhz - 400u, 10, &r) : 0;
-    if (i > (b == 1u ? 15u : 12u))
-        i = b == 1u ? 15u : 12u;
-    if (cal_ok) {                                  /* checked at start-up (chx_init): high >= mid >= low on 2 m and 70 cm */
-        v = *(uint8_t *)xr(0xF000u + ((p == 2u ? 0u : p == 1u ? 4u : 8u) + b) * 16u + i, 1, 3);
-        if (v >= 0x20u && v < 0xFFu && !xf_dead)
-            return (v << 8) | (p ? 0xFFu : 0xD7u);
-    }
-    return p == 0 ? PA_LOW : p == 1 ? (f < 30000000u ? PA_MID_V : PA_MID_U) : PA_HIGH;
-}
 
-/* The frequency a press of the talk button would transmit on: the channel's repeater shift applied,
-   or in VFO the VFO offset (both can be typed: hold #). The transmit rules below check this frequency. */
+/* The frequency of the repeater input (the channel's shift, or the VFO offset, applied). Reverse (hold Back
+   on the home screen) listens there: to hear the other station direct on a repeater's output. Any change of
+   channel or frequency ends it. */
 static uint32_t shifted(void)
 {
     return mode == M_CH ? freq + (uint32_t)ch_shift(ch) : mode == M_VFO ? freq + (uint32_t)vfo_shift() : freq;
 }
-/* Reverse (hold Back on the home screen): listen on the repeater's input and talk on its output, to hear
-   whether the other station can be reached directly. Any change of channel or frequency ends it. */
-static uint32_t tx_freq(void)
-{
-    return ST_TXF ? ST_TXF : rev ? freq : shifted();
-}
 static uint32_t rxf(void)                          /* the frequency really listened on */
 {
     return rev && mode != M_FM ? shifted() : freq;
-}
-
-/* Transmit is allowed inside the US amateur 2 m and 70 cm bands, exactly on the GMRS 462 MHz
-   channels (1-7 and 15-22: 462.5500 to 462.7250 in 12.5 kHz steps) and on the eight GMRS
-   repeater inputs (467.5500 to 467.7250 in 25 kHz steps). Not on the 467 MHz channels 8-14,
-   which are limited to half a watt, and not on channels marked as listen-only. */
-static uint32_t tx_band_ok(uint32_t f)
-{
-    uint32_t r;
-    if ((f >= 14400000u && f <= 14800000u) || (f >= 22200000u && f <= 22500000u) || (f >= 42000000u && f <= 45000000u))
-        return 1;                                  /* 8.0h: 1.25 m (222-225) added, experimental */
-    if ((wxcfg()->flags & 2u) && ((f >= 13600000u && f <= 17400000u) || (f >= 22000000u && f <= 26000000u) || (f >= 40000000u && f <= 52000000u)))
-        return 1;                                  /* 8.3: the factory's own range, only in builds whose owner chose it */
-    if (f >= 46255000u && f <= 46272500u) {
-        udiv(f - 46255000u, 1250, &r);
-        return r == 0;
-    }
-    if (f >= 46755000u && f <= 46772500u) {
-        udiv(f - 46755000u, 2500, &r);
-        return r == 0;
-    }
-    return 0;
-}
-static uint32_t tx_ok(void)
-{
-    if (pager_active || tx_off || RX_LOCK || mode == M_FM || (mode == M_CH && (CH(ch).flags & CH_NOTX)))
-        return 0;
-    uint32_t f = tx_freq();
-    return !au_cb_tx(f) && tx_band_ok(f);
 }
 
 static uint32_t is_am(void)
@@ -1395,30 +1204,14 @@ static uint32_t is_am(void)
     return RXM == 3u || (RXM == 0u && ((freq >= 10800000u && freq < 13700000u) || (freq >= 22500000u && freq < 40000000u)));   /* Auto: AM in the air band and the military air band */
 }
 
-/* Keep the AU exception on the physical voice PTT path. Other callers
-   (text, DTMF, satellite and VOX) use the ordinary TX gate. */
-static uint32_t voice_tx_ok(void)
+/* The CTCSS tone in use: the channel's own in channel mode, the chosen receive tone in VFO. 0 = none.
+   The VFO's choice (vrx): 1-50 a CTCSS tone, 51-154 a DCS code from the table below (7.4). */
+static uint32_t chan_tone(void)
 {
-#if WX_AU_CB
-    uint32_t tx = tx_freq();
-    if (au_cb_band(freq) || au_cb_band(tx)) {
-        return !pager_active && !tx_off && !RX_LOCK && !in_menu && mode == M_CH &&
-               !(CH(ch).flags & CH_NOTX) && RXM == 2u && !rev && !ST_TXF &&
-               au_cb_voice_pair(freq, tx);
-    }
-#endif
-    return tx_ok();
+    return mode == M_CH ? (CH(ch).tone <= 50u ? CH(ch).tone : 0u)
+         : mode == M_VFO ? (rp_f && rp_f == freq && rp_tone ? rp_tone : (vrx <= 50u ? vrx : 0u)) : 0u;
 }
-
-/* The CTCSS tone in use: the channel's own in channel mode, the chosen one in VFO. 0 = none.
-   The VFO's choice (vtone): 1-50 a CTCSS tone, 51-154 a DCS code from the table below (7.4). */
-static uint32_t cur_tone(void)
-{
-    uint32_t t = mode == M_CH ? CH(ch).tone : mode == M_VFO ? (rp_f && rp_f == freq && rp_tone ? rp_tone : vtone) : 0;
-    if (ST_TXF)
-        t = ST_TN;
-    return t <= 50u ? t : 0;
-}
+static uint32_t chan_dcs(void);
 #define NDCS 104u
 static const uint16_t dcs_codes[NDCS] = {          /* the 104 standard DCS codes, written in octal */
     0023, 0025, 0026, 0031, 0032, 0036, 0043, 0047, 0051, 0053, 0054, 0065, 0071, 0072, 0073, 0074,
@@ -1433,25 +1226,23 @@ static const uint16_t dcs_codes[NDCS] = {          /* the 104 standard DCS codes
    0 = none. A repeater of the REPEAT list with a CTCSS tone overrides the VFO's choice, as for tones. */
 #define CH_XT  8u                                  /* 9.0: the channel says what it receives (else Ch squelch decides) */
 #define CH_RXD 16u                                 /* 9.0: ... it receives on its DCS code (else the CTCSS tone in dcs bits 9-14) */
-static uint32_t cur_dcs(void)
+static uint32_t chan_dcs(void)
 {
-    if (ST_TXF)
-        return 0;
-    if (mode == M_CH)                              /* 9.0: a channel that receives on a code but sends a tone or nothing */
+    if (mode == M_CH)                              /* 9.0: a channel that receives on a code */
         return (CH(ch).flags & (CH_XT | CH_DCS)) == CH_XT ? 0u : CH(ch).dcs & 0x1FFu;
-    if (mode == M_VFO && vtone > 50u && vtone <= 50u + NDCS && !(rp_f && rp_f == freq && rp_tone))
-        return dcs_codes[vtone - 51u];
+    if (mode == M_VFO && vrx > 50u && vrx <= 50u + NDCS && !(rp_f && rp_f == freq && rp_tone))
+        return dcs_codes[vrx - 51u];
     return 0;
 }
-/* What the squelch listens for (7.5e): in VFO the receive code of Settings > CTCSS / DCS, which need not
-   be the one sent; a channel listens for its own code when Settings > CTCSS > Ch squelch is on. */
+/* What the squelch listens for (7.5e): in VFO the receive code of Settings > CTCSS / DCS; a channel listens
+   for its own code when Settings > CTCSS > Ch squelch is on. */
 static uint32_t rx_tone(void)
 {
     if (mode == M_CH) {
         uint32_t fl = CH(ch).flags, t = (CH(ch).dcs >> 9) & 63u;
         if (fl & CH_XT)                            /* 9.0: its own receive tone (CHIRP TSQL / Cross), or none */
             return fl & CH_RXD || t > 50u ? 0u : t;
-        return tsq ? cur_tone() : 0;
+        return tsq ? chan_tone() : 0;
     }
     return mode == M_VFO && vrx && vrx <= 50u ? vrx : 0;
 }
@@ -1492,12 +1283,12 @@ static void dcs_regs(uint32_t code, uint32_t inv)
 
 /* Auto tone: while a signal is heard, the chip's measure of its sub-tone (register 0x68: bit 15 clear =
    found, low 13 bits = Hz x 20.65) is matched to the 50 standard tones; three equal looks in a row and it
-   is kept for that frequency. Transmit then sends it when the channel or VFO has no tone of its own. */
+   is kept for that frequency. The screen shows it when the channel or VFO has no tone of its own. */
 static uint32_t at_tone, at_f, at_last, at_hits, at_tick, ad_code, ad_f, ad_last, ad_hits, at_off;   /* at_off (8.0): auto tone / DCS off */
-static uint32_t tx_tone(void)
+static uint32_t disp_tone(void)
 {
-    uint32_t t = cur_tone();
-    if (!t && at_tone && at_f == freq && mode != M_FM && !cur_dcs())
+    uint32_t t = chan_tone();
+    if (!t && at_tone && at_f == freq && mode != M_FM && !chan_dcs())
         t = at_tone;
     return t;
 }
@@ -1613,15 +1404,12 @@ static void rf_freq(uint32_t f)
 }
 
 /* What the factory receive set-up (0x0800E2E8) writes, in its order. */
-static uint32_t vox_hold;                          /* 8.5e (#20): passes during which VOX may not start a transmission */
 static uint8_t rf_plain;                            /* 9.1: the last full set-up left the registers the fast scan tune skips in their plain state (0 until one is made) */
-#define VOX_QUIET() do { if (vox_hold < 32u) vox_hold = 32u; } while (0)   /* 9.0g: at least half a second (a bitwise OR made it up to a second) */
 static void rf_tune(void)
 {
     uint32_t f = rxf(), am = is_am();              /* 9.0: AM chosen in Settings or by a channel as well as Auto (#65) */
     uint32_t sub = rx_dcs() || rx_tone();          /* 9.0c: a receive tone or code is set */
     rf_plain = (uint8_t)(!sub && !am && RXM == 0u);    /* 9.1: a plain channel may then be reached by the fast tune */
-    vox_hold = 120;                                /* a new channel: about 2 s before VOX listens (the speaker's last sound is in the mic) */
     rf_write(0x37, cp4819 ? 0x1F0Fu : 0x9F1Fu);
     {   /* receive level: 8.5b Clear on a 4819 the DM-32's FD6818 word, 8.5a Clear on a 4829 its FD6818B word, Classic as 8.0h;
            9.0: narrow FM 3 steps more (half the deviation is half the sound); AM 6 steps more (#65: the factory
@@ -1708,7 +1496,7 @@ static void rf_start(void)
     R32(GPIOC + BSRR) = RF_SCN;
     for (uint32_t i = 0; i < 5; i++)
         make_output(GPIOC, i);
-    R32(GPIOC + BRR) = TXLED;
+    R32(GPIOC + BRR) = 1u << 6;                    /* PC6: red lamp, held off (no transmit) */
     make_output(GPIOC, 6);
     make_output(GPIOC, 7);
     for (uint32_t i = 13; i < 16; i++)
@@ -1754,271 +1542,6 @@ static void rf_start(void)
     }
     am_on = 2;                                     /* 8.0h: the first rf_tune() writes the FM audio filters (0x2B etc.) */
     rf_audio(0);                                   /* audio muted until the squelch opens */
-}
-
-/* Transmit on: the factory sequence (0x0800E4B4 -> 0x0800F7C0) for a plain FM channel without tones. */
-static void t_bg_stop(void);
-static void draw_meter(uint32_t force);
-static uint16_t tx_r40;                           /* 8.5: 0x40 as it was before talking */
-static void tx_start(void)
-{
-    if (pager_active) return;
-    t_bg_stop();                                   /* background text listening off before talking */
-    uint32_t f = tx_freq();
-    if (ps_sleep) {                                /* the chip was napping (battery saver): up first */
-        ps_sleep = 0;
-        rf_write(0x37, cp4819 ? 0x1D0Fu : 0x9D1Fu);
-        delay_ms(10);
-    }
-    ps_idle = 0;
-    scanning = 0;
-    dw_phase = 0;
-    if (is_open)
-        squelch(0);
-    R32(GPIOC + BRR) = SPK;                        /* nothing from the radio's own speaker while talking */
-    rf_audio(0);
-    rf_write(0x24, 0x0000);                        /* 9.0c: the DTMF detector off while talking: the factory's first write */
-    if (!cp4819) {
-        rf_write(0x31, rf_read(0x31) & 0xFFFEu);
-        rf_write(0x42, 0x6B5A);
-        rf_write(0x2B, 0x0000u);                   /* 8.6: the factory's transmit filters, pre-emphasis on (#31) */
-        rf_write(0x7E, 0x303Eu);                   /* 9.0: and its microphone DC filter (Clear's receive word 302E differs
-                                                      there): a 4829 transmits exactly as with 8.4c (Discord: Drak) */
-    }
-    rf_write(0x2A, 0x7400);                        /* 8.5e: transmit filter word as the factory and OpenDMR set it while
-                                                      talking (Clear kept the DM-32's receive word 6600: raspy voice) */
-    am_on = 0;                                     /* those four were "AM off"; rf_tune() sets it again after */
-    if (usb_on) {
-        usb_on = 0;
-        rf_write(0x3D, 0x2AAB);
-        rf_write(0x73, rf_read(0x73) & ~0x10u);
-    }
-    rf_write(0x70, 0x0000);
-    R32(GPIOC + BRR) = RX_A | RX_B | TX_A | TX_B;
-    rf_write(0x37, cp4819 ? 0x1D0Fu : 0x9D1Fu);
-    rf_write(0x30, 0x0000);
-    rf_freq(f);
-    rf_write(0x43, RXM == 2u ? (cp4819 ? 0x4048u : 0x4008u) : 0x3028u);   /* 8.5: NFM transmits narrow too, as the stock radio
-                                                      (8.6: on a 4829 the factory's own narrow word 4008, #31) */
-    if (cp4819) {                                  /* the band word in 0x40 gives way to the deviation while talking */
-        rf_write(0x40, 0x34EA);
-        rf_band = 0xFF;                            /* so the next receive set-up writes the band words again */
-    } else
-        rf_write(0x30, rf_read(0x30) | 4u);
-    tx_r40 = rf_read(0x40);
-    if (TX_DM)                                     /* 8.5a: the DM-32's transmit deviation word */
-        rf_write(0x40, 0x34EA);
-    if (RXM == 2u) {                               /* narrow: half the deviation (2.5 kHz instead of 5) */
-        uint32_t d = rf_read(0x40);
-        rf_write(0x40, (d & 0xF000u) | ((d & 0x0FFFu) >> 1));
-    }
-    rf_write(0x51, 0x0000);
-    rf_write(0x52, rf_read(0x52) & 0x1FFFu);
-    rf_write(0x51, 0x0000);
-    if (tx_plain_)
-        ;
-    else if (cur_dcs() && !au_cb_tx(f)) {                         /* DCS: the standard 23-bit code word (channel or VFO) */
-        dcs_regs(cur_dcs(), dcs_pol(CH_INV));
-    }
-    else if (!au_cb_emergency_tx(f) && tx_tone()) {                       /* sub-tone, as the factory routine 0x08002358 sets it */
-        const uint16_t *t = tone_regs[tx_tone() - 1u];
-        rf_write(0x51, t[1]);
-        rf_write(0x07, t[2]);
-        rf_write(0x07, t[3]);
-        rf_write(0x52, t[4]);
-    }
-    rf_write(0x7D, (TX_DM ? 0xE340u : (rf_read(0x7D) & 0xFFC0u)) | mic_gain());   /* 8.5a: the DM-32's mic word */
-    if (MIC_AUTO) {                                /* 8.5e: Mic Auto: the chip's voice compressor, as the UV-K5 firmware's
-                                                      compander (transmit only): 2:1 above the noise point, quiet hiss
-                                                      below it is not lifted, loud peaks held under clipping */
-        rf_write(0x29, (1u << 14) | (86u << 7) | 76u);   /* v7: gentler 1.33:1, higher noise point: room sound stays down */
-        rf_write(0x28, (86u << 7) | 56u);          /* expander ratio 0: nothing changes on receive */
-        rf_write(0x31, rf_read(0x31) | 8u);
-    } else
-        rf_write(0x31, rf_read(0x31) & ~8u);
-    if (TX_DM)
-        rf_write(0x50, 0xBB20);                    /* 8.5a: the DM-32 mutes the mic across the switch, then opens it */
-    if (!cp4819)
-        rf_write(0x30, 0x0200);
-    rf_write(0x30, 0xC1FE);
-    if (TX_DM)
-        rf_write(0x50, 0x3B20);
-    if (cp4819 && snd_wx)
-        rf_write(0x50, 0x3B18);                    /* microphone path open, as the DM-32 notes have it after switching
-                                                      (8.5b: Classic only; Clear leaves the DM-32's FM word 3B20) */
-    rf_write(0x36, pa_reg(f));
-    R32(GPIOC + BSRR) = (f < 30000000u ? TX_B : TX_A) | TXLED;      /* factory: PC2 for VHF, PC1 for UHF */
-    txing = 1;
-    tx_scans = 0;
-    draw_meter(0);                                 /* 10.3s: the voice audio overlay is for receive: clear it */
-    if (burst && !au_cb_tx(f)) {                                   /* 1750 Hz for half a second, from tone generator 1 */
-        rf_write(0x30, 0xC3FA);
-        rf_write(0x70, 0xC200);
-        rf_write(0x71, 18068);
-        delay_ms(500);
-        rf_write(0x70, 0x0000);
-        rf_write(0x30, 0xC1FE);
-    }
-}
-
-/* MDC1200 packet: preamble, the 40-bit sync 07 09 2A 44 6F, then op, arg, ID (high byte first), CRC-16
-   (reflected 0x8408, start 0, inverted; low byte first), a status byte, 7 bytes of rate-1/2 K=7 code
-   (taps 0, 2, 5, 6), the 14 bytes interleaved (16-bit stride), and every bit sent as "same / changed"
-   against the one before. Built as the open MDC1200 encoders do it; checked against their test vectors
-   (01 80 1234 -> CRC 2E3E, code 6580A862DD8808). 22 bytes. */
-static uint32_t mdc_build(uint8_t *p, uint32_t op, uint32_t arg, uint32_t id)
-{
-    static const uint8_t head[8] = { 0x00, 0x00, 0x00, 0x07, 0x09, 0x2A, 0x44, 0x6F };
-    uint8_t d[14], lb[112];
-    uint32_t c = 0, sr = 0, k = 0, prev = 0;
-    d[0] = (uint8_t)op;
-    d[1] = (uint8_t)arg;
-    d[2] = (uint8_t)(id >> 8);
-    d[3] = (uint8_t)id;
-    for (uint32_t i = 0; i < 4u; i++) {
-        c ^= d[i];
-        for (uint32_t j = 0; j < 8u; j++)
-            c = (c & 1u) ? (c >> 1) ^ 0x8408u : c >> 1;
-    }
-    c ^= 0xFFFFu;
-    d[4] = (uint8_t)c;
-    d[5] = (uint8_t)(c >> 8);
-    d[6] = 0;
-    for (uint32_t i = 0; i < 7u; i++) {
-        uint32_t o = 0;
-        for (uint32_t j = 0; j < 8u; j++) {
-            sr = ((sr << 1) | ((d[i] >> j) & 1u)) & 0x7Fu;
-            o |= (((sr >> 6) ^ (sr >> 5) ^ (sr >> 2) ^ sr) & 1u) << j;
-        }
-        d[i + 7u] = (uint8_t)o;
-    }
-    for (uint32_t i = 0; i < 14u; i++)
-        for (uint32_t j = 0; j < 8u; j++) {
-            lb[k] = (uint8_t)((d[i] >> j) & 1u);
-            k += 16u;
-            if (k >= 112u)
-                k -= 111u;
-        }
-    for (uint32_t i = 0; i < 8u; i++)
-        p[i] = head[i];
-    for (uint32_t i = 0; i < 14u; i++) {
-        uint32_t o = 0;
-        for (uint32_t j = 0; j < 8u; j++)
-            o |= (uint32_t)lb[i * 8u + j] << (7u - j);
-        p[8u + i] = (uint8_t)o;
-    }
-    for (uint32_t i = 0; i < 22u; i++) {
-        uint32_t o = 0;
-        for (int32_t j = 7; j >= 0; j--) {
-            uint32_t b = (p[i] >> j) & 1u;
-            if (b != prev)
-                o |= 1u << j;
-            prev = b;
-        }
-        p[i] = (uint8_t)(o ^ 0xFFu);
-    }
-    return 22;
-}
-
-/* The roger, while still transmitting: the microphone is switched off first.
-   Beep: 1540 Hz then 1310 Hz, 80 ms each, from the chip's tone generator (the sub-tone stays on).
-   MDC1200: the chip's data modem in its 1200/1800 Hz mode (0x58 = 0x3C03), 4 preamble bytes and an empty
-   sync of its own, the packet low byte first into the FIFO (as the TEXT app sends), "PTT ID" 01 80 with
-   the radio's ID, about 200 ms; no sub-tone under it (as the open UV-K5 firmware sends it). */
-static void roger_out(void)
-{
-    uint32_t r50 = rf_read(0x50);
-    rf_write(0x50, 0xBB20);                        /* transmit audio muted while switching */
-    rf_write(0x30, 0xC3FA);                        /* microphone off; tones / modem feed the transmitter */
-    if (roger == 1u) {
-        static const uint16_t std[4] = { 1540, 80, 1310, 80 };
-        const uint16_t *nt = std;
-        uint32_t n = 2, r;
-        if (stu_nr) {                              /* 8.5: Studio's own roger, up to 8 notes */
-            n = stu_nr;
-            nt = xr(STU_BASE + 0x98u, n * 4u, 0);
-        }
-        rf_write(0x70, 0xC200);                    /* tone 1 on, gain 66 */
-        for (uint32_t i = 0; i < n; i++, nt += 2) {
-            if (nt[0]) {
-                rf_write(0x71, udiv(nt[0] * 103244u + 5000u, 10000u, &r));   /* Hz x 10.3244 */
-                rf_write(0x50, 0x3B20);
-            } else
-                rf_write(0x50, 0xBB20);
-            delay_ms(nt[1] < 500u ? nt[1] : 500u);
-        }
-        rf_write(0x50, 0xBB20);
-        rf_write(0x70, 0x0000);
-    } else if (roger == 2u) {
-        uint8_t pk[22];
-        uint32_t n = mdc_build(pk, 0x01, 0x80, mdc_id()), done = 0;
-        uint32_t r40 = rf_read(0x40), r2b = rf_read(0x2B), r51 = rf_read(0x51);
-        rf_write(0x51, 0x0000);
-        rf_write(0x40, (r40 & 0xF000u) | 1050u);   /* the modem's deviation */
-        rf_write(0x2B, 0x0005);                    /* transmit high-pass and pre-emphasis off for the tones */
-        rf_write(0x31, rf_read(0x31) & ~8u);       /* 8.5e: no compressor on data tones */
-        rf_write(0x58, 0x3C03);
-        rf_write(0x72, 12389);                     /* 1200 bit/s */
-        rf_write(0x70, 0x00E0);
-        rf_write(0x5D, (n - 1u) << 8);
-        rf_write(0x5A, 0x0000);
-        rf_write(0x5B, 0x0000);
-        rf_write(0x5C, 0x5625);                    /* the modem's own CRC off */
-        rf_write(0x59, 0xC038);                    /* FIFOs cleared; 4 preamble bytes, 4-byte sync */
-        rf_write(0x59, 0x0038);
-        for (uint32_t i = 0; i < n; i += 2u)
-            rf_write(0x5F, ((uint32_t)pk[i + 1u] << 8) | pk[i]);
-        rf_write(0x02, 0);
-        rf_write(0x3F, 0x8000);                    /* tell when the packet has gone */
-        rf_write(0x50, 0x3B20);
-        rf_write(0x59, 0x0838);                    /* send */
-        for (uint32_t i = 0; !done && i < 80u; i++) {
-            delay_ms(4);
-            if (rf_read(0x0C) & 1u) {
-                rf_write(0x02, 0);
-                done = (rf_read(0x02) >> 15) & 1u;
-            }
-        }
-        delay_ms(10);
-        rf_write(0x59, 0x0038);
-        rf_write(0x3F, 0x0000);
-        rf_write(0x70, 0x0000);
-        rf_write(0x58, 0x0000);
-        rf_write(0x40, r40);
-        rf_write(0x2B, r2b);
-        if (MIC_AUTO) rf_write(0x31, rf_read(0x31) | 8u);
-        rf_write(0x51, r51);
-        mdc_sent += done;
-    }
-    rf_write(0x50, r50);
-}
-
-static void tail_out(void)                         /* 8.0: 200 ms of tail before the carrier drops, so squelches shut clean */
-{
-    if (!tail_on || !txing || tx_plain_ || au_cb_tx(tx_freq()))
-        return;
-    if (cur_dcs())
-        rf_write(0x52, 0x828Fu);                    /* DCS: the 134.4 Hz turn-off tone */
-    else if (tx_tone())
-        rf_write(0x07, 0x046Fu);                    /* CTCSS: 55 Hz (1135 = 55 x 20.64), the tail radios like
-                                                       this one listen for: the factory sets 55 Hz (0x21CD) as
-                                                       the receive tail detector */
-    else {                                          /* 8.5: no tone set: the 55 Hz tail anyway, so radios with tail
-                                                       elimination shut without the noise burst (tested on a Quansheng) */
-        rf_write(0x51, 0x904Au);
-        rf_write(0x07, 0x046Fu);
-    }
-    delay_ms(200);
-}
-static void tx_stop(void)
-{
-    rf_write(0x36, 0x007F);                       /* power stage off first */
-    R32(GPIOC + BRR) = TX_A | TX_B | TXLED;
-    rf_write(0x30, 0x0000);
-    if (!cp4819)
-        rf_write(0x40, tx_r40);                    /* 8.5: the wide deviation back (a narrow transmission halved it) */
-    txing = 0;
-    rf_tune();
 }
 
 static uint32_t fmw_off, fmw_open, fmw_hi, fmw_lo, fmw_hold;   /* FM watch: off (setting), a voice on the other side is playing */
@@ -2172,10 +1695,6 @@ static void rr(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint32_t color, c
     }
     lcd_rect(x, y + n, w, h - 2u * n, color);
 }
-static void rbox(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint32_t color)   /* radius 8 */
-{
-    rr(x, y, w, h, color, cut8, 6);
-}
 #define rcard(x, y, w, h, c) rr(x, y, w, h, c, cut12, 9)
 
 static void text_c(const Font *f, uint32_t y, const char *s, uint32_t fg, uint32_t bg)   /* centred */
@@ -2251,7 +1770,7 @@ static void draw_bars(uint32_t level)              /* four signal bars in the st
         lcd_rect((theme == THEME_AU_LIGHT ? 124u : 180u) + i * 5u, 13 - i * 2u, 3, 4 + i * 2u, level > i * 3u ? (theme == THEME_AU_LIGHT ? 0xFFFFu : C_TEXT) : C_SEG);
 }
 
-static uint32_t bt_on, bt_link, nb_left;           /* Bluetooth setting / phone connected; message banner time */
+static uint32_t bt_on, bt_link;                    /* Bluetooth setting / phone connected */
 static char bt_name[16];                           /* the module's name, as the page reports it */
 static uint32_t text_hush;                         /* listen turns: a text is arriving, keep the speaker shut */
 static void bt_route(uint32_t on);
@@ -2268,17 +1787,13 @@ static void ck_init(void);
 static void ck_poll(void);
 static uint32_t ck_ring;
 static void moff_update(void);
-#if WX_HAS_COUNTER
 static void fc_open(void);
-#endif
-#if WX_HAS_TOOLS
 static void tl_open(void);
 static void tl_key(uint32_t k);
 static void hl_key(uint32_t k);
 static void cw_key(uint32_t k);
 static void rg2_key(uint32_t k);
 static void hl_heard(uint32_t open);
-#endif
 static uint16_t hl_pk;
 static void half_disc(uint32_t cx, uint32_t cy, uint32_t r, uint32_t color, uint32_t full);
 /* The module's serial speed is not the cable's (the radio's lines came out as single junk bytes): find it.
@@ -2348,9 +1863,6 @@ static void status_top(uint32_t level)          /* time left; percent, signal, b
     lcd_rect(144, 4, 9, 15, C_BAR);
     if (bt_on)
         bt_rune(145, 5, 1, bt_link ? C_BLUE : C_DIM);
-    lcd_rect(116, 3, 26, F_S8.h, C_BAR);
-    if (vox_lv)                                    /* 9.0: VOX on, red while VOX is transmitting (Rafal) */
-        text(&F_S8, 117, 3, "VOX", vox_tx && txing ? C_RED : C_DIM, C_BAR);
     batt_icon();
     draw_bars(level);
     local_time(b);
@@ -2379,7 +1891,7 @@ static uint32_t pill(uint32_t x, const char *s, uint32_t c)
 static void draw_status(void)
 {
     uint32_t x;
-    if (in_menu || nb_left)
+    if (in_menu)
         return;
     status_top(mode == M_FM ? 0 : s_level());
     if (theme != THEME_AU_LIGHT)
@@ -2470,7 +1982,7 @@ static uint32_t scan_holds(void)
 
 static uint32_t scan_word(void)
 {
-    return scanning && !in_menu && !scan_hold && !wx_alarm && !txing && !ptt;
+    return scanning && !in_menu && !scan_hold && !wx_alarm;
 }
 
 /* 9.2: while the scan looks for a signal, the word takes the place of the name and the frequency. The
@@ -2509,20 +2021,8 @@ static void draw_name_std(void)
         return;
     uint32_t color = C_TEXT;
     ln_clear(21);
-    if (wx_alarm && !txing && !ptt) {
+    if (wx_alarm) {
         ln_str(0, "WEATHER ALERT");
-        color = C_RED;
-    } else if (txing || ptt) {
-        ln_str(0, txing ? "TX" : wx_ptt ? "Alert ended" : tx_spent ? "3 min limit" : "No TX here");      /* 12 letters fit on this line */
-        if (txing) {
-            uint32_t r, left = udiv((TX_LIMIT - (tx_scans < TX_LIMIT ? tx_scans : TX_LIMIT)) * 2u, 125, &r);   /* seconds to the 3 minute stop */
-            ln_str(3, tx_lvl == 0 ? "low" : tx_lvl == 1 ? "mid" : "high");
-            if (id_due)
-                ln_str(0, "SAY ID ");
-            ln_num(8, udiv(left, 60, &r), 1, ' ');      /* 8.0: the time left, m:ss */
-            ln[9] = ':';
-            ln_num(10, r, 2, '0');
-        }
         color = C_RED;
     } else if (nentry)
         ln_str(0, "Type frequency");
@@ -2687,20 +2187,8 @@ static void draw_name_au(void)
         return;
     uint32_t color = C_TEXT;
     ln_clear(21);
-    if (wx_alarm && !txing && !ptt) {
+    if (wx_alarm) {
         ln_str(0, "WEATHER ALERT");
-        color = C_RED;
-    } else if (txing || ptt) {
-        ln_str(0, txing ? "TX" : wx_ptt ? "Alert ended" : tx_spent ? "3 min limit" : "No TX here");      /* 12 letters fit on this line */
-        if (txing) {
-            uint32_t r, left = udiv((TX_LIMIT - (tx_scans < TX_LIMIT ? tx_scans : TX_LIMIT)) * 2u, 125, &r);   /* seconds to the 3 minute stop */
-            ln_str(3, tx_lvl == 0 ? "low" : tx_lvl == 1 ? "mid" : "high");
-            if (id_due)
-                ln_str(0, "SAY ID ");
-            ln_num(8, udiv(left, 60, &r), 1, ' ');      /* 8.0: the time left, m:ss */
-            ln[9] = ':';
-            ln_num(10, r, 2, '0');
-        }
         color = C_RED;
     } else if (mode != M_CH) {
         draw_freq_au();
@@ -2760,7 +2248,7 @@ static void draw_freq_au(void)
         }
     }
     if (mode != M_CH) {
-        if (!wx_alarm && !txing && !ptt && !sq_note) {
+        if (!wx_alarm && !sq_note) {
             name_put(nentry ? C_ACCENT : C_TEXT);
             text(&F_S8, 167, Y_NAME + 13u, "MHz", C_DIM, C_TILE);
         }
@@ -2885,22 +2373,19 @@ static void draw_info(void)
             int32_t sh = ch_shift(ch);
             if (sh)                                 /* repeater shift in MHz */
                 of_short(3, sh);
-            if (tx_tone()) {                        /* T: the channel's tone, A: the one heard (auto) */
-                uint32_t r, hz = udiv(tone_regs[tx_tone() - 1u][0], 10, &r);
+            if (disp_tone()) {                      /* T: the channel's tone, A: the one heard (auto) */
+                uint32_t r, hz = udiv(tone_regs[disp_tone() - 1u][0], 10, &r);
                 ln[8] = c->tone ? 'T' : 'A';
                 ln_num(9, hz, 3, ' ');
                 ln[12] = '.';
                 ln[13] = (char)('0' + r);
-            } else if (c->flags & CH_DCS)
-            {
+            } else if (chan_dcs()) {
+                uint32_t d = chan_dcs();
                 ln[8] = 'D';
-                ln[9] = (char)('0' + ((c->dcs >> 6) & 7u));
-                ln[10] = (char)('0' + ((c->dcs >> 3) & 7u));
-                ln[11] = (char)('0' + (c->dcs & 7u));
-            }
-            else if (c->flags & CH_NOTX)
-                ln_str(8, "listen only");
-            else if (ad_code && ad_f == freq) {
+                ln[9] = (char)('0' + ((d >> 6) & 7u));
+                ln[10] = (char)('0' + ((d >> 3) & 7u));
+                ln[11] = (char)('0' + (d & 7u));
+            } else if (ad_code && ad_f == freq) {
                 ln[8] = 'A'; ln[9] = 'D';
                 ln[10] = (char)('0' + ((ad_code >> 6) & 7u));
                 ln[11] = (char)('0' + ((ad_code >> 3) & 7u));
@@ -2912,17 +2397,18 @@ static void draw_info(void)
                 of_short(3, sh);
             else
                 ln_str(4, freq < 30000000u ? "VHF" : "UHF");
-            if (tx_tone()) {
-                uint32_t r, hz = udiv(tone_regs[tx_tone() - 1u][0], 10, &r);
-                ln[8] = cur_tone() ? 'T' : 'A';
+            if (disp_tone()) {
+                uint32_t r, hz = udiv(tone_regs[disp_tone() - 1u][0], 10, &r);
+                ln[8] = chan_tone() ? 'T' : 'A';
                 ln_num(9, hz, 3, ' ');
                 ln[12] = '.';
                 ln[13] = (char)('0' + r);
-            } else if (cur_dcs()) {
+            } else if (chan_dcs()) {
+                uint32_t d = chan_dcs();
                 ln[8] = 'D';
-                ln[9] = (char)('0' + ((cur_dcs() >> 6) & 7u));
-                ln[10] = (char)('0' + ((cur_dcs() >> 3) & 7u));
-                ln[11] = (char)('0' + (cur_dcs() & 7u));
+                ln[9] = (char)('0' + ((d >> 6) & 7u));
+                ln[10] = (char)('0' + ((d >> 3) & 7u));
+                ln[11] = (char)('0' + (d & 7u));
             } else if (ad_code && ad_f == freq) {
                 ln[8] = 'A'; ln[9] = 'D';
                 ln[10] = (char)('0' + ((ad_code >> 6) & 7u));
@@ -3112,7 +2598,7 @@ static void draw_meter(uint32_t force)
     } else {
         level = s_level();
         segs = mtr_segs(s_meter_value(rssi));
-        if (is_open && !txing) {
+        if (is_open) {
             uint32_t db = rf_read(0x6F) & 0x7Fu;
             if (db > AUD_DB_LO) {
                 db -= AUD_DB_LO;
@@ -3123,7 +2609,7 @@ static void draw_meter(uint32_t force)
         }
     }
     aold = aud_px;
-    if (force || !is_open || txing || fmchip)
+    if (force || !is_open || fmchip)
         aud_px = aud;
     else if (aud >= aud_px)
         aud_px = aud;
@@ -3209,9 +2695,7 @@ static void draw_rx(void)
 {
     if (in_menu || scan_word())
         return;
-    uint32_t c = txing ? C_RED : (mode == M_FM || is_open) ? C_GREEN : C_TILE;   /* a dot by the name */
-    if (nb_left)
-        return;
+    uint32_t c = (mode == M_FM || is_open) ? C_GREEN : C_TILE;   /* a dot by the name */
     if (vfo1) {
         lcd_rect(216, Y_NAME1 + 7u, 12, 8, c);
         lcd_rect(218, Y_NAME1 + 5u, 8, 12, c);
@@ -3338,7 +2822,7 @@ static void on_key(uint32_t k);
 static void apps_launch(uint32_t i);
 static void rev_toggle(void);
 /* What a key can be given to do (8.5, Studio): 1 to 63 an app (as apps_launch numbers them), 40 hex + a key: as if
-   that key were pressed, 80 lock, 81 reverse, 82 offset screen, 83 monitor, 84 next zone, 86 transmit power,
+   that key were pressed, 80 lock, 81 reverse, 82 offset screen, 83 monitor, 84 next zone,
    87 channels <-> VFO (9.0e). */
 static void set_mode(uint32_t m);
 static void side_act(uint32_t a)
@@ -3361,13 +2845,7 @@ static void side_act(uint32_t a)
         draw_status();
     } else if (a == 0x84u)
         zone_step();
-    else if (a == 0x86u) {                         /* 8.5: transmit power, Low > Mid > High */
-        if (mode == M_CH && (ch_mp & 3u))
-            txp = (ch_mp & 3u) - 1u;
-        txp = txp < 2u ? txp + 1u : 0;
-        ch_mp &= ~3u;                              /* 8.6: the choice wins over the channel's stored power until the next channel (#32) */
-        note(txp == 0 ? "TX power Low" : txp == 1 ? "TX power Mid" : "TX power High");
-    } else if (a == 0x87u) {                       /* 9.0e: channels <-> VFO (out of FM broadcast: back to where it was) */
+    else if (a == 0x87u) {                       /* 9.0e: channels <-> VFO (out of FM broadcast: back to where it was) */
         scanning = 0;
         set_mode(mode == M_FM ? before_fm : mode == M_CH ? M_VFO : M_CH);
         before_fm = mode;
@@ -3410,7 +2888,6 @@ static void scan_tune(void)
         uint32_t f = rxf();
         rf_hop(f);                                 /* frequency, band words, RX path: nothing else */
         sq_set(f);                                 /* two registers: the chip's open and close level */
-        vox_hold = 120;                            /* as rf_tune(): VOX does not key on the scan */
     }
 }
 
@@ -3508,19 +2985,19 @@ static void set_pack(uint16_t *w)
     uint32_t sum = 0, m = mode == M_FM ? before_fm : mode;
     w[0] = SET_MAGIC;
     w[1] = (uint16_t)(sql | (step_i << 4) | (theme << 8) | (ab << 12) | ((vrx >> 5) << 13));
-    w[2] = (uint16_t)(m | (other.mode << 4) | (cid << 8) | (dual << 9) | (roger << 10) | (big_text << 12) | (gps_keep << 13) | (txp << 14));
-    w[3] = (uint16_t)((ch & 0x3FFu) | (vfo1 << 10) | (set_saved[3] & 0x7000u) | ((uint32_t)(tx_off && !RX_LOCK) << 15));   /* 8.5: only a TX off chosen in Settings is kept: a listen-only build no longer leaves TX off for the next build; 9.9: bit 10 = 1VFO display; bits 12-14 stay reserved for old APRS settings */
-    w[4] = (uint16_t)((other.ch & 0xFFu) | (busy_lock << 8) | (tail_on << 9) | (vox_lv << 10) | (at_off << 13) | (wide_rx << 14) | ((rxm >> 2) << 15));
+    w[2] = (uint16_t)(m | (other.mode << 4) | (cid << 8) | (dual << 9) | (big_text << 12) | (gps_keep << 13));   /* bits 10-11 and 14-15: former TX settings, always 0 */
+    w[3] = (uint16_t)((ch & 0x3FFu) | (vfo1 << 10) | (set_saved[3] & 0x7000u));   /* 9.9: bit 10 = 1VFO display; bits 11-14 stay reserved for old settings */
+    w[4] = (uint16_t)((other.ch & 0xFFu) | (at_off << 13) | (wide_rx << 14) | ((rxm >> 2) << 15));
     w[5] = (uint16_t)(fm | ((vrx & 31u) << 11));   /* 7.5e: the receive code rides in the spare bits */
     w[6] = (uint16_t)freq;
     w[7] = (uint16_t)((freq >> 16) | ((uint32_t)zone << 12));
     w[8] = (uint16_t)other.freq;
     w[9] = (uint16_t)((other.freq >> 16) | ((other.ch >> 8) << 12) | ((prio >> 8) << 14));
-    w[10] = (uint16_t)(tz12 | ((fmw_off ^ 1u) << 5) | ((rxm & 3u) << 6) | ((saver_off ^ 1u) << 8) | (scan_grp << 9) | (wx_on << 12) | (sq_fac << 13) | ((uint32_t)knob_zones << 14) | (burst << 15));
+    w[10] = (uint16_t)(tz12 | ((fmw_off ^ 1u) << 5) | ((rxm & 3u) << 6) | ((saver_off ^ 1u) << 8) | (scan_grp << 9) | (wx_on << 12) | (sq_fac << 13) | ((uint32_t)knob_zones << 14));
     w[11] = (uint16_t)((prio & 0xFFu) | (set_saved[11] & 0xFF00u));   /* old APRS SSID and interval bits kept */
     w[13] = set_saved[13];                         /* old APRS callsign words kept */
     w[14] = set_saved[14];
-    w[12] = (uint16_t)(vtone | (tsq << 8) | (bl_i << 9) | (no_speak << 11) | (bt_on << 12) | ((uint32_t)aud_lv << 13));
+    w[12] = (uint16_t)((tsq << 8) | (bl_i << 9) | (bt_on << 12) | ((uint32_t)aud_lv << 13));   /* low byte (former TX code) is 0 */
     for (uint32_t i = 0; i < 15; i++)
         sum += w[i];
     w[15] = (uint16_t)(sum ^ 0xA5A5u);
@@ -3574,14 +3051,9 @@ static void set_load(void)
     ab = (w[1] >> 12) & 1u;
     cid = (w[2] >> 8) & 1u;
     knob_zones = (uint8_t)((w[10] >> 14) & 1u);
-    burst = (w[10] >> 15) & 1u;
     dual = (w[2] >> 9) & 1u;
-    roger = (w[2] >> 10) & 3u;                     /* 7.4; earlier records have 0 here: off */
-    if (roger > 2u)
-        roger = 0;
     big_text = (w[2] >> 12) & 1u;
     gps_keep = (w[2] >> 13) & 1u;
-    if ((w[2] >> 14) <= 2u) txp = w[2] >> 14;
     tz12 = w[10] & 31u;                            /* 8.5e: all 32 values are zones now */
     rxm = (w[10] >> 6) & 3u;
     fmw_off = ((w[10] >> 5) & 1u) ^ 1u;            /* 8.5: the bit now means On, so FM watch starts Off (FM sounds cleaner) */
@@ -3592,24 +3064,16 @@ static void set_load(void)
     if (((w[11] & 0xFFu) | ((w[9] >> 14) << 8)) <= NCHAN) prio = (w[11] & 0xFFu) | ((w[9] >> 14) << 8);
     if ((w[12] & 0xFFu) <= 50u + NDCS && (w[12] >> 15) == 0) {
         aud_lv = (uint8_t)((w[12] >> 13) & 3u);
-        no_speak = (w[12] >> 11) & 1u;
         bt_on = (w[12] >> 12) & 1u;
-        vtone = w[12] & 0xFFu;
         tsq = (w[12] >> 8) & 1u;
         bl_i = (w[12] >> 9) & 3u;
     }
     vfo1 = (w[3] >> 10) & 1u;                      /* 9.9: 0 = 2VFO, 1 = 1VFO; earlier records have 0 here */
     if ((w[3] & 0x3FFu) < NCHAN) ch = w[3] & 0x3FFu;
-    tx_off = (uint8_t)((w[3] >> 15) | RX_LOCK);
     if (((w[4] & 0xFFu) | (((w[9] >> 12) & 3u) << 8)) < NCHAN) other.ch = (w[4] & 0xFFu) | (((w[9] >> 12) & 3u) << 8);
-    busy_lock = (w[4] >> 8) & 1u;
-    tail_on = (w[4] >> 9) & 1u;
     at_off = (w[4] >> 13) & 1u;
     wide_rx = (w[4] >> 14) & 1u;
     if (w[4] >> 15) rxm = 4;                       /* USB: the third bit of rxm */
-    vox_lv = (w[4] >> 10) & 7u;
-    if (vox_lv > 5u)
-        vox_lv = 0;
     if ((w[5] & 0x7FFu) >= 875u && (w[5] & 0x7FFu) <= 1080u) fm = w[5] & 0x7FFu;
     vrx = (w[5] >> 11) | (((w[1] >> 13) & 7u) << 5);
     if (vrx > 50u + NDCS)
@@ -3855,34 +3319,24 @@ static void spec_step(void)
 
 /* Leave a tool (or the menu) for the home screen. */
 static void t_close(void);
-static void t_open(void);
 static void t_bg_arm(void);
+static void t_bg_stop(void);
+static void t_poll(void);
 static void hw_release(void);
-#if WX_HAS_TOOLS
 static void hl_close(void);
-#endif
 static void tool_close(void)
 {
-#if WX_HAS_SAT
-    st_txf = 0;
-#endif
     if (in_menu == SCR_MOFF)
         of_put(SMTR_WORD, meter_offset_db + 1u);
     if (in_menu == SCR_HW)
         hw_release();
-#if WX_HAS_TOOLS
     if (in_menu == SCR_LOG)
         hl_close();
-#endif
-#if WX_HAS_COUNTER
     if (in_menu == SCR_FC) {
         rf_write(0x32, 0x0244);                    /* the chip's frequency counter off */
         rf_tune();                                 /* 8.5: and the receive path back to the band tuned */
     }
-#endif
-    if (in_menu == SCR_TEXT)
-        t_close();
-    if ((in_menu == SCR_GPS || in_menu == SCR_SAT || in_menu == SCR_RPT || in_menu == SCR_TEXT) && !gps_keep)
+    if ((in_menu == SCR_GPS || in_menu == SCR_SAT || in_menu == SCR_RPT) && !gps_keep)
         gps_stop();
     if (in_menu == SCR_SPEC || in_menu == SCR_RANGE) {
         freq = sp_home;
@@ -3915,7 +3369,7 @@ static void tool_key(uint32_t k, uint32_t back, uint32_t ok, uint32_t up, uint32
 }
 
 /* ---- menu ------------------------------------------------------------------------------------ */
-enum { MI_BT, MI_MODE, MI_DISP, MI_OFFS, MI_SQL, MI_STEP, MI_DEMOD, MI_FMW, MI_MON, MI_SIZE, MI_COLOR, MI_BATT, MI_GPS, MI_TZ, MI_SAVER, MI_CLOSE, MI_CTCSS, MI_DCS, MI_BL, MI_SPEAK, MI_SCAN, MI_SKIPS, MI_WX, MI_SQT, MI_ROGER, MI_MDC, MI_CID, MI_BURST, MI_BUSY, MI_TAIL, MI_VOX, MI_WIDE, MI_AUDIO, MI_TXOFF, MI_CHIP, MI_MIC, MI_SOUND, MI_KNOB, MI_BEEP, MI_DCSI, MI_BRI, MI_SMTR, MI_BOOT, MI_COUNT, MI_BACKUP, MI_VOICE };
+enum { MI_BT, MI_MODE, MI_DISP, MI_OFFS, MI_SQL, MI_STEP, MI_DEMOD, MI_FMW, MI_MON, MI_SIZE, MI_COLOR, MI_GPS, MI_TZ, MI_SAVER, MI_CLOSE, MI_CTCSS, MI_DCS, MI_BL, MI_SCAN, MI_SKIPS, MI_WX, MI_SQT, MI_CID, MI_WIDE, MI_AUDIO, MI_CHIP, MI_SOUND, MI_KNOB, MI_BEEP, MI_DCSI, MI_BRI, MI_SMTR, MI_BOOT, MI_COUNT };
 #define MI_N ((stu_fl & 0x7Fu) ? (uint32_t)MI_COUNT : (uint32_t)MI_BOOT)   /* 8.5e: Start-up shows only while there is a Studio screen to remove */
 #define MENU_ROWS 5u
 #define MENU_Y 56u
@@ -3985,10 +3439,10 @@ static void menu_paint(uint32_t g, uint32_t ic, uint32_t my, uint32_t lx1, uint3
 
 static void menu_row(uint32_t i)
 {
-    static const char *const label[MI_COUNT] = { "Bluetooth", "Mode", "Display", "Offset", "Squelch", "Step", "Modulation", "FM watch", "Monitor", "Size", "Colour", "TX power", "GPS", "Zone", "Saver", "Prio", "CTCSS", "DCS", "Light", "Speak", "Scan", "Skips", "WX alert", "Sq", "Roger", "MDC ID", "Caller ID", "1750 Hz", "Busy lock", "Tail cut", "VOX", "Wide RX", "Audio", "TX", "Chip", "Mic", "Sound", "Top knob", "Beep", "DCS TX", "Brightness", "S-meter", "Start-up" };
+    static const char *const label[MI_COUNT] = { "Bluetooth", "Mode", "Display", "Offset", "Squelch", "Step", "Modulation", "FM watch", "Monitor", "Size", "Colour", "GPS", "Zone", "Saver", "Prio", "CTCSS", "DCS", "Light", "Scan", "Skips", "WX alert", "Sq", "Caller ID", "Wide RX", "Audio", "Chip", "Sound", "Top knob", "Beep", "DCS inv", "Brightness", "S-meter", "Start-up" };
     static const char *const color[] = { "Cyan", "Green", "Yellow", "White", "Blue", "Studio", "AU Light" };
-    static const uint16_t ico[MI_COUNT] = { C_BLUE, C_BLUE, C_CYAN, C_ORNG, C_BLUE, C_GREEN, C_RED, C_BLUE, C_DIM, C_PURP, C_ORNG, C_ORNG, C_BLUE, C_GREEN, C_GREEN, C_RED, C_PURP, C_PURP, C_PURP, C_GREEN, C_GREEN, C_DIM, C_RED, C_BLUE, C_GREEN, C_ORNG, C_ORNG, C_BLUE, C_RED, C_PURP, C_GREEN, C_CYAN, C_RED, [MI_CHIP] = C_CYAN, [MI_MIC] = C_ORNG, [MI_SOUND] = C_GREEN, [MI_KNOB] = C_BLUE, [MI_BEEP] = C_GREEN, [MI_DCSI] = C_PURP, [MI_BRI] = C_YEL, [MI_SMTR] = C_YEL, [MI_BOOT] = C_PURP };
-    static const uint8_t glyph[MI_COUNT] = { 0, 0, 5, 5, 1, 5, 6, 6, 3, 5, 14, 0, 7, 2, 13, 10, 12, 12, 13, 11, 5, 10, 6, 1, 11, 0, 0, 11, 10, 12, 11, 6, 0, [MI_CHIP] = 6, [MI_MIC] = 11, [MI_SOUND] = 11, [MI_KNOB] = 5, [MI_BEEP] = 11, [MI_DCSI] = 12, [MI_BRI] = 13, [MI_SMTR] = 5, [MI_BOOT] = 0 };   /* 9.2: the four game marks are gone from the icon set */
+    static const uint16_t ico[MI_COUNT] = { C_BLUE, C_BLUE, C_CYAN, C_ORNG, C_BLUE, C_GREEN, C_RED, C_BLUE, C_DIM, C_PURP, C_ORNG, C_BLUE, C_GREEN, C_GREEN, C_RED, C_PURP, C_PURP, C_PURP, C_GREEN, C_DIM, C_RED, C_BLUE, C_ORNG, C_CYAN, C_RED, C_CYAN, C_GREEN, C_BLUE, C_GREEN, C_PURP, C_YEL, C_YEL, C_PURP };
+    static const uint8_t glyph[MI_COUNT] = { 0, 0, 5, 5, 1, 5, 6, 6, 3, 5, 14, 7, 2, 13, 10, 12, 12, 13, 5, 10, 6, 1, 0, 6, 0, 6, 11, 5, 11, 12, 13, 5, 0 };   /* 9.2: the four game marks are gone from the icon set */
     uint32_t sel = i == menu_i, bg = sel ? C_SELR : C_TILE, n = 0;
     const char *v = "";
     char num[10] = { 0 };
@@ -4005,7 +3459,6 @@ static void menu_row(uint32_t i)
     case MI_FMW:   v = fmw_off ? "Off" : "On"; break;
     case MI_SIZE:  v = big_text ? "Large" : "Normal"; break;
     case MI_COLOR: v = color[theme]; break;
-    case MI_BATT:  { uint32_t l = mode == M_CH && (ch_mp & 3u) ? (ch_mp & 3u) - 1u : txp; v = l == 0 ? "Low" : l == 1 ? "Mid" : "High"; } break;
     case MI_GPS:
         v = gps_keep ? "Always" : "App only";
         break;
@@ -4061,13 +3514,9 @@ static void menu_row(uint32_t i)
     case MI_WX:    v = wx_on ? "On" : "Off"; break;
     case MI_SQT:   v = sq_fac ? "Factory" : "Classic"; break;
     case MI_CID:   v = cid ? "MDC" : "Off"; break;
-    case MI_BURST: v = burst ? "On" : "Off"; break;
-    case MI_BUSY:  v = busy_lock ? "On" : "Off"; break;
-    case MI_TAIL:  v = tail_on ? "On" : "Off"; break;
-    case MI_BEEP:  { static const char *const bn[4] = { "Off", "Keys", "Talk", "Both" }; v = bn[beep_m & 3u]; break; }
+    case MI_BEEP:  v = beep_m & 1u ? "On" : "Off"; break;
     case MI_DCSI:  v = dcs_inv ? "Invert" : "Normal"; break;   /* 9.0b: both ways (receive too) */
     case MI_WIDE:  v = wide_rx ? "On" : "Off"; break;
-    case MI_TXOFF: v = RX_LOCK ? "Locked" : tx_off ? "Off" : (wxcfg()->flags & 2u) ? "Wide" : "On"; break;
     case MI_CHIP:  v = !chip_id19 ? "Auto 4829" : chip_set ? "As in 8.4" : "Auto 4819"; break;
     case MI_KNOB: v = knob_zones ? "Zones" : "Channels"; break;
     case MI_BRI:   { uint32_t r, p = BRI_PCT, t = udiv(p, 10, &r), k = 0;
@@ -4080,20 +3529,7 @@ static void menu_row(uint32_t i)
                      num[k++] = ' '; num[k++] = 'd'; num[k++] = 'B'; num[k] = 0; v = num; break; }
     case MI_BOOT:  v = boot_ask ? "Press again" : (stu_fl & 0x7Fu) ? "Studio" : "WaveX"; break;
     case MI_SOUND: v = snd_wx ? "Classic" : "Clear"; break;
-    case MI_MIC:   num[0] = (char)('0' + mic_level()); num[1] = 0; v = MIC_AUTO ? "Auto" : num; break;
     case MI_AUDIO: { static const char *const an[3] = { "Normal", "Low", "High" }; v = an[aud_lv < 3u ? aud_lv : 0]; break; }
-    case MI_VOX:   if (vox_lv) { num[0] = (char)('0' + vox_lv); v = num; } else v = "Off"; break;
-    case MI_ROGER: v = roger == 2u ? "MDC" : roger ? "Beep" : "Off"; break;
-    case MI_MDC: {                                 /* four hex digits; digits on this row type it */
-        uint32_t id = mdc_id();
-        for (n = 0; n < 4u; n++) {
-            uint32_t d = (id >> (12u - 4u * n)) & 15u;
-            num[n] = (char)(d < 10u ? '0' + d : 'A' + d - 10u);
-        }
-        n = 0;
-        v = num;
-        break;
-    }
     case MI_CLOSE:
         if (prio && prio <= NCHAN) {   /* first 7 letters */
             for (n = 0; n < 7u && CH(prio - 1u).name[n]; n++)
@@ -4103,9 +3539,8 @@ static void menu_row(uint32_t i)
         } else
             v = "Off";
         break;
-    case MI_CTCSS: v = (vrx && vrx <= 50u) || (vtone && vtone <= 50u) ? "On" : "Off"; break;
-    case MI_DCS:   v = vrx > 50u || vtone > 50u ? "On" : "Off"; break;
-    case MI_SPEAK: v = no_speak ? "Off" : "On"; break;
+    case MI_CTCSS: v = vrx && vrx <= 50u ? "On" : "Off"; break;
+    case MI_DCS:   v = vrx > 50u ? "On" : "Off"; break;
     case MI_BT:    v = bt_on ? "On" : "Off"; break;
     case MI_OFFS: {                                /* the channel's own, or the VFO's */
         static char b[10];
@@ -4114,8 +3549,6 @@ static void menu_row(uint32_t i)
         v = b;
         break;
     }
-    case MI_BACKUP: v = "OK: start"; break;
-    case MI_VOICE: v = vc_n ? "Loaded" : "OK: start"; break;
     case MI_BL:    v = bl_i == 0 ? "30 s" : bl_i == 1 ? "60 s" : bl_i == 2 ? "Always" : "15 s"; break;
     default: break;
     }
@@ -4183,11 +3616,10 @@ static void bt_page_draw(void)
     text_c(&F_S8, 280, "back: Settings", C_DIM, C_BG);
 }
 
-/* Settings > CTCSS and Settings > DCS (7.5e): what the VFO listens for and what it sends, each its own row
-   (bt_sub 2 = CTCSS, 3 = DCS). Receive: the squelch opens only for that tone or code. Transmit: sent with
-   the talk button. One sub-audible signal each way: a tone replaces a code and a code a tone. Channels keep
-   their own codes; "Ch squelch" says whether they listen for them. # = Off, digits type a value. */
-#define TN_ROWS 4u
+/* Settings > CTCSS and Settings > DCS (7.5e): what the VFO listens for (bt_sub 2 = CTCSS, 3 = DCS). The
+   squelch opens only for that tone or code. One sub-audible signal: a tone replaces a code and a code a tone.
+   Channels keep their own codes; "Ch squelch" says whether they listen for them. # = Off, digits type a value. */
+#define TN_ROWS 3u
 static const char *tn_str(char *num, uint32_t v, uint32_t dcs)
 {
     if (dcs ? (v <= 50u || v > 50u + NDCS) : (!v || v > 50u))
@@ -4211,10 +3643,10 @@ static const char *tn_str(char *num, uint32_t v, uint32_t dcs)
 }
 static void tn_prow(uint32_t i)
 {
-    static const char *const lab[TN_ROWS] = { "Receive", "Transmit", "Ch squelch", "Auto detect" };
+    static const char *const lab[TN_ROWS] = { "Receive", "Ch squelch", "Auto detect" };
     uint32_t sel = i == bt_si, bg = sel ? C_SELR : C_TILE, my = MENU_Y + i * MENU_H, dcs = bt_sub == 3u;
     char num[10] = { 0 };
-    const char *v = i == 0u ? tn_str(num, vrx, dcs) : i == 1u ? tn_str(num, vtone, dcs) : (i == 2u ? tsq : !at_off) ? "On" : "Off";
+    const char *v = i == 0u ? tn_str(num, vrx, dcs) : (i == 1u ? tsq : !at_off) ? "On" : "Off";
     rcard(20, my + 3u, 200, 42, bg);
     if (i + 1u < TN_ROWS)
         lcd_rect(30, my + MENU_H - 1u, 194, 1, C_SEG);
@@ -4232,21 +3664,21 @@ static void tn_page_draw(void)
         tn_prow(i);
     text_c(&F_S8, 256, "OK P1 P2: change   #: Off", C_DIM, C_BG);
     text_c(&F_S8, 272, bt_sub == 3u ? "type: 0 2 3   *: N or I" : "or type it: 8 8 5, 1 0 0 0", C_DIM, C_BG);
-    text_c(&F_S8, 290, mode == M_CH ? "Receive, Transmit: VFO only" : "back: Settings", C_DIM, C_BG);
+    text_c(&F_S8, 290, mode == M_CH ? "VFO only" : "back: Settings", C_DIM, C_BG);
 }
 
-/* The bottom line of Settings: the version, or a warning while the Caller ID row is selected and on.
-   Caller ID and TEXT share the radio chip's one FSK modem; with Caller ID on, the home screen listens for MDC1200
-   and texts are only received inside the TEXT app. */
+/* The bottom line of Settings: the version, or a note while the Caller ID row is selected and on.
+   Caller ID uses the radio chip's FSK modem, so DTMF digits are not decoded while it is on. */
 static void menu_foot(void)                        /* the line is painted around its text, not under it (no flicker) */
 {
-    const char *s = menu_i == MI_CID && cid ? "Disables Background Texts" : "WaveX " FW_VER FW_TAG "  wavexradio.com";
+    uint32_t warn = menu_i == MI_CID && cid;
+    const char *s = warn ? "Caller ID on: DTMF decode off" : "WaveX " FW_VER FW_TAG "  wavexradio.com";
     uint32_t w = slen(s) * F_S8.w, x = (WIDTH - w) >> 1;
     lcd_rect(0, 298, WIDTH, 2, C_BG);
     lcd_rect(0, 300, x, F_S8.h, C_BG);
     lcd_rect(x + w, 300, WIDTH - x - w, F_S8.h, C_BG);
     lcd_rect(0, 300u + F_S8.h, WIDTH, 20u - F_S8.h, C_BG);
-    text_c(&F_S8, 300, s, s[0] == 'D' ? C_ORNG : C_DIM, C_BG);
+    text_c(&F_S8, 300, s, warn ? C_ORNG : C_DIM, C_BG);
 }
 
 static void menu_draw(void)
@@ -4354,12 +3786,6 @@ static void menu_change(uint32_t more)
         big_text ^= 1u;
         menu_draw();
         return;
-    case MI_BATT:
-        if (mode == M_CH && (ch_mp & 3u))
-            txp = (ch_mp & 3u) - 1u;               /* start from the level really in use */
-        txp = more ? (txp < 2u ? txp + 1 : 0) : (txp ? txp - 1 : 2u);
-        ch_mp &= ~3u;                              /* 8.6 (#32) */
-        break;
     case MI_GPS:
         gps_keep ^= 1u;
         if (gps_keep && !gps_on)
@@ -4370,16 +3796,13 @@ static void menu_change(uint32_t more)
     case MI_TZ:
         tz12 = more ? (tz12 < 31u ? tz12 + 1 : 0) : (tz12 ? tz12 - 1 : 31u);
         break;
-    case MI_CTCSS:                                 /* their own page: receive, transmit, channels */
+    case MI_CTCSS:                                 /* their own page: receive, channels */
     case MI_DCS:
         bt_sub = menu_i == MI_CTCSS ? 2u : 3u;
         bt_si = 0;
         tt_v = tt_n = 0;
         tn_page_draw();
         return;
-    case MI_SPEAK:
-        no_speak ^= 1u;
-        break;
     case MI_BT:                                    /* its own page */
         bt_sub = 1;
         bt_si = 0;
@@ -4408,36 +3831,14 @@ static void menu_change(uint32_t more)
             hi = lo = 0;
         }
         break;
-    case MI_ROGER:
-        roger = more ? (roger < 2u ? roger + 1u : 0) : (roger ? roger - 1u : 2u);
-        break;
-    case MI_MDC:                                   /* typed with the digit keys; OK / P1 / P2 do nothing */
-        break;
     case MI_CID:
         cid ^= 1u;
         t_bg_stop();                               /* the modem is set up afresh for the new kind */
         break;
-    case MI_BURST:
-        burst ^= 1u;
-        break;
-    case MI_BUSY:
-        busy_lock ^= 1u;
-        break;
-    case MI_WIDE:                                  /* receive 14-660 and 840-1880 MHz in VFO; transmit unchanged */
+    case MI_WIDE:                                  /* receive 14-660 and 840-1880 MHz in VFO */
         wide_rx ^= 1u;
         if (!wide_rx && mode == M_VFO && (freq < 10000000u || freq >= 60000000u))
             freq = 14652000u;                      /* back inside the normal range: 146.520 */
-        break;
-    case MI_TXOFF:                                 /* 8.2: Off = the radio never transmits (listen only) */
-        tx_off = (uint8_t)((tx_off ^ 1u) | RX_LOCK);
-        break;
-    case MI_MIC:                                   /* 8.5: microphone level 1-5 (OK / P2 louder, P1 quieter) */
-        {
-            uint32_t l = mic_level();
-            l = more ? (l < 6u ? l + 1u : 1u) : (l > 1u ? l - 1u : 6u);   /* 8.5e: 6 = Auto */
-            mic_lv = (uint8_t)l;
-            of_put(MIC_WORD, l);
-        }
         break;
     case MI_KNOB:
         knob_zones ^= 1u;
@@ -4476,7 +3877,7 @@ static void menu_change(uint32_t more)
     case MI_SOUND:                                 /* 8.5a: WaveX or the DM-32's audio words (FD6818B radios) */
         snd_pref = snd_wx ? 2u : 1u;               /* 8.5b: both chips */
         of_put(SND_WORD, snd_pref);
-        if (!txing) rf_tune();
+        rf_tune();
         break;
     case MI_CHIP:                                  /* 8.4c: only where the chip reads 4819: its own set-up, or the one
                                                       of 8.4; the chip is started again. Nothing to choose on a 4829. */
@@ -4494,28 +3895,16 @@ static void menu_change(uint32_t more)
         if (mode != M_FM)
             rf_tune();
         break;
-    case MI_BEEP:                                  /* 9.0: Off, Keys, Talk (permit tone), Both */
-        beep_m = (uint8_t)((beep_m + (more ? 1u : 3u)) & 3u);
+    case MI_BEEP:                                  /* key beep: Off or On */
+        beep_m = (uint8_t)((beep_m ^ 1u) & 1u);
         of_put(BEEP_WORD, beep_m + 1u);
         break;
-    case MI_DCSI:                                  /* 9.0: DCS codes sent as they are, or inverted (D023I and so on) */
+    case MI_DCSI:                                  /* 9.0: DCS polarity: normal, or inverted (D023I and so on) */
         dcs_inv ^= 1u;
         of_put(DCSI_WORD, dcs_inv + 1u);
         if (mode != M_FM)
             rf_tune();
         break;
-    case MI_TAIL:
-        tail_on ^= 1u;
-        if (mode != M_FM)
-            rf_tune();
-        break;
-    case MI_VOX:                                   /* Off, 1 (loud voice) ... 5 (soft voice) */
-        vox_lv = more ? (vox_lv < 5u ? vox_lv + 1u : 0) : (vox_lv ? vox_lv - 1u : 5u);
-        vox_hit = 0;
-        if (mode != M_FM)
-            rf_tune();
-        break;
-
     case MI_WX:
         wx_on ^= 1u;
         wx_f = 0;                                  /* the channel is chosen afresh */
@@ -4684,7 +4073,6 @@ static void moff_update(void)
    battery ADC, squelch level and threshold, decoded receive and transmit tone or code, and the chip's
    status and tone/code registers (0x0C, 0x68, 0x69, 0x6A, 0x51, 0x52, 0x67, 0x65, 0x63, 0x00, 0x10,
    0x78). Read only. */
-#if WX_HAS_TOOLS
 static void diag_tone(uint32_t at, uint32_t tone, uint32_t dcs)
 {
     if (dcs) {
@@ -4723,7 +4111,7 @@ static void diag_draw(void)
     uint32_t r0 = rf_read_up(0x00), r10 = rf_read_up(0x10), r0c = rf_read_up(0x0C), r68 = rf_read_up(0x68),
              r69 = rf_read_up(0x69), r6a = rf_read_up(0x6A), r51 = rf_read_up(0x51), r52 = rf_read_up(0x52),
              r78 = rf_read_up(0x78), r67 = rf_read_up(0x67), r65 = rf_read_up(0x65), r63 = rf_read_up(0x63);
-    uint32_t raw = r67 & 0x1FFu, sig = s_meter_value(raw), lv = s_of(sig), rt = rx_tone(), rd = rx_dcs(), tt = tx_tone(), td = cur_dcs();
+    uint32_t raw = r67 & 0x1FFu, sig = s_meter_value(raw), lv = s_of(sig), rt = rx_tone(), rd = rx_dcs();
 
     ln_clear(29);                                  /* firmware and radio chip version / set-up */
     ln_str(0, "FW " FW_VER FW_TAG "  chip ");
@@ -4808,9 +4196,9 @@ static void diag_draw(void)
     ln_str(18, "th "); ln_num(21, sq_fac ? sq_op : SQ_TH, 3, ' ');
     diag_put(126, C_TEXT);
 
-    ln_clear(29);                                  /* receive and transmit tone or code */
+    ln_clear(29);                                  /* received and declared tone or code */
     ln_str(0, "RX"); diag_tone(3, rt, rd);
-    ln_str(11, "TX"); diag_tone(14, tt, td);
+    ln_str(11, "SET"); diag_tone(15, disp_tone(), chan_dcs());
     if (rt || rd)
         ln_str(21, "TSQ");
     diag_put(158, C_TEXT);
@@ -4847,7 +4235,6 @@ static void diag_update(void)
 {
     diag_draw();
 }
-#endif
 
 /* Settings > Tone (the VFO's): # jumps between the tones and the DCS codes; digits type one directly:
    a tone in tenths of Hz ("885" = 88.5, "1000" = 100.0), a DCS code by its three digits ("023"). */
@@ -4857,7 +4244,7 @@ static void diag_update(void)
    Types the offset for the channel in use (kept for that channel: every repeater keeps its own) or for
    the VFO. Digits: kHz (600, 5000, 1600 ...). Up: plus, down: minus. OK saves, # goes back to the
    channel list's shift (VFO: no offset), back deletes a digit and leaves when there is nothing typed.
-   The transmit rules still apply to the frequency that results; the screen shows it before saving. */
+   The screen shows both frequencies before saving. */
 static uint32_t of_i, of_val, of_neg, of_typed, of_from;
 
 static void of_put(uint32_t i, uint32_t v)          /* v: kHz + 0x8000, or 0xFFFF for none */
@@ -4926,8 +4313,6 @@ static void of_fline(uint32_t y, const char *what, uint32_t f, uint32_t color)
     ln_num(3, mhz, 3, ' ');
     ln[6] = '.';
     ln_num(7, udiv(r, 10, &r), 4, '0');
-    if (color == C_RED)
-        ln_str(11, "  no TX");
     lcd_rect(20, y, 200, 18, C_TILE);
     text_c(&F_S8, y, ln, color, C_TILE);
 }
@@ -4936,12 +4321,11 @@ static void of_draw_val(void)
 {
     char b[10];
     uint32_t f = freq + (uint32_t)of_now();
-    uint32_t ok = tx_band_ok(f) && !(of_i < OF_VFO && (CH(of_i).flags & CH_NOTX));
     of_fmt(b, of_now());
     lcd_rect(20, 96, 200, 30, C_TILE);
     text_c(&F_MED, 98, b, of_typed ? C_TEXT : C_ACCENT, C_TILE);
     of_fline(132, "RX ", freq, C_DIM);
-    of_fline(152, "TX ", f, ok ? C_GREEN : C_RED);
+    of_fline(152, "IN ", f, C_CYAN);                 /* where reverse listens: the repeater input */
 }
 
 static void of_draw(void)
@@ -5871,7 +5255,6 @@ static void gps_open(void)
 }
 
 /* ---- range scanner: sweep a band over and over and keep a list of where signals were found ------- */
-#if WX_HAS_RANGE
 static const struct { char name[8]; uint32_t lo, hi; uint16_t step; } bands[] = {
     {"2 m", 14400000, 14800000, 1250}, {"70 cm", 44000000, 45000000, 2500}, {"GMRS", 46255000, 46272500, 1250},
     {"MURS", 15182000, 15460000, 1250}, {"Marine", 15600000, 15740000, 2500}, {"Air", 11800000, 13700000, 2500},
@@ -5998,7 +5381,6 @@ static void rg_key(uint32_t k)
         home_draw();
     }
 }
-#endif
 
 static uint32_t isqrt(uint32_t n)
 {
@@ -6239,320 +5621,12 @@ static void rp_key(uint32_t k)
     }
 }
 
-/* ---- speech: a very small formant voice ------------------------------------------------------------
-   Text is turned into phonemes with a short word list and letter rules, and each phoneme into sound:
-   three sine waves at its formant frequencies, restarted at every pulse of the voice and fading through
-   the pulse, plus hiss for the noisy sounds. 8000 samples a second go to tts_out(), -127..127. */
+/* ---- tone output: one sine table and the timer 1 sample writer --------------------------------------
+   Used for the start-up jingle, the clock alarm, the weather chime and key beep. The formant speech
+   generator of the main firmware is removed. 8000 samples a second go to spk_out(), -127..127. */
 static const int8_t tts_sin[256] = {0,3,6,9,12,16,19,22,25,28,31,34,37,40,43,46,49,51,54,57,60,63,65,68,71,73,76,78,81,83,85,88,90,92,94,96,98,100,102,104,106,107,109,111,112,113,115,116,117,118,120,121,122,122,123,124,125,125,126,126,126,127,127,127,127,127,127,127,126,126,126,125,125,124,123,122,122,121,120,118,117,116,115,113,112,111,109,107,106,104,102,100,98,96,94,92,90,88,85,83,81,78,76,73,71,68,65,63,60,57,54,51,49,46,43,40,37,34,31,28,25,22,19,16,12,9,6,3,0,-3,-6,-9,-12,-16,-19,-22,-25,-28,-31,-34,-37,-40,-43,-46,-49,-51,-54,-57,-60,-63,-65,-68,-71,-73,-76,-78,-81,-83,-85,-88,-90,-92,-94,-96,-98,-100,-102,-104,-106,-107,-109,-111,-112,-113,-115,-116,-117,-118,-120,-121,-122,-122,-123,-124,-125,-125,-126,-126,-126,-127,-127,-127,-127,-127,-127,-127,-126,-126,-126,-125,-125,-124,-123,-122,-122,-121,-120,-118,-117,-116,-115,-113,-112,-111,-109,-107,-106,-104,-102,-100,-98,-96,-94,-92,-90,-88,-85,-83,-81,-78,-76,-73,-71,-68,-65,-63,-60,-57,-54,-51,-49,-46,-43,-40,-37,-34,-31,-28,-25,-22,-19,-16,-12,-9,-6,-3};
-enum { K_VOICED = 1, K_HISS_S = 2, K_HISS_SH = 4, K_HISS_LOW = 6, K_HISSMASK = 6, K_STOP = 8, K_SILENT = 16 };
-typedef struct { char code; uint8_t f1, f2, f3, a12, a3n, dur, kind; } Phon;   /* formants in units of 16 Hz; dur in 5 ms */
-static const Phon phons[] = {
-    /* vowels */
-    {'i', 17, 143, 188, 0xF8, 0x50, 24, K_VOICED}, {'I', 24, 124, 159, 0xF9, 0x50, 16, K_VOICED},
-    {'e', 33, 115, 155, 0xFA, 0x50, 18, K_VOICED}, {'a', 41, 108, 151, 0xFA, 0x50, 22, K_VOICED},
-    {'A', 46, 68, 153, 0xFC, 0x40, 24, K_VOICED},  {'O', 36, 53, 151, 0xFC, 0x30, 24, K_VOICED},
-    {'U', 28, 64, 140, 0xFA, 0x30, 16, K_VOICED},  {'u', 19, 54, 140, 0xF9, 0x30, 22, K_VOICED},
-    {'^', 40, 74, 149, 0xFB, 0x40, 16, K_VOICED},  {'R', 31, 84, 106, 0xFB, 0x60, 22, K_VOICED},
-    /* glides, liquids, nasals */
-    {'w', 19, 38, 138, 0xB6, 0x20, 12, K_VOICED},  {'y', 16, 129, 189, 0xB6, 0x40, 12, K_VOICED},
-    {'r', 19, 66, 86, 0xB8, 0x50, 13, K_VOICED},   {'l', 23, 81, 169, 0xB6, 0x30, 13, K_VOICED},
-    {'m', 17, 63, 138, 0x93, 0x10, 14, K_VOICED},  {'n', 17, 106, 163, 0x93, 0x20, 14, K_VOICED},
-    {'N', 17, 144, 172, 0x93, 0x20, 15, K_VOICED},
-    /* fricatives: the low nibble of a3n is the hiss level */
-    {'s', 20, 100, 160, 0x00, 0x0B, 20, K_HISS_S}, {'S', 20, 110, 160, 0x00, 0x0C, 20, K_HISS_SH},
-    {'f', 20, 80, 150, 0x00, 0x04, 18, 0},         {'T', 20, 90, 160, 0x00, 0x03, 18, 0},
-    {'h', 30, 90, 150, 0x00, 0x04, 12, K_HISS_LOW},
-    {'z', 15, 87, 158, 0x62, 0x17, 16, K_VOICED | K_HISS_S}, {'Z', 15, 110, 150, 0x62, 0x18, 16, K_VOICED | K_HISS_SH},
-    {'v', 14, 69, 130, 0x72, 0x12, 14, K_VOICED},  {'D', 19, 88, 158, 0x72, 0x12, 12, K_VOICED},
-    /* stops: dur is the closed time; the burst follows */
-    {'p', 20, 60, 140, 0x00, 0x09, 12, K_STOP | K_HISS_LOW}, {'t', 20, 110, 170, 0x00, 0x0C, 12, K_STOP | K_HISS_S},
-    {'k', 20, 110, 130, 0x00, 0x0B, 13, K_STOP | K_HISS_SH},
-    {'b', 14, 60, 140, 0x30, 0x06, 9, K_STOP | K_VOICED | K_HISS_LOW}, {'d', 14, 106, 163, 0x30, 0x08, 9, K_STOP | K_VOICED | K_HISS_S},
-    {'g', 14, 120, 130, 0x30, 0x07, 9, K_STOP | K_VOICED | K_HISS_SH},
-    {' ', 30, 90, 150, 0x00, 0x00, 14, K_SILENT},  {',', 30, 90, 150, 0x00, 0x00, 50, K_SILENT},
-};
-#define NPHON (sizeof phons / sizeof phons[0])
-
-static void tts_out(int32_t s);
-
-static struct { int32_t f[3], a[3], na, lift, tlift; uint32_t ph[3], gt, period, lfsr, frames, stress, question; int32_t w1, w2; } ts;
-
-static void tts_frames(const Phon *p, uint32_t frames, uint32_t voiced, uint32_t noise, uint32_t color)
-{
-    int32_t tf[3], ta[3], tn = (int32_t)noise * 16;
-    tf[0] = p->f1 * 16; tf[1] = p->f2 * 16; tf[2] = p->f3 * 16;
-    ta[0] = voiced ? (p->a12 >> 4) * 16 : 0; ta[1] = voiced ? (p->a12 & 15) * 16 : 0; ta[2] = voiced ? (p->a3n >> 4) * 16 : 0;
-    while (frames--) {
-        uint32_t st[3];
-        for (uint32_t i = 0; i < 3; i++) {             /* glide towards this sound */
-            ts.f[i] += (tf[i] - ts.f[i]) / 4;
-            ts.a[i] += (ta[i] - ts.a[i]) / 2;
-            st[i] = ((uint32_t)ts.f[i] * 8389u) >> 10;
-        }
-        ts.na += (tn - ts.na) / 2;
-        ts.lift += ((ts.tlift - ts.lift) * 85) >> 8;
-        {
-            int32_t per = 62 + (int32_t)(ts.frames >> 4);    /* the voice falls slowly through the phrase */
-            if (per > 80) per = 80;
-            per -= ts.lift;
-            per += (int32_t)((ts.lfsr >> 3) & 1u);           /* a little unevenness, as a real voice has */
-            ts.period = (uint32_t)(per < 48 ? 48 : per);
-        }
-        ts.frames++;
-        for (uint32_t n = 0; n < 40; n++) {
-            int32_t env, s, w, c;
-            if (++ts.gt >= ts.period) {
-                ts.gt = 0;
-                ts.ph[0] = ts.ph[1] = ts.ph[2] = 0;
-            }
-            env = 255 - (int32_t)ts.gt * 3;
-            if (env < 40) env = 40;
-            s = ts.a[0] * tts_sin[(ts.ph[0] >> 8) & 255] + ts.a[1] * tts_sin[(ts.ph[1] >> 8) & 255] + ts.a[2] * tts_sin[(ts.ph[2] >> 8) & 255];
-            ts.ph[0] += st[0]; ts.ph[1] += st[1]; ts.ph[2] += st[2];
-            s = ((s >> 6) * env) >> 11;
-            ts.lfsr = (ts.lfsr >> 1) ^ ((0u - (ts.lfsr & 1u)) & 0xB400u);
-            w = (ts.lfsr & 1u) ? 40 : -40;
-            c = color == K_HISS_S ? w - ts.w1 : color == K_HISS_SH ? w - ts.w2 : color == K_HISS_LOW ? (w + ts.w1) : w;
-            ts.w2 = ts.w1;
-            ts.w1 = w;
-            s += (c * ts.na) >> 8;
-            tts_out(s > 127 ? 127 : s < -127 ? -127 : s);
-        }
-    }
-}
-
-static void tts_phon(char code)
-{
-    const Phon *p = 0;
-#ifdef TTS_TRACE
-    putchar(code);
-#endif
-    for (uint32_t i = 0; i < NPHON; i++)
-        if (phons[i].code == code)
-            p = &phons[i];
-    if (!p)
-        return;
-    if (p->kind & K_SILENT) {
-        tts_frames(p, p->dur, 0, 0, 0);
-        if (code == ',') {
-            ts.frames = 0;
-            ts.tlift = 0;
-        }
-    } else if (p->kind & K_STOP) {
-        tts_frames(p, p->dur, 0, 0, 0);                                    /* closed */
-        tts_frames(p, 3, 0, p->a3n & 15u, p->kind & K_HISSMASK);           /* burst */
-        if (!(p->kind & K_VOICED))
-            tts_frames(p, 5, 0, 3, 0);                                     /* breath after p, t, k */
-    } else {
-        uint32_t d = p->dur + (p->dur >> 1);
-        if ((p->a12 & 0xF0u) >= 0xF0u) {          /* a vowel: the first in a word is lifted and a bit longer */
-            if (ts.stress) {
-                ts.tlift = 9;
-                d += p->dur >> 2;
-                ts.stress = 0;
-            } else
-                ts.tlift = ts.question ? ts.tlift + 4 : 0;
-        } else if (!ts.question)
-            ts.tlift = ts.tlift > 2 ? ts.tlift - 2 : 0;
-        tts_frames(p, d, p->kind & K_VOICED, p->a3n & 15u, p->kind & K_HISSMASK);
-    }
-}
-
-/* ---- text to phonemes ---- */
-/* word=phonemes, separated by '|' */
-static const char tts_words[] =
-    "THE=D^|A=^|TO=tu|DO=du|OF=^v|YOU=yu|YOUR=yOr|ARE=Ar|WAS=w^z|WERE=wR|HAVE=hav|HAS=haz|IS=Iz|HIS=hIz|AS=az|"
-    "I=Ai|HI=hAi|WHAT=w^t|WHO=hu|THEY=Dei|THEIR=Der|THERE=Der|WHERE=wer|THIS=DIs|THAT=Dat|THEN=Den|THEM=Dem|"
-    "THAN=Dan|WITH=wIT|ONE=w^n|TWO=tu|FOUR=fOr|EIGHT=eit|COME=k^m|SOME=s^m|DONE=d^n|GONE=gOn|SAID=sed|"
-    "OK=Oukei|OKAY=Oukei|HEY=hei|GET=get|GIVE=gIv|GOOD=gUd|LOOK=lUk|BOOK=bUk|PUT=pUt|COULD=kUd|WOULD=wUd|"
-    "SHOULD=SUd|ANY=eni|MANY=meni|BEEN=bIn|DOES=d^z|RADIO=reidiOu|OVER=OuvR|COPY=kApi|ROGER=rAJR|HERE=hir|"
-    "NOW=nAu|HOW=hAu|KNOW=nOu|ME=mi|WE=wi|HE=hi|BE=bi|SHE=Si|CALL=kOl|HELLO=helOu|WANT=wAnt|LOVE=l^v|"
-    "WATER=wOtR|WORK=wRk|WORD=wRd|TEST=test|PING=pIN|UP=^p|US=^s|OUT=Aut|ABOUT=^bAut|OUR=AuR|GREAT=greit|"
-    "READY=redi|LATER=leitR|TODAY=tudei|MOVE=muv|SURE=SUr|ONLY=Ounli|VERY=veri|PEOPLE=pip^l|BECAUSE=bIkOz|"
-    "0=zIrOu|1=w^n|2=tu|3=Tri|4=fOr|5=fAiv|6=sIks|7=sev^n|8=eit|9=nAin|";
-/* how each letter is named, A to Z */
-static const char tts_names[] = "ei|bi|si|di|i|ef|Ji|eiC|Ai|Jei|kei|el|em|en|Ou|pi|kyu|Ar|es|ti|yu|vi|d^b^lyu|eks|wAi|zi|";
-/* letter groups, longest first where they share a start; '$' = only at the end of a word, '^' = only at the start */
-static const char tts_rules[] =
-    "TION=S^n|SION=Z^n|OUGH=O|AUGH=O|EIGH=ei|OULD=Ud|IGH=Ai|TCH=C|DGE=J|ALL=Ol|ALK=Ok|OLD=Ould|ING$=IN|IND$=Aind|"
-    "ILD$=Aild|^KN=n|^WR=r|NG=N|NK=Nk|TH=T|SH=S|CH=C|PH=f|WH=w|CK=k|QU=kw|GH=|EE=i|EA=i|OO=u|OU=Au|OW$=Ou|OW=Au|"
-    "AI=ei|AY=ei|OA=Ou|OI=Oi|OY=Oi|AU=O|AW=O|EW=yu|IE=i|EY=i|UE=u|AR=Ar|OR=Or|ER=R|IR=R|UR=R|ED$=d|ES$=z|LE$=^l|"
-    "BB=b|CC=k|DD=d|FF=f|GG=g|LL=l|MM=m|NN=n|PP=p|RR=r|SS=s|TT=t|ZZ=z|"
-    "A$=^|O$=Ou|A=a|B=b|D=d|E=e|F=f|H=h|I=I|J=J|K=k|L=l|M=m|N=n|O=A|P=p|Q=k|R=r|S=s|T=t|U=^|V=v|W=w|X=ks|Z=z|";
-
-static void tts_emit(const char *p)                    /* phoneme letters up to '|'; C and J are two sounds each */
-{
-    for (; *p && *p != '|'; p++) {
-        if (*p == 'C') { tts_phon('t'); tts_frames(&phons[18], 12, 0, 12, K_HISS_SH); }
-        else if (*p == 'J') { tts_phon('d'); tts_frames(&phons[23], 10, 1, 8, K_HISS_SH); }
-        else tts_phon(*p);
-    }
-}
-
-static uint32_t tts_vowel(char c)
-{
-    return c == 'A' || c == 'E' || c == 'I' || c == 'O' || c == 'U' || c == 'Y';
-}
-
-/* Finds key (n characters) in a "key=value|" table; returns the value or 0. */
-static const char *tts_find(const char *tab, const char *key, uint32_t n)
-{
-    while (*tab) {
-        uint32_t i = 0;
-        while (i < n && tab[i] == key[i])
-            i++;
-        if (i == n && tab[n] == '=')
-            return tab + n + 1;
-        while (*tab && *tab != '|')
-            tab++;
-        if (*tab)
-            tab++;
-    }
-    return 0;
-}
-
-static void tts_word(const char *w, uint32_t n, uint32_t spell)
-{
-    ts.stress = 1;
-    const char *v = tts_find(tts_words, w, n);
-    uint32_t vowels = 0, i;
-    if (v && !spell) {
-        tts_emit(v);
-        return;
-    }
-    for (i = 0; i < n; i++)
-        vowels += tts_vowel(w[i]);
-    if (spell || !vowels || n == 1 || (w[0] >= '0' && w[0] <= '9')) {       /* no vowel, or a number: say each character */
-        for (i = 0; i < n; i++) {
-            if (w[i] >= 'A' && w[i] <= 'Z') {
-                const char *p = tts_names;
-                for (uint32_t k = (uint32_t)(w[i] - 'A'); k; p++)
-                    if (*p == '|')
-                        k--;
-                tts_emit(p);
-            } else if ((v = tts_find(tts_words, w + i, 1)))
-                tts_emit(v);
-            tts_frames(&phons[32], 6, 0, 0, 0);
-        }
-        return;
-    }
-    for (i = 0; i < n;) {
-        char c = w[i];
-        const char *r;
-        uint32_t last = n - 1u, done = 0;
-        /* vowel, one consonant, E at the end: the vowel says its name and the E is silent */
-        if (i + 2u == last && w[last] == 'E' && tts_vowel(c) && c != 'Y' && !tts_vowel(w[i + 1]) && (i == 0 || !tts_vowel(w[i - 1]))) {
-            tts_emit(c == 'A' ? "ei" : c == 'E' ? "i" : c == 'I' ? "Ai" : c == 'O' ? "Ou" : "yu");
-            i++;
-            continue;
-        }
-        if (c == 'E' && i == last && i) {                          /* a last E is silent unless it is the only vowel */
-            if (vowels == 1) tts_emit("i");
-            i++;
-            continue;
-        }
-        if (c == 'Y') {
-            tts_emit(i == 0 ? "y" : i == last ? (vowels == 1 ? "Ai" : "i") : "I");
-            i++;
-            continue;
-        }
-        if ((c == 'C' || c == 'G') && i < last && (w[i + 1] == 'E' || w[i + 1] == 'I' || w[i + 1] == 'Y') && !(c == 'C' && w[i + 1] == 'K')) {
-            tts_emit(c == 'C' ? "s" : "J");
-            i++;
-            continue;
-        }
-        if (c == 'C' || c == 'G') {
-            if (!(i < last && (w[i + 1] == 'H' || w[i + 1] == 'K' || (c == 'C' && w[i + 1] == 'C') || (c == 'G' && w[i + 1] == 'G')))) {
-                tts_emit(c == 'C' ? "k" : "g");
-                i++;
-                continue;
-            }
-        }
-        if (c == 'S' && i == last && i && w[i - 1] != 'S' && w[i - 1] != 'T' && w[i - 1] != 'K' && w[i - 1] != 'P' && w[i - 1] != 'F') {
-            tts_emit("z");
-            i++;
-            continue;
-        }
-        for (r = tts_rules; *r && !done;) {
-            uint32_t start = *r == '^', k = 0;
-            const char *q = r + start;
-            while (q[k] != '=' && q[k] != '$' && i + k < n && q[k] == w[i + k])
-                k++;
-            if (k && (q[k] == '=' || (q[k] == '$' && i + k == n)) && (!start || i == 0) && (q[k] != '$' || i + k == n)) {
-                tts_emit(q + k + (q[k] == '$' ? 2 : 1));
-                i += k;
-                done = 1;
-            }
-            while (*r && *r != '|')
-                r++;
-            if (*r)
-                r++;
-        }
-        if (!done)
-            i++;
-    }
-}
-
-/* Speak n characters of text (letters in either case, digits, spaces, punctuation). */
-static void tts_say(const char *s, uint32_t n)
-{
-    char w[16];
-    uint32_t k = 0, mixed = 0;
-    ts.frames = 0;
-    ts.lfsr = 0xACE1u;
-    ts.f[0] = 500; ts.f[1] = 1500; ts.f[2] = 2500;
-    ts.a[0] = ts.a[1] = ts.a[2] = ts.na = 0;
-    ts.lift = ts.tlift = 0;
-    ts.question = 0;
-    for (uint32_t i = 0; i < n; i++)
-        if (s[i] == '?')
-            ts.question = 1;
-    for (uint32_t i = 0; i <= n; i++) {
-        char c = i < n ? s[i] : ' ';
-        if (c >= 'a' && c <= 'z')
-            c = (char)(c - 32);
-        if (((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) && k < 15u) {
-            if (k && ((w[k - 1] <= '9') != (c <= '9'))) {          /* letters and digits are separate words */
-                tts_word(w, k, 1);
-                k = 0;
-                mixed = 1;
-            }
-            w[k++] = c;
-            continue;
-        }
-        if (k) {
-            tts_word(w, k, mixed);
-            k = 0;
-        }
-        mixed = 0;
-        tts_phon(c == ' ' || c == '-' || c == '/' ? ' ' : ',');
-    }
-    tts_frames(&phons[32], 8, 0, 0, 0);
-}
-
-/* The sound goes out the way the factory's voice prompts did (set-up at 0x0800CD40, start at 0x0800CEB0):
-   timer 1 channel 4 on PA11 as a 48 kHz pulse train of 2000 steps, a new width every sixth pulse = 8000
-   samples a second; the radio chip is switched off meanwhile (register 0x30 = 0) and the speaker amplifier on.
-   Not yet heard on the radio. */
 #define TIM1_BASE 0x40012C00u
 static uint32_t tts_dead;
-static void tts_out(int32_t s)
-{
-    uint32_t n = 0;
-    if (tts_dead)                                  /* the timer never ticked: give up quietly, no freeze */
-        return;
-    while (!(R32(TIM1_BASE + 0x10) & 1u))
-        if (++n > 20000u) {
-            tts_dead = 1;
-            return;
-        }
-    R32(TIM1_BASE + 0x10) = 0;
-    R32(TIM1_BASE + 0x40) = (uint32_t)(1000 + s * 7);
-}
-
-static void vc_check(void);
-static void vc_report(void);
-static void vc_say(const char *s, uint32_t n);
 static void spk_setup(uint32_t arr, uint32_t mid, uint32_t prescale)
 {
     R32(0x40021018u) |= 1u << 11;                                 /* timer 1 clock */
@@ -6608,31 +5682,16 @@ static void msg_chime(void)                        /* new-message sound: two qui
     stu_play(nt[0], 6, 0xB8, stu_nc);
     spk_end();
 }
-static void beep_out(uint32_t talk)                /* a key beep, or the talk permit chirp before transmitting */
+static void beep_out(void)                         /* the key beep */
 {
     if (is_open)
         squelch(0);
     rf_write(0x30, 0x0000);
     spk_begin(1999u, 1000u);
     tts_dead = 0;
-    boot_note(talk ? 988u : 1200u, talk ? 60u : 50u);   /* notes of 40 ms and more end on the envelope's fall */
-    if (talk)
-        boot_note(1480u, 80u);
+    boot_note(1200u, 50u);                         /* notes of 40 ms and more end on the envelope's fall */
     spk_end();
 }
-
-static void speak(const char *s, uint32_t n)
-{
-    if (is_open)
-        squelch(0);
-    rf_write(0x30, 0x0000);
-    spk_begin(1999u, 1000u);
-    tts_dead = 0;
-    tts_say(s, n);
-    spk_end();
-}
-
-
 /* ---- the second memory chip (serial flash) --------------------------------------------------------
    As the factory firmware uses it: SPI1 on PA5 (clock), PA6 (data in), PA7 (data out), chip select PA8,
    standard commands (03 read, 9F identity, 05/35/15 status). The factory keeps per-radio calibration
@@ -6820,189 +5879,6 @@ __attribute__((unused)) static void xf_report(void)
     }
 }
 
-
-/* ---- recorded voice in the memory chip --------------------------------------------------------------
-   Index at VC_INDEX: "UVV1", count (u32), sample rate (u32), 0; then count entries of 20 bytes sorted by
-   key: key[12] (zero padded; words in lower case, "LA".."LZ" letters, "D0".."D9" digits), address (u32),
-   number of samples (u32). Sounds are IMA ADPCM, 4 bits a sample, low nibble first, starting from 0. */
-#define VC_INDEX 0x167000u
-static const uint16_t ima_step[89] = { 7,8,9,10,11,12,13,14,16,17,19,21,23,25,28,31,34,37,41,45,50,55,60,66,73,80,88,97,107,118,130,143,157,173,190,209,230,253,279,307,337,371,408,449,494,544,598,658,724,796,876,963,1060,1166,1282,1411,1552,1707,1878,2066,2272,2499,2749,3024,3327,3660,4026,4428,4871,5358,5894,6484,7132,7845,8630,9493,10442,11487,12635,13899,15289,16818,18500,20350,22385,24623,27086,29794,32767 };
-static const int8_t ima_idx[8] = { -1, -1, -1, -1, 2, 4, 6, 8 };
-
-__attribute__((unused)) static void vc_check(void)
-{
-    uint8_t h[12];
-    uint32_t r, rate;
-    vc_n = 0;
-    if (!xf_ok)
-        return;
-    xf_read(VC_INDEX, h, 12);
-    rate = h[8] | (uint32_t)h[9] << 8 | (uint32_t)h[10] << 16;
-    if (h[0] == 'U' && h[1] == 'V' && h[2] == 'V' && h[3] == '1' && rate >= 4000u && rate <= 16000u) {
-        vc_n = h[4] | (uint32_t)h[5] << 8;
-        vc_arr = udiv(16000000u, rate, &r) - 1u;    /* timer: 96 MHz / (arr + 1) / 6 updates */
-    }
-}
-
-__attribute__((unused)) static uint32_t vc_find(const char *key, uint32_t *addr, uint32_t *ns)
-{
-    uint32_t lo = 0, hi = vc_n;
-    uint8_t e[20];
-    while (lo < hi) {
-        uint32_t mid = (lo + hi) >> 1;
-        int32_t c = 0;
-        xf_read(VC_INDEX + 16u + mid * 20u, e, 20);
-        for (uint32_t i = 0; i < 12 && !c; i++) {
-            c = (int32_t)(uint8_t)key[i] - (int32_t)e[i];
-            if (!key[i] && !e[i])
-                break;
-        }
-        if (!c) {
-            *addr = e[12] | (uint32_t)e[13] << 8 | (uint32_t)e[14] << 16 | (uint32_t)e[15] << 24;
-            *ns = e[16] | (uint32_t)e[17] << 8 | (uint32_t)e[18] << 16;
-            return 1;
-        }
-        if (c < 0)
-            hi = mid;
-        else
-            lo = mid + 1u;
-    }
-    return 0;
-}
-
-__attribute__((unused)) static void vc_sample(int32_t v)
-{
-    uint32_t n = 0;
-    if (tts_dead)
-        return;
-    while (!(R32(TIM1_BASE + 0x10) & 1u))
-        if (++n > 20000u) {
-            tts_dead = 1;
-            return;
-        }
-    R32(TIM1_BASE + 0x10) = 0;
-    R32(TIM1_BASE + 0x40) = (vc_arr >> 1) + (uint32_t)((v * (int32_t)(vc_arr * 15u >> 5)) >> 15);
-}
-
-__attribute__((unused)) static void vc_gap(uint32_t ms)
-{
-    for (uint32_t i = ms * 6u; i; i--)           /* about 6.5 samples a millisecond */
-        vc_sample(0);
-}
-
-__attribute__((unused)) static void vc_play(uint32_t addr, uint32_t ns)
-{
-    int32_t pred = 0, idx = 0;
-    uint32_t b = 0;
-    xf_cs(1);
-    xf_byte(0x03);
-    xf_byte(addr >> 16);
-    xf_byte(addr >> 8);
-    xf_byte(addr);
-    for (uint32_t i = 0; i < ns && !tts_dead; i++) {
-        uint32_t code, step;
-        int32_t dq;
-        if (!(i & 1u))
-            b = xf_byte(0xA5);
-        code = (i & 1u) ? b >> 4 : b & 15u;
-        step = ima_step[idx];
-        dq = (int32_t)(step >> 3);
-        if (code & 4u) dq += (int32_t)step;
-        if (code & 2u) dq += (int32_t)(step >> 1);
-        if (code & 1u) dq += (int32_t)(step >> 2);
-        pred += (code & 8u) ? -dq : dq;
-        if (pred > 32767) pred = 32767;
-        if (pred < -32768) pred = -32768;
-        idx += ima_idx[code & 7u];
-        if (idx < 0) idx = 0;
-        if (idx > 88) idx = 88;
-        vc_sample(pred);
-    }
-    xf_cs(0);
-}
-
-/* Say text with the recorded voice: known words whole, anything else letter by letter. */
-__attribute__((unused)) static void vc_say(const char *s, uint32_t n)
-{
-    char w[13];
-    uint32_t k = 0, addr, ns;
-    for (uint32_t i = 0; i <= n && !tts_dead; i++) {
-        char c = i < n ? s[i] : ' ';
-        if (c >= 'A' && c <= 'Z')
-            c = (char)(c + 32);
-        if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) {
-            if (k < 12u)
-                w[k++] = c;
-            continue;
-        }
-        if (k) {
-            w[k] = 0;
-            for (uint32_t j = k + 1u; j < 13u; j++)
-                w[j] = 0;
-            if (vc_find(w, &addr, &ns)) {
-                vc_play(addr, ns);
-                vc_gap(45);
-            } else {
-                for (uint32_t j = 0; j < k; j++) {
-                    char key[13];
-                    for (uint32_t z = 2; z < 13u; z++)
-                        key[z] = 0;
-                    key[0] = w[j] <= '9' ? 'D' : 'L';
-                    key[1] = w[j] <= '9' ? w[j] : (char)(w[j] - 32);
-                    if (vc_find(key, &addr, &ns)) {
-                        vc_play(addr, ns);
-                        vc_gap(30);
-                    }
-                }
-                vc_gap(40);
-            }
-            k = 0;
-        }
-        if (c == '.' || c == ',' || c == '?' || c == '!')
-            vc_gap(220);
-    }
-}
-
-
-
-/* Start-up report of the voice in the chip: lookups of a few words, and a check value of each area. */
-__attribute__((unused)) static void vc_report(void)
-{
-    static const char *const tw[5] = { "hello", "the", "zero", "LA", "D5" };
-    static const uint32_t area[1][2] = { { 0x167000u, 0x16AF58u } };
-    uint8_t b[64];
-    char key[13];
-    uint32_t addr, ns;
-    puts_("#vc n=");
-    put_hex(vc_n, 4);
-    for (uint32_t i = 0; i < 5; i++) {
-        uint32_t j = 0;
-        for (; tw[i][j]; j++) key[j] = tw[i][j];
-        for (; j < 13u; j++) key[j] = 0;
-        put(' ');
-        puts_(tw[i]);
-        put('=');
-        put_hex(vc_find(key, &addr, &ns) ? addr : 0xFFFFFFu, 6);
-    }
-    eol();
-    for (uint32_t i = 0; i < 1; i++) {
-        uint32_t c = 0;
-        for (uint32_t a = area[i][0]; a < area[i][1]; a += 64u) {
-            uint32_t m = area[i][1] - a < 64u ? area[i][1] - a : 64u;
-            xf_read(a, b, m);
-            for (uint32_t k = 0; k < m; k++) {
-                c ^= (uint32_t)b[k] << 8;
-                for (uint32_t q = 0; q < 8; q++)
-                    c = (c & 0x8000u) ? ((c << 1) ^ 0x1021u) : (c << 1);
-            }
-        }
-        puts_("#vc area ");
-        put_hex(area[i][0], 6);
-        put('=');
-        put_hex(c & 0xFFFFu, 4);
-        eol();
-    }
-}
 
 /* ---- loading the voice into the memory chip, from the voice page over the cable ----------------------
    The page sends frames  5A A5 cmd addr(3) len(2) data crc(2)  (CRC16/XMODEM over cmd..data); the radio
@@ -7248,239 +6124,15 @@ static uint32_t lk_run(uint32_t how)                /* 0: from Tools, by cable; 
     return frames;
 }
 
-/* ---- TEXT: short messages between radios with the radio chip's own data modem ----------------------
-   Made to work with a TEXT app written for the Baofeng AR-5RM:
-   the same modem registers (450 baud direct FM, 4-byte sync 30 72 57 6C), the same 32-byte packet
-   (B5, sender, message number, part<<4 | parts, 25 characters, checksum from 0x5A, 55 55; all XORed
-   with the same fixed sequence), and the same call and response: a message is repeated until the
-   other radio confirms it, up to eight tries. Messages are kept only until the radio is switched off. */
-#define T_CHARS 25u
-#define T_MAX 50u
-#define T_LOG 5u
-#define T_F F0_SML
-enum { TS_NONE, TS_GOT, TS_SENDING, TS_OK, TS_FAIL };
-static struct { uint8_t st, len; char t[T_MAX]; } tlog[T_LOG];
-static uint8_t t_comp[T_MAX], t_out[T_MAX], t_rx[32], t_join[T_MAX];
+/* ---- Caller ID (MDC1200) and DTMF receive ---------------------------------------------------------
+   Receive-only decoder.  The radio chip's data modem decodes MDC1200 (1200 bit/s FSK) for the Caller ID
+   setting; the chip's DTMF detector reports digits.  Both run in the background on the home screen.  The
+   FSK modem is shared, so DTMF decode is off while Caller ID is on.  Nothing is transmitted. */
+static uint8_t t_rx[32];
 static uint16_t t_saved[10];
 static const uint8_t t_regs[10] = { 0x58, 0x59, 0x5A, 0x5B, 0x5C, 0x5D, 0x5E, 0x70, 0x72, 0x2B };
-__attribute__((unused)) static uint32_t t9_off;
-static uint32_t t9_n, t9_pick, t9_start;   /* word prediction is on unless t9_off */
-#define t9_on 0                               /* word prediction is switched off */
-static uint32_t t_clen, t_tapkey, t_tapi, t_tapleft, t_now, t_me, t_nextid, t_outlen, t_outid, t_pending, t_tries,
-    t_retry_at, t_lastbusy, t_reply_due, t_reply_at, t_reply_to, t_reply_id, t_rxact, t_rxi, t_join_act,
-    t_join_from, t_join_id, t_join_total, t_join_have, t_join_at, t_has_last, t_last_from, t_last_id, t_outslot,
-    t_can_tx, t_pings, t_note_left, t_armed, t_self, t_ntx, t_ndone, t_nsync, t_nok, t_nbad, t_say_due, t_say_slot;
-#define tx_plain tx_plain_
-static const char *t_note;
+static uint32_t t_rxact, t_rxi, t_armed;
 static const char t_taps[10][8] = { " 0", ".,?!-/1", "ABC2", "DEF3", "GHI4", "JKL5", "MNO6", "PQRS7", "TUV8", "WXYZ9" };
-
-/* Messages, iPhone style: received in grey on the left, sent in blue on the right, "Delivered" under the
-   newest one sent, "Not Delivered" in red under any that failed. Newest at the bottom. */
-#define TX_RECV 0x39E7u
-#define TX_WAIT 0x4B5Fu
-static void t_draw_msgs(void)
-{
-    int32_t y = 234;
-    uint32_t last = T_LOG;
-    if (in_menu != SCR_TEXT)                       /* listening in the background from home: no drawing */
-        return;
-    for (uint32_t i = 0; i < T_LOG; i++)
-        if (tlog[i].st && tlog[i].st != TS_GOT)
-            last = i;
-    lcd_rect(0, 78, WIDTH, 158, C_BG);
-    for (int32_t i = (int32_t)T_LOG - 1; i >= 0; i--) {
-        uint32_t st = tlog[i].st, n = tlog[i].len, lines, w, h, x, bg;
-        const char *cap = st == TS_FAIL ? "! Not Delivered" : (uint32_t)i == last ? (st == TS_OK ? "Delivered" : "Sending...") : 0;
-        if (!st || !n)
-            continue;
-        if (cap) {
-            y -= 16;
-            if (y < 80)
-                break;
-            text(&F_S8, 228u - slen(cap) * 8u, (uint32_t)y, cap, st == TS_FAIL ? C_RED : C_DIM, C_BG);
-        }
-        lines = n > T_CHARS ? 2u : 1u;
-        w = (n > T_CHARS ? T_CHARS : n) * 8u + 16u;
-        h = lines * 17u + 10u;
-        y -= (int32_t)h;
-        if (y < 80)
-            break;
-        x = st == TS_GOT ? 10u : 230u - w;
-        bg = st == TS_GOT ? TX_RECV : st == TS_SENDING ? TX_WAIT : C_BLUE;
-        rbox(x, (uint32_t)y, w, h, bg);
-        if (st == TS_GOT) lcd_rect(6, (uint32_t)y + h - 7u, 6, 5, bg);             /* the little tail */
-        else lcd_rect(228, (uint32_t)y + h - 7u, 6, 5, bg);
-        for (uint32_t row = 0; row < lines; row++) {
-            uint32_t j = 0;
-            ln_clear(26);
-            for (; j < T_CHARS && row * T_CHARS + j < n; j++)
-                ln[j] = tlog[i].t[row * T_CHARS + j];
-            ln[j] = 0;                             /* no padding: the bubble is only as wide as the words */
-            text(&T_F, x + 8u, (uint32_t)y + 5u + row * 17u, ln, C_TEXT, bg);
-        }
-        y -= 6;
-    }
-}
-
-static void t_draw_comp(void)                      /* the typing pill and the round send button */
-{
-    uint32_t from = t_clen > 21u ? t_clen - 21u : 0, n = 0;
-    if (in_menu != SCR_TEXT)
-        return;
-    rcard(8, 256, 192, 34, 0x4208u);
-    rcard(9, 257, 190, 32, C_BG);
-    if (!t_clen)
-        text(&F_S8, 22, 264, "Text, or OK = position", 0x7BEFu, C_BG);
-    else {
-        ln_clear(24);
-        for (uint32_t i = from; i < t_clen; i++)
-            ln[n++] = (char)t_comp[i];
-        ln[n++] = '_';
-        ln[n] = 0;
-        text(&T_F, 20, 264, ln, C_TEXT, C_BG);
-    }
-    half_disc(219, 273, 14, t_clen ? C_BLUE : 0x4208u, 1);
-    for (uint32_t i = 0; i < 6u; i++)              /* the arrow */
-        lcd_rect(219u - i, 265u + i, 2u * i + 1u, 1, C_TEXT);
-    lcd_rect(218, 270, 3, 11, C_TEXT);
-}
-
-static void t_frame(void)                          /* header: back, the round picture with initials, the name */
-{
-    uint32_t c = mode == M_CH ? ch + 1u : chan_at(freq), k = 0, r, mhz;
-    const char *nm = c ? CH(c - 1u).name : "VFO";
-    char ini[3], b[24];
-    lcd_clear();
-    status_top(s_level());
-    text(&F_MED, 6, 30, "<", C_BLUE, C_BG);
-    half_disc(120, 40, 15, 0x6B6Du, 1);
-    ini[0] = nm[0];
-    ini[1] = ini[2] = 0;
-    for (uint32_t i = 1; nm[i]; i++)
-        if (nm[i] >= '0' && nm[i] <= '9') {
-            ini[1] = nm[i];
-            break;
-        }
-    if (!ini[1] && nm[1] && nm[1] != ' ')
-        ini[1] = nm[1];
-    text(&F_S8, ini[1] ? 112u : 116u, 32, ini, C_TEXT, 0x6B6Du);
-    for (uint32_t i = 0; nm[i] && i < 10u; i++)
-        b[k++] = nm[i];
-    b[k++] = ' ';
-    b[k++] = ' ';
-    mhz = udiv(freq, 100000, &r);                  /* r: what is left, in 10 Hz */
-    b[k++] = (char)('0' + udiv(mhz, 100, &mhz));
-    b[k++] = (char)('0' + udiv(mhz, 10, &mhz));
-    b[k++] = (char)('0' + mhz);
-    b[k++] = '.';
-    r = udiv(r, 10, &mhz);
-    b[k++] = (char)('0' + udiv(r, 1000, &r));
-    b[k++] = (char)('0' + udiv(r, 100, &r));
-    b[k++] = (char)('0' + udiv(r, 10, &r));
-    b[k++] = (char)('0' + r);
-    b[k] = 0;
-    text_c(&F_S8, 57, b, C_DIM, C_BG);
-    lcd_rect(0, 76, WIDTH, 1, 0x2104u);
-    text_c(&F_S8, 300, "OK:send #:del P1:clr P2:read", 0x7BEFu, C_BG);
-}
-
-static void nb_show(uint32_t slot)                 /* an iPhone-style banner on home for a new message */
-{
-    uint32_t n = tlog[slot].len, i;
-    rcard(6, 4, 228, 64, 0x2945u);
-    rbox(14, 12, 26, 26, C_PURP);
-    draw_icon(13, 15, 13, C_TEXT, C_PURP);
-    text(&F_S8, 48, 16, "MESSAGES", C_DIM, 0x2945u);
-    text(&F_S8, 202, 16, "now", C_DIM, 0x2945u);
-    ln_clear(26);
-    for (i = 0; i < 24u && i < n; i++)
-        ln[i] = tlog[slot].t[i];
-    if (n > 24u)
-        ln[21] = ln[22] = ln[23] = '.';
-    ln[i] = 0;
-    text(&F_S8, 14, 44, ln, C_TEXT, 0x2945u);
-    nb_left = 3000;                                /* about six seconds */
-}
-
-static void t_draw_note(void)
-{
-    uint32_t n;
-    if (in_menu != SCR_TEXT)                       /* listening in the background from home: no drawing */
-        return;
-    ln_clear(27);
-    if (t_note)
-        ln_str(0, t_note);
-    else if (t_pending) {
-        ln_str(0, "Sending, try");
-        ln[13] = (char)('0' + t_tries);
-        ln_str(15, "of 8");
-    } else if (!t_can_tx)
-        ln_str(0, "Receive only here");
-    for (n = 27; n && (ln[n - 1u] == ' ' || !ln[n - 1u]); n--)
-        ;
-    ln[n] = 0;
-    lcd_rect(0, 238, WIDTH, 17, C_BG);
-    text_c(&F_S8, 238, ln, C_DIM, C_BG);
-}
-
-static void t_set_note(const char *s)
-{
-    t_note = s;
-    t_note_left = 2500;
-    t_draw_note();
-}
-
-/* 8.5: OK with nothing typed sends where this radio is, as "@+040.71280,-074.00600". The radio that gets it
-   shows how far and which way that is from itself ("@ 1.2 mi NE"); one without a position shows it as sent. */
-static uint32_t pos_num(const uint8_t *s)          /* "sddd.ddddd" to 1/10000 minute of arc: the digits as one number, times 6 */
-{
-    uint32_t v = 0;
-    for (uint32_t i = 1; i < 10u; i++)
-        if (i != 4u)
-            v = v * 10u + (uint32_t)(s[i] - '0');
-    v *= 6u;
-    return s[0] == '-' ? 0u - v : v;
-}
-static uint32_t t_store(const uint8_t *s, uint32_t n, uint32_t st)
-{
-    uint32_t i;
-    if (st == TS_GOT && n == 22u && s[0] == '@' && s[5] == '.' && s[11] == ',' && rp_pos()) {
-        uint32_t b, r, d = geo(rp_lat, rp_lon, (int32_t)pos_num(s + 1), (int32_t)pos_num(s + 12), &b);
-        if (d) {
-            ln_clear(14);
-            ln_num(2, udiv(d, 100, &r), 3, ' ');
-            ln[5] = '.';
-            ln[6] = (char)('0' + udiv(r, 10, &r));
-            ln_str(8, "mi");
-            ln_str(11, wind8[udiv(b * 2u + 45u, 90, &r) & 7u]);
-            for (i = 0; ln[i + 2u] == ' '; i++)    /* "@ 1.2 mi NE": the @ goes right before the first digit */
-                ;
-            ln[i] = '@';
-            s = (const uint8_t *)ln + i;
-            for (n = 0; s[n + 1u] && !(s[n] == ' ' && s[n + 1u] == ' '); n++)
-                ;
-            if (s[n] != ' ')
-                n++;
-        }
-    }
-    for (i = 0; i < T_LOG && tlog[i].st; i++)
-        ;
-    if (i == T_LOG) {                              /* full: the oldest goes */
-        for (i = 0; i + 1 < T_LOG; i++) {
-            tlog[i].st = tlog[i + 1].st;
-            tlog[i].len = tlog[i + 1].len;
-            for (uint32_t j = 0; j < T_MAX; j++)
-                tlog[i].t[j] = tlog[i + 1].t[j];
-        }
-        t_outslot = t_outslot ? t_outslot - 1u : 99u;
-    }
-    tlog[i].st = (uint8_t)st;
-    tlog[i].len = (uint8_t)n;
-    for (uint32_t j = 0; j < n; j++)
-        tlog[i].t[j] = (char)s[j];
-    t_draw_msgs();
-    return i;
-}
 
 static void t_common(uint32_t size)
 {
@@ -7503,7 +6155,7 @@ static void t_rx_restart(void)
 
 static void t_modem_rx(void)
 {
-    t_mdc = cid && in_menu != SCR_TEXT;
+    t_mdc = cid;
     if (t_mdc) {                                   /* MDC1200: 1200 bit/s, the 4 last sync bytes as they are on the air, 14 bytes */
         rf_write(0x70, 0x00E0);
         rf_write(0x72, 12389);
@@ -7513,133 +6165,11 @@ static void t_modem_rx(void)
         rf_write(0x5C, 0x5625);
         rf_write(0x5D, 13u << 8);
     } else
-        t_common(34);
+        t_common(34);                              /* FSK modem set up for incoming packets: flag events and DTMF digits */
     rf_write(0x5E, (64u << 3) | 1u);
-    rf_write(0x3F, 0x3802 | (tail_on ? 0x0400u : 0));   /* 8.0: + tail found (VOX came through here up to 9.0e) */
+    rf_write(0x3F, 0x3C02);                        /* packet and DTMF events, and the tail-tone detector */
     t_rxact = 0;
     t_rx_restart();
-}
-
-static void t_scramble(uint8_t *p)
-{
-    uint32_t l = 0xA5;
-    for (uint32_t i = 0; i < 32; i++) {
-        p[i] ^= (uint8_t)l;
-        l = ((l << 1) ^ ((l & 0x80u) ? 0x1Du : 0u)) & 0xFFu;
-    }
-}
-
-static uint32_t t_sum(const uint8_t *p)
-{
-    uint32_t a = 0x5A;
-    for (uint32_t i = 0; i < 4u + T_CHARS; i++)
-        a += p[i];
-    return a & 0xFFu;
-}
-
-/* One whole transmission of `count` packets. 1 = sent, 0 = the chip never reported a packet finished. */
-static uint32_t t_transmit(uint8_t (*pk)[32], uint32_t count)
-{
-    uint32_t dev, ok = 1;
-    tx_plain = 1;
-    t_self = 1;                                    /* our own packet: background listening stays as it is */
-    tx_start();
-    t_self = 0;
-    tx_plain = 0;
-    dev = rf_read(0x40);
-    rf_write(0x40, (dev & 0xF000u) | 1300u);
-    rf_write(0x2B, 5);
-    rf_write(0x31, rf_read(0x31) & ~8u);           /* 8.5e: no compressor on data tones */
-    t_common(32);
-    for (uint32_t n = 0; ok && n < count; n++) {
-        uint8_t *p = pk[n];
-        uint32_t done = 0;
-        p[0] = 0xB5;
-        p[29] = (uint8_t)t_sum(p);
-        p[30] = p[31] = 0x55;
-        t_scramble(p);
-        rf_write(0x59, 0xC0F8);
-        rf_write(0x59, 0x00F8);
-        rf_write(0x02, 0);
-        rf_write(0x3F, 0x8000);
-        delay_ms(n ? 20 : 30);
-        for (uint32_t i = 0; i < 32; i += 2)
-            rf_write(0x5F, ((uint32_t)p[i + 1] << 8) | p[i]);
-        rf_write(0x59, 0x08F8);
-        for (uint32_t i = 0; !done && i < 220u; i++) {
-            delay_ms(5);
-            t_now += 5;
-            if (rf_read(0x0C) & 1u) {
-                rf_write(0x02, 0);
-                done = (rf_read(0x02) >> 15) & 1u;
-            }
-        }
-        rf_write(0x59, 0x00F8);
-        rf_write(0x02, 0);
-        t_ntx++;
-        t_ndone += done;
-    }
-    delay_ms(100);
-    t_now += 150;
-    rf_write(0x40, dev);
-    tx_stop();
-    if (MIC_AUTO && txing) rf_write(0x31, rf_read(0x31) | 8u);
-    t_modem_rx();
-    t_lastbusy = t_now;                            /* our own carrier counts as the channel being busy */
-    return ok;
-}
-
-static uint32_t t_send_out(void)
-{
-    uint8_t pk[2][32];
-    uint32_t r, total = udiv(t_outlen + T_CHARS - 1u, T_CHARS, &r);
-    if (!total)
-        total = 1;
-    for (uint32_t part = 0; part < total; part++) {
-        for (uint32_t i = 0; i < 32; i++)
-            pk[part][i] = 0;
-        pk[part][1] = (uint8_t)t_me;
-        pk[part][2] = (uint8_t)t_outid;
-        pk[part][3] = (uint8_t)((part << 4) | total);
-        for (uint32_t i = 0; i < T_CHARS && part * T_CHARS + i < t_outlen; i++)
-            pk[part][4 + i] = t_out[part * T_CHARS + i];
-    }
-    return t_transmit(pk, total);
-}
-
-static void t_end_send(uint32_t st, const char *note)
-{
-    bt_line(st == TS_OK ? 'K' : 'X', "", 0);
-    t_pending = 0;
-    if (t_outslot < T_LOG && tlog[t_outslot].st == TS_SENDING)
-        tlog[t_outslot].st = (uint8_t)st;
-    t_draw_msgs();
-    t_set_note(note);
-}
-
-static void t_start_send(const uint8_t *s, uint32_t n)
-{
-    if (!t_can_tx) {
-        t_set_note("No transmit on this freq.");
-        return;
-    }
-    if (t_pending) {
-        t_set_note("Wait: still sending");
-        return;
-    }
-    for (uint32_t i = 0; i < n; i++)
-        t_out[i] = s[i];
-    t_outlen = n;
-    t_outid = t_nextid;
-    t_nextid = (t_nextid + 1u) & 0xFFu;
-    t_tries = 1;
-    t_pending = 1;
-    t_note = 0;
-    t_outslot = t_store(s, n, TS_SENDING);
-    t_draw_note();
-    if (!t_send_out())
-        t_end_send(TS_FAIL, "TX failed: no done flag");
-    t_retry_at = t_now + 1700u + (t_now & 0x1FFu);
 }
 
 /* MDC1200 received: undo the send side (bit = previous ^ air bit ^ 1, the sync ends in a 1), de-interleave,
@@ -7685,7 +6215,7 @@ static void mdc_take(void)
     sq_note = 250;
 }
 
-/* DTMF heard: digits within three seconds of each other build one line, shown on home and in the DTMF app. */
+/* DTMF heard: digits within three seconds of each other build one line, shown on home. */
 static uint32_t dt_rat;
 static void dtmf_got(uint32_t c)
 {
@@ -7705,68 +6235,6 @@ static void dtmf_got(uint32_t c)
         m[n] = 0;
         note(m);
         sq_note = 200;
-    }
-}
-
-static void t_take(void)
-{
-    uint8_t *p = t_rx;
-    uint32_t total, part, from, id;
-    t_scramble(p);
-    if (p[0] != 0xB5 || p[29] != t_sum(p)) {
-        t_nbad++;
-        t_draw_note();
-        return;
-    }
-    t_nok++;
-    t_draw_note();
-    if (p[3] == 0) {                               /* a reply: only one for our waiting message counts */
-        if (t_pending && p[4] == t_me && p[5] == t_outid)
-            t_end_send(TS_OK, "Delivered");
-        return;
-    }
-    total = p[3] & 0x0Fu;
-    part = p[3] >> 4;
-    if (total > 2u || part >= total)
-        return;
-    from = p[1];
-    id = p[2];
-    if (t_has_last && t_last_from == from && t_last_id == id) {    /* a repeat: our reply was missed */
-        if (part + 1u == total) {
-            t_reply_due = 1; t_reply_to = from; t_reply_id = id; t_reply_at = t_now + 250u;
-        }
-        return;
-    }
-    if (!t_join_act || t_join_from != from || t_join_id != id) {
-        t_join_act = 1;
-        t_join_from = from;
-        t_join_id = id;
-        t_join_total = total;
-        t_join_have = 0;
-        for (uint32_t i = 0; i < T_MAX; i++)
-            t_join[i] = 0;
-    }
-    t_join_at = t_now;
-    for (uint32_t i = 0; i < T_CHARS; i++) {
-        uint32_t c = p[4 + i];
-        t_join[part * T_CHARS + i] = (uint8_t)(c == 0 || (c >= 0x20u && c < 0x7Fu) ? c : '?');
-    }
-    t_join_have |= 1u << part;
-    if (t_join_have == (1u << t_join_total) - 1u) {
-        uint32_t n = 0;
-        while (n < T_MAX && t_join[n])
-            n++;
-        t_join_act = 0;
-        t_has_last = 1;
-        t_last_from = from;
-        t_last_id = id;
-        t_say_slot = t_store(t_join, n, TS_GOT);
-        bt_line('R', (const char *)t_join, n);
-        t_say_due = 1;                             /* chime, then read it out unless Speak is off */
-        t_set_note("New message");
-        bl_wake();
-        t_reply_due = 1; t_reply_to = from; t_reply_id = id;
-        t_reply_at = t_now + 250u + (total - 1u - part) * 1000u;
     }
 }
 
@@ -7793,151 +6261,73 @@ static void t_modem_poll(void)
             }
             wait--;
             delay_ms(2);
-            t_now += 2;
             continue;
         }
         rf_write(0x02, 0);
         flags = rf_read(0x02);
-        if (flags & 2u) {
-            if (in_menu != SCR_TEXT) {             /* on home: the warble is not for the ears */
-                text_hush = 60;
-                if (is_open)
-                    squelch(0);
-            }
-            t_nsync++;
+        if (flags & 2u) {                          /* a data signal starts: keep the warble out of the speaker */
+            text_hush = 60;
+            if (is_open)
+                squelch(0);
             t_neg = (rf_read(0x0B) >> 7) & 1u;
             t_rxact = 1;
             t_rxi = 0;
-            wait = 350;
+            wait = 60;
         }
         if ((flags & 0x1000u) && t_rxact) {
             t_word();
-            wait = 350;
+            wait = 60;
         }
         if ((flags & 0x0400u) && is_open && tone_lost && (rx_tone() || rx_dcs())) {   /* the other radio's tail tone: shut now
-                                                      (9.0c: not while the tone or code itself is still found) */
+                                                                                          (9.0c: not while the tone or code itself is still found) */
             text_hush = 20;
             squelch(0);
         }
         if (flags & 0x0800u)                       /* a DTMF digit */
             dtmf_got((rf_read(0x0B) >> 8) & 15u);
-        if ((flags & 0x2000u) && t_rxact)
-            while (t_rxi < (t_mdc ? 14u : 32u))
-                t_word();
-        else if (flags & 0x2000u)
-            t_rx_restart();
-        if (t_rxact && t_rxi >= (t_mdc ? 14u : 32u)) {
-            t_rxact = 0;
-            R32(GPIOC + BSRR) = LAMP;
-            if (t_mdc)
+        if (flags & 0x2000u) {
+            if (t_rxact && t_mdc) {
+                while (t_rxi < 14u)
+                    t_word();
+                t_rxact = 0;
+                R32(GPIOC + BSRR) = LAMP;
                 mdc_take();
-            else
-                t_take();
-            R32(GPIOC + BRR) = LAMP;
+                R32(GPIOC + BRR) = LAMP;
+            } else
+                t_rxact = 0;
             t_rx_restart();
         }
     }
 }
 
-/* Called every 2 ms while the app is open. */
-static void t_poll(void)
+static void t_poll(void)                           /* called every pass on home: decode MDC1200 and DTMF */
 {
-    uint32_t quiet;
-    t_now += 2;
-    if (t_tapleft && !--t_tapleft)
-        t_tapkey = 99;
-    if (t_note_left && !--t_note_left) {
-        t_note = 0;
-        t_draw_note();
-    }
-    if (t_join_act && t_now - t_join_at >= 40000u)
-        t_join_act = 0;
-    if ((rf_read(0x67) & 0x1FFu) >= sq_look(freq))
-        t_lastbusy = t_now;
     t_modem_poll();
-    quiet = t_now - t_lastbusy >= 150u;
-    if (t_reply_due && (int32_t)(t_now - t_reply_at) >= 0) {
-        if (quiet && t_can_tx) {
-            uint8_t pk[1][32];
-            for (uint32_t i = 0; i < 32; i++)
-                pk[0][i] = 0;
-            pk[0][1] = (uint8_t)t_me;
-            pk[0][4] = (uint8_t)t_reply_to;
-            pk[0][5] = (uint8_t)t_reply_id;
-            t_reply_due = 0;
-            t_transmit(pk, 1);
-        } else if (!t_can_tx || t_now - t_reply_at >= 3000u)
-            t_reply_due = 0;
-    } else if (t_say_due && !t_reply_due) {       /* read the new message out, once it has been confirmed */
-        t_say_due = 0;
-        bl_wake();
-        if (in_menu == SCR_HOME && t_say_slot < T_LOG)
-            nb_show(t_say_slot);                   /* heard from home: an iPhone-style banner, OK opens it */
-        msg_chime();
-        if (!no_speak && t_say_slot < T_LOG && tlog[t_say_slot].st == TS_GOT) {
-            speak(tlog[t_say_slot].t, tlog[t_say_slot].len);
-            t_modem_rx();
-            t_now += 3000u;
-            t_lastbusy = t_now;
-        }
-    } else if (t_pending && (int32_t)(t_now - t_retry_at) >= 0 && (quiet || t_now - t_retry_at >= 5000u)) {
-        if (t_tries >= 8u)
-            t_end_send(TS_FAIL, "Not confirmed");
-        else {
-            t_tries++;
-            t_draw_note();
-            if (!t_send_out())
-                t_end_send(TS_FAIL, "TX failed: no done flag");
-            t_retry_at = t_now + 1700u + (t_now & 0x1FFu);
-        }
-    }
 }
 
-static void t_open(void)
+static void t_close(void)
 {
-    if (mode == M_FM)
-        set_mode(before_fm);
-    scanning = 0;
-    if (is_open)
-        squelch(0);
-    in_menu = SCR_TEXT;
-    t_can_tx = tx_ok() && tx_freq() == freq;       /* simplex only, and only where the radio may transmit */
-    nb_left = 0;
-    t_frame();
-    if (!t_me) {
-        t_me = ((tick_seed ^ (tick_seed >> 8) ^ batt) & 0xFFu) | 1u;
-        t_nextid = (tick_seed >> 3) & 0xFFu;
-    }
-    t_tapkey = 99;
-    t9_n = 0;
-    t_pending = t_reply_due = t_join_act = 0;
-    t_note = 0;
-    t_lastbusy = t_now;
+    if (!t_armed)
+        return;
+    t_armed = 0;
+    rf_write(0x3F, 0);
+    rf_write(0x59, 0xC000);
     for (uint32_t i = 0; i < 10; i++)
-        t_saved[i] = (uint16_t)rf_read(t_regs[i]);
-    t_armed = 1;
-    t_modem_rx();
-    t_draw_msgs();
-    t_draw_comp();
-    t_draw_note();
+        rf_write(t_regs[i], t_regs[i] == 0x59 ? t_saved[i] & 0x07FFu : t_saved[i]);
+    rf_write(0x02, 0);
+    rf_tune();
 }
 
 static void t_bg_stop(void)
 {
-    if (t_armed && in_menu != SCR_TEXT && !t_self)
+    if (t_armed)
         t_close();
 }
 
 static void t_bg_arm(void)
 {
-    if (!t_me) {
-        t_me = ((tick_seed ^ (tick_seed >> 8) ^ batt) & 0xFFu) | 1u;
-        t_nextid = (tick_seed >> 3) & 0xFFu;
-    }
-    t_can_tx = tx_ok() && tx_freq() == freq;
-    t_pending = 0;                                 /* a reply or a message still to announce stays due */
-    t_note = 0;
-    t_lastbusy = t_now;
+    if (t_armed)
+        return;
     for (uint32_t i = 0; i < 10; i++)
         t_saved[i] = (uint16_t)rf_read(t_regs[i]);
     t_armed = 1;
@@ -7985,7 +6375,7 @@ static void bt_status(void)                        /* S;hz;name;S units;open;tx;
     put(';');
     put(is_open ? '1' : '0');
     put(';');
-    put(txing ? '1' : '0');
+    put('0');                     /* receiver only: never transmits */
     put(';');
     bt_dec(batt ? udiv(w * 100u, 22, &r) : 0);
     put(';');
@@ -8243,7 +6633,7 @@ static void bt_cmd(void)
 {
     ps_kick();
     char c = btl[0];
-    uint32_t sane = c == '?' || c == 'S' || c == 'N' || c == 'F' || c == 'T' || c == 'K' || c == 'G' || c == 'C' || c == 'U' || c == 'L';
+    uint32_t sane = c == '?' || c == 'S' || c == 'N' || c == 'F' || c == 'K' || c == 'G' || c == 'C' || c == 'U' || c == 'L';
     for (uint32_t i = 1; i < btl_n && sane; i++)
         sane = btl[i] >= 0x20 && btl[i] < 0x7F;
     if (!sane) {                                   /* junk: the speed may be wrong */
@@ -8256,7 +6646,7 @@ static void bt_cmd(void)
         if (++bt_ok == 2u && in_menu == SCR_MENU && bt_sub == 1u)
             bt_page_draw();
     }
-    if (c == 'L' && in_menu == SCR_HOME && !txing) {   /* 8.5: the link, over Bluetooth */
+    if (c == 'L' && in_menu == SCR_HOME) {         /* 8.5: the link, over Bluetooth */
         bt_line('O', "K", 1);
         lk_run(1);
         home_draw();
@@ -8286,19 +6676,6 @@ static void bt_cmd(void)
             set_mode(M_VFO);
             bt_line('O', "K", 1);
             bt_status();
-        } else
-            bt_line('E', "RR", 2);
-    } else if (c == 'T' && btl_n > 1u) {           /* T<message>: send it as a radio text */
-        if (in_menu != SCR_TEXT)
-            bt_go_home();
-        if (in_menu == SCR_HOME) {
-            if (t_armed)
-                t_close();
-            t_open();
-        }
-        if (in_menu == SCR_TEXT && t_can_tx && !t_pending) {
-            t_start_send((const uint8_t *)btl + 1, btl_n - 1u > T_MAX ? T_MAX : btl_n - 1u);
-            bt_line('O', "K", 1);
         } else
             bt_line('E', "RR", 2);
     } else if (c == 'K' && btl[1] >= '0' && btl[1] <= '9') {   /* K<n>: key n pressed, as if on the radio */
@@ -8371,7 +6748,7 @@ static __attribute__((noinline)) void bt_tick(void)   /* 9.1: not inlined into t
         if (++deb >= (c ? 25u : 250u)) {           /* on: steady 50 ms; off: half a second (the pin blips) */
             deb = 0;
             bt_route(c);
-            if (in_menu == SCR_HOME && !nb_left)
+            if (in_menu == SCR_HOME)
                 status_top(mode == M_FM ? 0 : s_level());
             else if (in_menu == SCR_MENU)
                 menu_draw();
@@ -8409,281 +6786,12 @@ static __attribute__((noinline)) void bt_tick(void)   /* 9.1: not inlined into t
     }
 }
 
-static void t_close(void)
-{
-    if (!t_armed)
-        return;
-    t_armed = 0;
-    for (uint32_t i = 0; i < T_LOG; i++)
-        if (tlog[i].st == TS_SENDING)
-            tlog[i].st = TS_FAIL;
-    rf_write(0x3F, 0);
-    rf_write(0x59, 0xC000);
-    for (uint32_t i = 0; i < 10; i++)
-        rf_write(t_regs[i], t_regs[i] == 0x59 ? t_saved[i] & 0x07FFu : t_saved[i]);
-    rf_write(0x02, 0);
-    rf_tune();
-}
 
-
-/* ---- word prediction for TEXT (like T9 on old phones) ------------------------------------------------
-   One key press per letter; the word list (most common first) gives the word. 1 = next word, 0 = space. */
-#include "t9dict.h"
-static const uint8_t t9_key[26] = { 2,2,2,3,3,3,4,4,4,5,5,5,6,6,6,7,7,7,7,8,8,8,9,9,9,9 };
-static uint8_t t9_seq[T_MAX];
-
-/* Fill the word being typed into the composer: the pick-th whole-word match, else the start of a longer
-   word, else the first letter of each key. */
-static void t9_fill(void)
-{
-    const char *w = t9_words, *best = 0, *pre = 0;
-    uint32_t seen = 0, total = 0;
-    while (*w) {
-        uint32_t len = 0, ok = 1;
-        while (w[len]) len++;
-        for (uint32_t i = 0; i < t9_n && ok; i++)
-            ok = i < len && t9_key[w[i] - 'A'] == t9_seq[i];
-        if (ok && len == t9_n) {
-            if (seen == t9_pick) best = w;
-            seen++;
-            total++;
-        } else if (ok && !pre)
-            pre = w;
-        w += len + 1u;
-    }
-    if (!best && total) {                          /* went past the last match: back to the first */
-        t9_pick = 0;
-        t9_fill();
-        return;
-    }
-    for (uint32_t i = 0; i < t9_n; i++)
-        t_comp[t9_start + i] = (uint8_t)(best ? best[i] : pre ? pre[i] : t_taps[t9_seq[i]][0]);
-    t_clen = t9_start + t9_n;
-}
-
-static void t9_key_in(uint32_t d)
-{
-    if (d >= 2u && d <= 9u) {
-        if (!t9_n)
-            t9_start = t_clen;
-        if (t9_start + t9_n < T_MAX) {
-            t9_seq[t9_n++] = (uint8_t)d;
-            t9_pick = 0;
-            t9_fill();
-        } else
-            t_set_note("Message full");
-    } else if (d == 1u) {                          /* next word that fits; or a full stop when none is typed */
-        if (t9_n) {
-            t9_pick++;
-            t9_fill();
-        } else if (t_clen < T_MAX)
-            t_comp[t_clen++] = '.';
-    } else if (d == 0u) {
-        t9_n = 0;
-        if (t_clen < T_MAX)
-            t_comp[t_clen++] = ' ';
-    }
-    t_draw_comp();
-}
-
-static void t_key(uint32_t k)
-{
-    uint32_t d = k < 20u ? digit_of[k] : 0xFFu;
-    if (k == K_BACK)
-        tool_close();
-    else if (d <= 9u && t9_on)
-        t9_key_in(d);
-    else if (d <= 9u) {
-        if (t_tapkey == d && t_clen) {
-            t_tapi = t_taps[d][t_tapi + 1u] ? t_tapi + 1u : 0;
-            t_comp[t_clen - 1u] = (uint8_t)t_taps[d][t_tapi];
-        } else if (t_clen < T_MAX) {
-            t_tapi = 0;
-            t_comp[t_clen++] = (uint8_t)t_taps[d][0];
-        } else
-            t_set_note("Message full");
-        t_tapkey = d;
-        t_tapleft = 500;
-        t_draw_comp();
-    } else if (k == K_HASH) {
-        if (t9_on && t9_n) {                       /* take back the last key of the word */
-            t9_n--;
-            t9_pick = 0;
-            if (t9_n)
-                t9_fill();
-            else
-                t_clen = t9_start;
-        } else if (t_clen)
-            t_clen--;
-        t_tapkey = 99;
-        t_draw_comp();
-    } else if (k == K_P2 && !t_pending) {         /* speak: what is typed, else the newest message received */
-        uint32_t i = T_LOG;
-        while (i && tlog[i - 1u].st != TS_GOT)
-            i--;
-        if (t_clen)
-            speak((const char *)t_comp, t_clen);
-        else if (i)
-            speak(tlog[i - 1u].t, tlog[i - 1u].len);
-        else
-            speak("NO MESSAGES", 11);
-        t_modem_rx();
-        t_lastbusy = t_now;
-    } else if (k == K_P1) {
-        t_clen = 0;
-        t_tapkey = 99;
-        t_draw_comp();
-    } else if (k == K_OK && !t_clen) {            /* 8.5: nothing typed: where I am */
-        if (rp_pos() && !t_pending) {
-            uint8_t m[24];
-            uint32_t r;
-            for (uint32_t i = 0; i < 2u; i++) {
-                int32_t v = i ? rp_lon : rp_lat;
-                uint32_t u = udiv((uint32_t)(v < 0 ? -v : v), 6, &r);
-                ln_num(0, udiv(u, 100000, &u), 3, '0');
-                ln_num(4, u, 5, '0');
-                m[1u + i * 11u] = v < 0 ? '-' : '+';
-                for (r = 0; r < 9u; r++)
-                    m[2u + i * 11u + r] = (uint8_t)ln[r];
-                m[5u + i * 11u] = '.';
-            }
-            m[0] = '@';
-            m[11] = ',';
-            t_start_send(m, 22);
-        } else {
-            if (!gps_on)                           /* the GPS comes on for it; it goes off again with the app */
-                gps_start();
-            t_set_note("Getting GPS position");
-        }
-    } else if (k == K_OK && t_clen) {
-        uint32_t was = t_pending;
-        t9_n = 0;
-        t_start_send(t_comp, t_clen);
-        if (!was && t_can_tx) {
-            t_clen = 0;
-            t_tapkey = 99;
-            t_draw_comp();
-        }
-    } else if (k == K_STAR) {
-        uint8_t m[8];
-        uint32_t r, v = ++t_pings;
-        m[0] = 'P'; m[1] = 'I'; m[2] = 'N'; m[3] = 'G'; m[4] = ' ';
-        v = udiv(v, 10, &r); m[7] = (uint8_t)('0' + r);
-        v = udiv(v, 10, &r); m[6] = (uint8_t)('0' + r);
-        udiv(v, 10, &r); m[5] = (uint8_t)('0' + r);
-        t_start_send(m, 8);
-    }
-}
-
-/* ---- DTMF keypad: each key sends its two tones for a fifth of a second -----------------------------
-   Experimental: the two tone generators (registers 0x70 to 0x72) as in the BK4819 family. */
-#if WX_HAS_DTMF
-static char dt_sent[20];
-static uint32_t dt_n;
-
-static void dt_draw(void)
-{
-    ln_clear(19);
-    for (uint32_t i = 0; i < dt_n; i++)
-        ln[i] = dt_sent[i];
-    text(&F_MED, 10, 110, ln, C_ACCENT, C_BG);
-    ln_clear(19);
-    ln_str(0, "Heard ");
-    for (uint32_t i = 0; i < dt_rn && i < 13u; i++)
-        ln[6 + i] = dt_rx[i];
-    text(&F_MED, 10, 140, ln, C_GREEN, C_BG);
-}
-
-static void dt_open(void)
-{
-    if (mode == M_FM)
-        set_mode(before_fm);
-    in_menu = SCR_DTMF;
-    tool_bar("DTMF");
-    freq_line(tx_freq(), 40, C_CYAN);
-    ln_clear(21);
-    ln_str(0, tx_ok() ? "Keys send tones" : "No transmit here");
-    text(&F_MED, 6, 70, ln, tx_ok() ? C_TEXT : C_RED, C_BG);
-    hint(6, 284, "0-9 * #: send that tone");
-    hint(6, 301, "back: exit");
-    dt_n = 0;
-    dt_draw();
-}
-
-static void dt_key(uint32_t k)
-{
-    static const uint16_t rowf[4] = { 7196, 7950, 8796, 9715 }, colf[3] = { 12482, 13793, 15249 };
-    uint32_t d = k < 20u ? digit_of[k] : 0xFFu, pos;
-    if (k == K_BACK) {
-        tool_close();
-        return;
-    }
-    if (k == K_STAR) pos = 9;
-    else if (k == K_HASH) pos = 11;
-    else if (d == 0u) pos = 10;
-    else if (d <= 9u) pos = d - 1u;
-    else return;
-    if (!tx_ok())
-        return;
-    if (dt_n == 19u)
-        dt_n = 0;
-    dt_sent[dt_n++] = k == K_STAR ? '*' : k == K_HASH ? '#' : (char)('0' + d);
-    dt_draw();
-    tx_start();
-    {
-        uint32_t c, rw = udiv(pos, 3, &c);
-        rf_write(0x71, rowf[rw]);
-        rf_write(0x72, colf[c]);
-    }
-    rf_write(0x70, 0xD3D3);
-    delay_ms(200);
-    rf_write(0x70, 0x0000);
-    delay_ms(40);
-    tx_stop();
-}
-#endif
-
-/* 8.5+: DTMF digits while the talk button is held. A 0-9 * # key pressed during a transmission sends its two tones for as
-   long as the key is down (80 ms at least, 2 s at most) with the microphone muted, so voice does not smear the tones,
-   then the microphone comes back and the talk goes on. The tones also play in the speaker. Same tone pairs and tone generators as the DTMF app. */
-static void dtmf_ptt(uint32_t k)
-{
-    static const uint16_t rowf[4] = { 7196, 7950, 8796, 9715 }, colf[3] = { 12482, 13793, 15249 };
-    uint32_t d = k < 20u ? digit_of[k] : 0xFFu, pos, rw, c, ms = 0, r50;
-    if (k == K_STAR) pos = 9;
-    else if (k == K_HASH) pos = 11;
-    else if (d == 0u) pos = 10;
-    else if (d <= 9u) pos = d - 1u;
-    else return;
-    r50 = rf_read(0x50);
-    rf_write(0x50, 0xBB20);                        /* transmit audio muted while switching, as roger_out does */
-    rf_write(0x30, 0xC3FA);                        /* microphone off; the tone generators feed the transmitter */
-    rw = udiv(pos, 3, &c);
-    rf_write(0x71, rowf[rw]);
-    rf_write(0x72, colf[c]);
-    rf_write(0x70, 0xD3D3);
-    rf_write(0x50, 0x3B20);                        /* tones out */
-    rf_write(0x47, (cp4819 && snd_wx ? 0x6040u : 0x6042u) | (3u << 8));   /* the tones in the speaker too (the chip's "beep" output) */
-    R32(GPIOC + BSRR) = SPK;
-    do {
-        delay_ms(10);
-        ms += 10u;
-    } while (ms < 2000u && (R16(GPIOA + IDR) & (1u << 10)) == 0 && (ms < 80u || scan() == k));   /* talk button and key still down */
-    rf_write(0x50, 0xBB20);
-    rf_write(0x70, 0x0000);
-    R32(GPIOC + BRR) = SPK;                        /* speaker off before the microphone is back, so it cannot be heard in it */
-    rf_audio(0);
-    delay_ms(30);
-    rf_write(0x30, 0xC1FE);                        /* microphone back, as tx_start set it up */
-    rf_write(0x50, r50);
-    tx_scans += ms >> 4;                           /* the time counts towards the 3 minute limit */
-}
 
 /* ---- satellites: passes worked out by the loader page, shown and followed here ---------------------
    The page puts a table of coming passes into the image before loading (it finds it by "SATP").
    Each pass has nine samples from rise to set: direction, height above the horizon, and how fast the
    distance is changing (for the Doppler shift). The clock is the GPS's. Listen only. */
-#if WX_HAS_SAT
 typedef struct { uint32_t t; uint16_t dur; uint8_t sat, maxel; uint8_t az[9], el[9]; int8_t rr[9]; uint8_t pad; } Pass;
 /* 8.5: in the memory chip at SAX_BASE: "SAXB", when made, passes (16 bits), satellites (16 bits), 4 spare;
    then 16 satellites of 24 bytes (name, downlink, uplink, uplink tone number), then the passes. */
@@ -8692,10 +6800,8 @@ typedef struct { char name[8]; uint32_t down, up; uint8_t tone, pad[7]; } Sat;
 #define ST_S(i) ((const Sat *)xr(SAX_BASE + 16u + (i) * 24u, 24, 2))
 #define ST_P(i) ((const Pass *)xr(SAX_BASE + 400u + (i) * 36u, 36, 1))
 static uint32_t st_first, st_sel, st_track, st_pass, st_last, st_seen;
-#endif
 
 /* Seconds since 1970 from the GPS's date and time; 0 if it has not given both yet. */
-#if WX_HAS_SAT || WX_HAS_TOOLS
 static uint32_t utc_now(void)
 {
     static const uint16_t before[12] = { 0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334 };
@@ -8712,9 +6818,7 @@ static uint32_t utc_now(void)
         + ((uint32_t)(g_time[3] - '0') * 10u + (uint32_t)(g_time[4] - '0')) * 60u
         + (uint32_t)(g_time[6] - '0') * 10u + (uint32_t)(g_time[7] - '0');
 }
-#endif
 
-#if WX_HAS_SAT
 /* "1h23m" or "12m34s" into ln at `at` */
 static void st_span(uint32_t at, uint32_t s)
 {
@@ -8806,18 +6910,6 @@ static void st_follow(void)
     az = (uint32_t)st_lerp(a0 * 2, a1 * 2, fr);
     if (az >= 360u) az -= 360u;
     el = (uint32_t)st_lerp(p->el[seg], p->el[seg + 1], fr);
-    if (txing)                                     /* talking on the uplink: the receiver is left alone */
-        return;
-    if (st_up) {                                   /* 8.5: the uplink is shifted the other way */
-        k = udiv(st_up, 49965, &r);
-        st_txf = rr >= 0 ? st_up + udiv((uint32_t)rr * k, 10000, &r) : st_up - udiv((uint32_t)(-rr) * k, 10000, &r);
-        ln_clear(21);
-        ln_str(0, "Uplink");
-        ln_num(7, udiv(st_txf, 100000, &r), 3, ' ');
-        ln[10] = '.';
-        ln_num(11, udiv(r, 10, &r), 4, '0');
-        text(&F_MED, 6, 208, ln, C_ORNG, C_BG);
-    }
     k = udiv(down, 49965, &r);
     f = rr >= 0 ? down - udiv((uint32_t)rr * k, 10000, &r) : down + udiv((uint32_t)(-rr) * k, 10000, &r);
     if (f > freq + 30u || freq > f + 30u || st_last == 0) {        /* retune in steps of 300 Hz or more */
@@ -8864,7 +6956,7 @@ static void st_open(void)
     if (mode == M_FM)
         set_mode(before_fm);
     in_menu = SCR_SAT;
-    st_track = st_sel = st_txf = 0;
+    st_track = st_sel = 0;
     if (!gps_on)
         gps_start();
     tool_bar("SATELLITES");
@@ -8899,16 +6991,13 @@ static void st_key(uint32_t k)
         {
             const Sat *sa = ST_S(ST_P(st_pass)->sat);
             ln_str(0, sa->name);
-            st_up = sa->up;
-            st_tn = sa->tone;
         }
         text(&F_MED, 6, 34, ln, C_ACCENT, C_BG);
-        hint(6, 284, st_up ? "Talk button: the uplink." : "Listen only. Tunes itself.");
+        hint(6, 284, "Listen only. Tunes itself.");
         hint(6, 301, "back: pass list");
         st_follow();
     }
 }
-#endif
 
 
 #if WX_PAGER
@@ -8919,9 +7008,9 @@ static void st_key(uint32_t k)
 static uint32_t app_i;
 #include "icons.h"
 static const struct { char name[8]; uint16_t color; } apps[] = {           /* label, icon colour; 10.3: removed apps keep their index as an empty slot */
-    {"RADIO", C_BLUE}, {"SCOPE", C_GREEN}, {"", 0}, {"SCAN", C_RED}, {"SONDE", C_CYAN}, {"DUAL", C_ORNG},
+    {"RADIO", C_BLUE}, {"SCOPE", C_GREEN}, {"", 0}, {"SCAN", C_RED}, {"", 0}, {"DUAL", C_ORNG},
     {"FM", C_BLUE}, {"GPS", C_BLUE}, {"SETUP", C_DIM}, {"RANGE", C_PURP}, {"", 0},
-    {"TEXT", C_PURP}, {"DTMF", C_GREEN},
+    {"", 0}, {"", 0},
     {"SAT", C_ORNG}, {"", 0}, {"COMPASS", C_RED}, {"", 0}, {"REPEAT", C_CYAN}, {"COUNTER", C_ORNG}, {"CLOCK", C_BLUE}, {"TOOLS", C_DIM}
 #if WX_PAGER
     , {"PAGER", C_PURP}
@@ -8949,49 +7038,26 @@ static uint32_t icon_px(uint32_t g, uint32_t r, uint32_t c)   /* menu_paint: mar
 }
 
 
-/* iPhone-style springboard: 3 x 3 big icons a page, a dock of 4 (RADIO TEXT GPS SETUP) under them.
-   app_i is a position: < NG on the grid (order[] gives the app), NG + k is dock slot k. */
+/* iPhone-style springboard: 3 x 3 big icons a page, a dock of 4 (RADIO SCAN GPS SETUP) under them.
+   app_i is a position: < NG on the grid (order0[] gives the app), NG + k is dock slot k. */
 #include "icons36.h"
 #define APG 9u
-static const uint8_t order0[] = {                   /* 9.2: the games are gone, so the grid is shorter */
-    1, 3, 17,
-#if WX_HAS_SAT
-    13,
-#endif
+static const uint8_t order0[] = {                   /* grid apps; SCAN has its place in the dock */
+    1, 17, 13,
     6, 5, 15,
 #if WX_PAGER
     21, /* the pager adds its own place in this build */
 #endif
-#if WX_HAS_RANGE
     9,
-#endif
-#if WX_HAS_DTMF
-    12,
-#endif
-#if WX_HAS_COUNTER
     18,
-#endif
-    19
-#if WX_HAS_TOOLS
-    , 20
-#endif
+    19, 20
 };
-/* 8.3: the grid holds only the apps the build keeps (no copy in memory: there is no room left there). */
-static uint32_t vis(uint32_t i)                    /* app at visible place i (i = array size: the count) */
+#define NG ((uint32_t)sizeof order0)
+static uint32_t vis(uint32_t i)                    /* app at grid place i (i = the count) */
 {
-    uint32_t h = wxcfg()->hide, n = 0;
-    if ((h & 0x1EB26Au) == 0x1EB26Au)             /* every grid app hidden: TOOLS stays */
-        h &= ~(1u << 20);
-    for (uint32_t k = 0; k < sizeof order0; k++)
-        if (!((h >> order0[k]) & 1u)) {
-            if (n == i)
-                return order0[k];
-            n++;
-        }
-    return n;
+    return i < NG ? order0[i] : NG;
 }
-#define NG vis(sizeof order0)
-static const uint8_t dock[4] = { 0, 11, 7, 8 };
+static const uint8_t dock[4] = { 0, 3, 7, 8 };     /* RADIO SCAN GPS SETUP */
 static uint32_t app_pg;
 static uint32_t app_page(uint32_t i)
 {
@@ -9117,25 +7183,13 @@ static void apps_launch(uint32_t i)
         in_menu = SCR_MENU;
         menu_draw();
         break;
-#if WX_HAS_RANGE
     case 9: rg_open(); break;
-#endif
-    case 11: t_open(); break;
-#if WX_HAS_DTMF
-    case 12: dt_open(); break;
-#endif
-#if WX_HAS_SAT
     case 13: st_open(); break;
-#endif
     case 15: gps_open(); gps_show(1); break;      /* compass: the GPS app's compass view */
     case 17: rp_open(); break;
-#if WX_HAS_COUNTER
     case 18: fc_open(); break;
-#endif
     case 19: ck_open(); break;
-#if WX_HAS_TOOLS
     case 20: tl_open(); break;
-#endif
 #if WX_PAGER
     case 21: pager_open(); break;
 #endif
@@ -9215,9 +7269,12 @@ static void apps_key(uint32_t k)
         ;
     else if (k == K_UP) {
         if (app_i >= NG) {
-            uint32_t c = app_i - NG > 2u ? 2u : app_i - NG, t = page * APG + 6u + c;
-            while (t >= NG && t >= page * APG + 3u)
+            uint32_t c = app_i - NG > 2u ? 2u : app_i - NG, base = page * APG, t = base + 6u + c;
+            if (t >= NG && t >= base + 3u) {       /* no loop: a loop here compiles to a library divide */
                 t -= 3u;
+                if (t >= NG && t >= base + 3u)
+                    t -= 3u;
+            }
             if (t >= NG)                           /* nothing in that column on this page (a last page that is not full):
                                                       up always leaves the dock, to the last app */
                 t = NG - 1u;
@@ -9260,7 +7317,7 @@ static void tn_type(uint32_t *p, uint32_t k, uint32_t dcs)
 }
 static void tn_sub_key(uint32_t k)
 {
-    uint32_t old = bt_si, dcs = bt_sub == 3u, *p = bt_si ? &vtone : &vrx;
+    uint32_t old = bt_si, dcs = bt_sub == 3u, *p = &vrx;
     if (k == K_UP || k == K_DOWN) {
         bt_si = k == K_DOWN ? (bt_si + 1u < TN_ROWS ? bt_si + 1u : 0) : (bt_si ? bt_si - 1u : TN_ROWS - 1u);
         tt_v = tt_n = 0;
@@ -9274,19 +7331,18 @@ static void tn_sub_key(uint32_t k)
         menu_draw();
         return;
     }
-    if (k == K_STAR && dcs) {                      /* 9.0b: normal or inverted codes, both ways */
+    if (k == K_STAR && dcs) {                      /* 9.0b: normal or inverted codes */
         dcs_inv ^= 1u;
         of_put(DCSI_WORD, dcs_inv + 1u);
         tn_prow(0);
-        tn_prow(1);
         if (mode != M_FM)
             rf_tune();
         return;
     }
-    if (bt_si >= 2u) {
+    if (bt_si >= 1u) {
         if (k != K_OK && k != K_P1 && k != K_P2 && k != K_HASH)
             return;
-        if (bt_si == 2u)
+        if (bt_si == 1u)
             tsq ^= 1u;
         else {                                     /* auto detect off: forget what was found */
             at_off ^= 1u;
@@ -9366,8 +7422,8 @@ static void ps_kick(void)                          /* something happened: fully 
 static uint8_t car_tone;
 static __attribute__((noinline)) void ps_step(void)                          /* after every look at the signal (9.1: not inlined: size) */
 {
-    if (saver_off || is_open || mon || !sql || scanning || in_menu != SCR_HOME || bt_link || ptt || nentry || nb_left
-        || wx_alarm || t_reply_due || t_rxact || t_say_due || t_join_act || (freq >= 10800000u && freq < 11800000u)) {   /* 8.0h: awake for the VOR ident */
+    if (saver_off || is_open || mon || !sql || scanning || in_menu != SCR_HOME || bt_link || nentry
+        || wx_alarm || t_rxact || (freq >= 10800000u && freq < 11800000u)) {   /* 8.0h: awake for the VOR ident */
         ps_idle = 0;
         return;
     }
@@ -9426,7 +7482,7 @@ static __attribute__((noinline)) void wx_step(void)                          /* 
     if (!wx_on || wx_alarm)
         return;
     if (!wx_ph) {
-        if (is_open || mon || scanning || in_menu != SCR_HOME || dw_phase || ptt || nentry || nb_left
+        if (is_open || mon || scanning || in_menu != SCR_HOME || dw_phase || nentry
             || (int32_t)(up_s - wx_last) < 5)
             return;
         wx_last = up_s;
@@ -9541,7 +7597,7 @@ static __attribute__((noinline)) void vo_step(void)                          /* 
 static void dmr_step(void)
 {
     uint32_t r;
-    if (!is_open || in_menu != SCR_HOME || txing || mode == M_FM) {
+    if (!is_open || in_menu != SCR_HOME || mode == M_FM) {
         if (dmr_on) {
             dmr_on = 0;
             draw_info();
@@ -9642,7 +7698,7 @@ static __attribute__((noinline)) void ck_poll(void)   /* 9.1: not inlined into t
         bl_wake();
         note("Timer done");
     }
-    if (ck_ring && !txing && !ptt && (int32_t)(ck_t - ck_next) >= 0) {
+    if (ck_ring && (int32_t)(ck_t - ck_next) >= 0) {
         msg_chime();
         ck_next = ck_t + 3000u;
         if (++ck_rings >= 20u)                     /* about a minute, then it gives up */
@@ -9750,7 +7806,6 @@ static void ck_key(uint32_t k)
    firmware uses it (0x32 = 0x0245 on, 0x0244 off; the answer in 0x0D / 0x0E in 10 Hz steps, 0x0D bit 15
    set while it is still counting). A radio keyed up close is read without knowing where it is. Whether
    this chip has the counter is what this app finds out; the raw words are shown underneath. */
-#if WX_HAS_COUNTER
 static uint32_t fc_last, fc_same, fc_n;
 static void fc_show(uint32_t v)
 {
@@ -9794,8 +7849,6 @@ static void fc_update(void)
     rf_write(0x32, 0x0244);                        /* and count again */
     rf_write(0x32, 0x0245);
 }
-#endif
-#if WX_HAS_COUNTER
 static void fc_open(void)
 {
     in_menu = SCR_FC;
@@ -9810,7 +7863,6 @@ static void fc_open(void)
     text_c(&F_S8, 280, "back: leave", C_DIM, C_BG);
     rf_write(0x32, 0x0245);
 }
-#endif
 
 static uint32_t hw_save[5];                       /* port A mode, pulls, levels, speed, alternate functions before the chip was woken */
 static void hw_release(void)
@@ -9857,22 +7909,15 @@ static void chx_init(void)
     uint32_t h[3], woke = xf_wake(), n;
     uint8_t *b = (uint8_t *)0x20003300u;
     {
-        uint8_t *c = (uint8_t *)h;                 /* 9.0: this radio's calibration: [0] microphone gain, [2] DCS level,
-                                                      [6] the crystal trim (see rf_freq) */
-        xf_read(0xF000u, b, 0xC0);                 /* the power table: rows high, mid, low x UHF, VHF, 1.25 m, spare */
-        cal_ok = 1;
-        for (uint32_t k = 0; k < 32u; k++) {       /* is it one? 13 UHF and 16 VHF entries, high >= mid >= low, none absurd */
-            uint32_t hv = b[k], mv = b[0x40u + k], lv = b[0x80u + k];
-            if ((k < 13u || k >= 16u) && (hv > 0xFEu || lv < 0x20u || mv > hv || lv > mv))
-                cal_ok = 0;
-        }
+        uint8_t *c = (uint8_t *)h;                 /* 9.0: [2] this radio's DCS level, [6] the crystal trim (see rf_freq) */
         xf_read(0xF210u, c, 7);
         if (xf_dead)
-            cal_ok = 0;
-        else if (c[6] <= 16u)
-            xt_x = (uint8_t)(c[6] ^ 8u);
-        cal_mic = cal_ok && c[0] >= 4u && c[0] < 0x40u ? c[0] : 0;
-        cal_dcs = cal_ok && c[2] >= 8u && c[2] < 0x80u ? c[2] : 0;
+            cal_dcs = 0;
+        else {
+            if (c[6] <= 16u)
+                xt_x = (uint8_t)(c[6] ^ 8u);
+            cal_dcs = c[2] >= 8u && c[2] < 0x80u ? c[2] : 0;
+        }
     }
     xf_read(JRN_SEC, (uint8_t *)h, 8);              /* 8.5: a change to the list that the power cut short: finish it */
     if (h[0] == 0x4C4E524Au && h[1] >= PIC_BASE && h[1] < 0x200000u && !(h[1] & 0xFFFu) && !xf_dead)
@@ -9885,21 +7930,17 @@ static void chx_init(void)
         CHX_TAG[k] = 0;
     xf_read(RPX_BASE, (uint8_t *)h, 8);             /* 8.5: repeaters, satellites, Studio */
     rp_n = h[0] == 0x42585052u && h[1] <= RPX_MAX ? (uint16_t)h[1] : 0;
-#if WX_HAS_SAT
     xf_read(SAX_BASE, (uint8_t *)h, 12);
     st_np = st_ns = 0;
     if (h[0] == 0x42584153u && (h[2] & 0xFFFFu) <= SAT_PASSES && (h[2] >> 16) <= 16u) {
         st_np = (uint16_t)h[2];
         st_ns = (uint8_t)(h[2] >> 16);
     }
-#endif
     stu_fl = 0;
     xf_read(STU_BASE, b, 0xDA);
     if (b[0] == 'W' && b[1] == 'X' && b[2] == 'S' && b[3] == 'T' && b[4] == 1u && crc16x(b, 0xD8) == (b[0xD8] | (uint32_t)b[0xD9] << 8)) {
         stu_fl = b[5] | 0x80u;                     /* bit 7: there is a Studio block */
-        stu_id = b[6];
         stu_nj = b[7] <= 16u ? b[7] : 0;
-        stu_nr = b[8] <= 8u ? b[8] : 0;
         stu_nc = b[9] <= 8u ? b[9] : 0;
         for (uint32_t k = 0; k < 4u; k++)
             stu_key[k] = b[10u + k];
@@ -9909,9 +7950,7 @@ static void chx_init(void)
     chx_n = (uint16_t)n;
     if (xf_dead) {
         chx_n = rp_n = stu_fl = 0;
-#if WX_HAS_SAT
         st_np = 0;
-#endif
     }
 }
 static uint32_t lum(uint32_t c)                     /* how bright a colour is: 0 (black) to 439 (white) */
@@ -9971,7 +8010,6 @@ static const Chan *chp(uint32_t i)
    0x170000 (free, see vc_free), 4096 entries of 16 bytes, the oldest 4 KB sector wiped when the log comes round
    to it. The chip is woken for each write and put back into deep power-down at once: left awake it stops the
    power switch working. (From 8.0c, where it was an app of its own.) */
-#if WX_HAS_TOOLS
 #define HL_BASE 0x170000u
 #define HL_N 4096u
 struct hl_e { uint16_t seq, dur; uint32_t f, utc; uint16_t rssi, tag; };   /* tag 0x4C48 */
@@ -10252,16 +8290,12 @@ static void chk_send(void)
     put_hex(xf_id(), 6);
     puts_(" batt=");
     bt_dec(batt);
-    puts_(" tx=");
-    puts_(RX_LOCK ? "locked" : tx_off ? "off" : (wxcfg()->flags & 2u) ? "wide" : "on");
-    puts_(" hide=");
-    put_hex(wxcfg()->hide, 8);
+    puts_(" tx=locked hide=0");
     puts_(" gps=");
     put(g_fix ? '1' : '0');
     puts_(" end");
     eol();
 }
-#endif
 
 /* ---- 8.5: changing the channel list on the radio ----------------------------------------------------
    The list in the memory chip is changed a 4 KB sector at a time, and a sector can only be wiped whole. So the
@@ -10417,7 +8451,6 @@ static void cm_open(void)
     cm_z = (uint8_t)(mode == M_CH ? ch_key(ch) >> 12 : 0);
     cm_draw();
 }
-#if WX_HAS_COUNTER
 static void cm_name(void)                           /* straight to the name of a new channel (after copying a radio) */
 {
     cm_open();
@@ -10425,7 +8458,6 @@ static void cm_name(void)                           /* straight to the name of a
     cm_n = 0;
     cm_draw();
 }
-#endif
 static void cm_save(void)                           /* the name is typed: a new channel from the VFO, or the new name */
 {
     Chan c;
@@ -10442,8 +8474,8 @@ static void cm_save(void)                           /* the name is typed: a new 
         return;
     c.f = freq;
     c.shift = vfo_shift();
-    c.tone = (uint8_t)tx_tone();
-    c.dcs = (uint16_t)cur_dcs();
+    c.tone = (uint8_t)(vrx && vrx <= 50u ? vrx : (!(vrx > 50u) && at_tone && at_f == freq ? at_tone : 0));
+    c.dcs = (uint16_t)(vrx > 50u && vrx <= 50u + NDCS ? dcs_codes[vrx - 51u] : 0);
     if (!c.dcs && !c.tone && ad_code && ad_f == freq)
         c.dcs = (uint16_t)ad_code;
     c.flags = c.dcs ? CH_DCS : 0;
@@ -10579,7 +8611,6 @@ static void cm_key(uint32_t k)
 }
 
 /* The TOOLS app: a list. */
-#if WX_HAS_TOOLS
 static uint8_t tl_i;
 #define TL_N 6u
 static void tl_draw(void)
@@ -10618,7 +8649,6 @@ static void tl_key(uint32_t k)
         }
     }
 }
-#endif
 
 static void on_key(uint32_t k)
 {
@@ -10632,16 +8662,6 @@ static void on_key(uint32_t k)
     }
     if (t_armed && in_menu == SCR_HOME)            /* a key on home: normal radio set-up back first */
         t_close();
-    if (nb_left) {                                 /* a message banner up: OK opens Messages, any key closes it */
-        nb_left = 0;
-        if (in_menu == SCR_HOME) {
-            if (k == K_OK)
-                t_open();
-            else
-                home_draw();
-            return;
-        }
-    }
     if (in_menu == SCR_APPS) {
         apps_key(k);
         return;
@@ -10661,32 +8681,16 @@ static void on_key(uint32_t k)
         return;
     }
     if (in_menu >= SCR_RANGE) {
-#if WX_HAS_RANGE
         if (in_menu == SCR_RANGE) rg_key(k);
-        else
-#endif
-#if WX_HAS_DTMF
-        if (in_menu == SCR_DTMF) dt_key(k);
-        else
-#endif
-#if WX_HAS_SAT
-        if (in_menu == SCR_SAT) st_key(k);
-        else
-#endif
-        if (in_menu == SCR_TEXT) t_key(k);
+        else if (in_menu == SCR_SAT) st_key(k);
         else if (in_menu == SCR_OFFS) of_key(k);
         else if (in_menu == SCR_RPT) rp_key(k);
         else if (in_menu == SCR_CLK) ck_key(k);
-#if WX_HAS_TOOLS
         else if (in_menu == SCR_TOOLS) tl_key(k);
-#endif
         else if (in_menu == SCR_CHM) cm_key(k);
         else if (in_menu == SCR_BRI) bri_key(k);
         else if (in_menu == SCR_MOFF) moff_key(k);
-#if WX_HAS_TOOLS
         else if (in_menu == SCR_DIAG) diag_key(k);
-#endif
-#if WX_HAS_COUNTER
         else if (in_menu == SCR_FC && k == K_OK && fc_same >= 2u && fc_last >= 1800000u && fc_last <= 60000000u) {
             uint32_t r;                            /* 8.5: copy that radio: to the nearest 1.25 kHz, into the VFO; */
             tool_close();                          /* its tone shows up by itself, then the name is asked for */
@@ -10695,12 +8699,9 @@ static void on_key(uint32_t k)
             note("Keep it keyed");
             cp_due = ck_t + 5000u;
         }
-#endif
-#if WX_HAS_TOOLS
         else if (in_menu == SCR_LOG) hl_key(k);
         else if (in_menu == SCR_CW) cw_key(k);
         else if (in_menu == SCR_REG) rg2_key(k);
-#endif
         else if (k == K_BACK) tool_close();       /* any screen without keys of its own: back still leaves */
         return;
     }
@@ -10720,19 +8721,11 @@ static void on_key(uint32_t k)
         if (k == K_UP || k == K_DOWN) {
             menu_move(k == K_DOWN);
             tt_v = tt_n = 0;
-        } else if (menu_i == MI_MDC && digit_of[k] != 0xFFu) {
-            mdc_new = ((mdc_id() << 4) | digit_of[k]) & 0xFFFFu;
-            mdc_dirty = 1;
-            menu_row(menu_i);
         } else if (k == K_OK || k == K_P2)
             menu_change(1);
         else if (k == K_P1)
             menu_change(0);
         else if (k == K_BACK) {
-            if (mdc_dirty) {                       /* the typed MDC ID into flash, once */
-                mdc_dirty = 0;
-                of_put(MDC_WORD, mdc_new);
-            }
             set_flush();                           /* 8.5: and the settings, right away */
             home_draw();
         }
@@ -10929,9 +8922,9 @@ static void fm_watch(void)
 
 static void key_beep(void)                         /* 9.0: Settings > Beep: the home screen, Settings and the menus only */
 {
-    if ((beep_m & 1u) && !is_open && !txing && mode != M_FM
+    if ((beep_m & 1u) && !is_open && mode != M_FM
         && (in_menu <= SCR_MENU || in_menu == SCR_APPS || in_menu == SCR_CHM || in_menu == SCR_OFFS || in_menu == SCR_BRI))
-        beep_out(0);
+        beep_out();
 }
 
 static uint8_t car_tone;                           /* 9.0c: a carrier is there and its tone or code not yet decided */
@@ -11002,9 +8995,7 @@ static void __attribute__((noinline)) listen(void)   /* 9.1: not inlined into th
     if (is_open && rssi > hl_pk)
         hl_pk = (uint16_t)rssi;
     if (want != is_open) {
-#if WX_HAS_TOOLS
         hl_heard(want);
-#endif
         if (want)
             hl_pk = (uint16_t)rssi;                /* the peak starts again with each signal (shared by the tail cut and the Heard log) */
         if (want && sql && !mon) {                 /* remember where and when something was heard */
@@ -11123,7 +9114,7 @@ static void __attribute__((noinline)) listen(void)   /* 9.1: not inlined into th
 
 /* ---- boot logo and jingle ("WAVEX") -----------------------------------------------------------------
    An antenna sending three waves (green, blue, cyan) in step with a rising C-major arpeggio. The sound
-   goes out the same way as speech: timer 1 on PA11, 8000 samples a second. */
+   goes out on timer 1 / PA11, 8000 samples a second. */
 #include "logo.h"
 static void half_disc(uint32_t cx, uint32_t cy, uint32_t r, uint32_t color, uint32_t full)
 {
@@ -11142,6 +9133,20 @@ static void boot_wave(uint32_t r, uint32_t color)  /* a ring: a coloured half di
     half_disc(120, 126, 8, C_YEL, 1);
 }
 
+static void spk_out(int32_t s)                     /* one sample's pulse width; gives up if the timer never ticks */
+{
+    uint32_t n = 0;
+    if (tts_dead)
+        return;
+    while (!(R32(TIM1_BASE + 0x10) & 1u))
+        if (++n > 20000u) {
+            tts_dead = 1;
+            return;
+        }
+    R32(TIM1_BASE + 0x10) = 0;
+    R32(TIM1_BASE + 0x40) = (uint32_t)(1000 + s * 7);
+}
+
 static void boot_note(uint32_t hz, uint32_t ms)
 {
     uint32_t phase = 0, step = hz * 2097u, n = ms * 8u;     /* 2^24 / 8000 = 2097: phase in 1/2^24 turns */
@@ -11149,7 +9154,7 @@ static void boot_note(uint32_t hz, uint32_t ms)
         int32_t env = i < 220u ? (int32_t)i : n - i < 400u ? (int32_t)(((n - i) * 36044u) >> 16) : 220;
         int32_t v = hz ? (tts_sin[(phase >> 16) & 255u] * env) >> 8 : 0;
         phase += step;
-        tts_out(v);
+        spk_out(v);
     }
 }
 
@@ -11211,13 +9216,13 @@ static void boot_show(void)
     bl_on();
 }
 
-/* After the radio chip is set up (the speaker path only works then, as speech found): jingle and waves. */
+/* After the radio chip is set up (the speaker path only works then): jingle and waves. */
 static void boot_play(void)
 {
     static const uint16_t notes[7][2] = { { 523, 160 }, { 0, 40 }, { 659, 170 }, { 0, 40 }, { 784, 190 }, { 0, 40 }, { 1047, 480 } };
     rf_write(0x30, 0x0000);
-    /* sound: timer 1 as speech sets it up */
-    for (uint32_t tries = 0; tries < 2; tries++) {   /* the same start as speech; again if the timer did not run */
+    /* sound: timer 1 set-up */
+    for (uint32_t tries = 0; tries < 2; tries++) {   /* start the timer; again if it did not run */
         spk_begin(1999u, 1000u);
         tts_dead = 0;
         boot_note(0, 30);
@@ -11301,10 +9306,8 @@ void main_c(void)
         volatile const uint16_t *pg = (volatile const uint16_t *)OF_PAGE;
         if (pg[511] == OF_MAGIC && pg[CHIP_WORD] == 1u)
             chip_set = 1;
-        if (pg[511] == OF_MAGIC && pg[MIC_WORD] >= 1u && pg[MIC_WORD] <= 6u)
-            mic_lv = (uint8_t)pg[MIC_WORD];
         if (pg[511] == OF_MAGIC && pg[BEEP_WORD] >= 1u && pg[BEEP_WORD] <= 4u)
-            beep_m = (uint8_t)(pg[BEEP_WORD] - 1u);
+            beep_m = (uint8_t)((pg[BEEP_WORD] - 1u) & 1u);
         if (pg[511] == OF_MAGIC && pg[DCSI_WORD] == 2u)
             dcs_inv = 1;
         if (pg[511] == OF_MAGIC && (pg[SND_WORD] == 1u || pg[SND_WORD] == 2u))
@@ -11329,20 +9332,6 @@ void main_c(void)
             pos_man = 1;
         }
         bl_on();
-        {                                          /* 8.5: a newly flashed build starts with TX on, whatever an
-                                                      older build saved; Settings > TX Off still holds from here on */
-            extern const uint32_t __ota_end[];         /* the stamp: a checksum of the program as flashed,
-                                                          so any new image (and only a new one) counts */
-            uint32_t st = 0;
-            for (const uint32_t *w = (const uint32_t *)0x08001000u; w < __ota_end; w++)
-                st = st * 31u + *w;
-            st = (st ^ (st >> 15)) & 0x7FFFu;
-            if (pg[511] != OF_MAGIC || pg[FL_WORD] != st) {
-                if (!RX_LOCK)
-                    tx_off = 0;                    /* saved again within two seconds by set_tick() */
-                of_put(FL_WORD, st);
-            }
-        }
     }
     rf_start();
     rf_tune();
@@ -11382,42 +9371,34 @@ void main_c(void)
             ck_draw();
 
         knob_poll();
-#if WX_HAS_COUNTER
         if (cp_due && (int32_t)(ck_t - cp_due) >= 0) {   /* 8.5: a copied radio: its tone has had time to show */
             cp_due = 0;
             if (in_menu == SCR_HOME && mode == M_VFO)
                 cm_name();
         }
-#endif
         if (lk_ff >= 24u) {                        /* 8.5: wavexradio.com is knocking on the cable */
             lk_ff = 0;
-            if (in_menu == SCR_HOME && !txing && !bt_link) {
+            if (in_menu == SCR_HOME && !bt_link) {
                 lk_run(2);
                 home_draw();
             }
         }
         tick_seed += 1u + (R16(GPIOC + IDR) & 1u);
-        if (knob_turned)
-            VOX_QUIET();                       /* 9.0f: nor can the knob's click */
         if (knob_turned && bl_dark) {             /* in the dark the knob only brings the light back */
             bl_wake();
             knob_turned = 0;
         }
         if (knob_turned && klock) {              /* keys locked: the knob too */
             knob_turned = 0;
-            if (in_menu == SCR_HOME && !txing && !ptt)
+            if (in_menu == SCR_HOME)
                 note("Locked: hold *");
         }
-        if (knob_turned && !txing && !ptt) {
+        if (knob_turned) {
             int32_t n = knob_turned;
             ps_kick();
             bl_idle = 0;
             knob_turned = 0;
-#if WX_HAS_SAT
-            if (in_menu == SCR_GPS || in_menu == SCR_RANGE || in_menu == SCR_TEXT || (in_menu == SCR_SAT && st_track))
-#else
-            if (in_menu == SCR_GPS || in_menu == SCR_RANGE || in_menu == SCR_TEXT)
-#endif
+            if (in_menu == SCR_GPS || in_menu == SCR_RANGE || (in_menu == SCR_SAT && st_track))
                 ;
             else if (in_menu == SCR_APPS)
                 on_key(n > 0 ? K_KNOB_R : K_KNOB_L);
@@ -11449,126 +9430,14 @@ void main_c(void)
             }
         }
 
-#if WX_HAS_TOOLS
         if (in_menu == SCR_CHK && (tick & 511u) == 3u)   /* 8.3: the radio check, about once a second */
             chk_send();
-#endif
         if ((tick & 7u) == 0) {                   /* keys every 16 ms */
-            /* The talk button shares its pin with the cable's data line, so it must read low for
-               three looks in a row (48 ms) before it counts. */
-            uint32_t p;
-            ptt_low = (R16(GPIOA + IDR) & (1u << 10)) ? 0 : ptt_low + 1;
-            p = ptt_low >= 3u && !tx_off;            /* 8.2 TX off: the talk line is not even looked at (earbud adapters short it) */
-            if (ptt_low == 3u && tx_off)             /* 8.4c: but say why nothing happens, once a press */
-                note(RX_LOCK ? "TX locked: this build" : "TX off: Settings > TX");
-            if (p != ptt) {
-                ptt = p;
-                bl_wake();
-                ps_kick();
-                if (wx_alarm && p) {                /* this press only ends the weather alarm: nothing goes out */
-                    wx_dismiss();
-                    wx_ptt = 1;
-                }
-                if (p && in_menu && in_menu != SCR_SAT)
-                    tool_close();
-                if (p && busy_lock && is_open && !mon && !txing) {      /* 8.0: someone is talking: wait */
-                    note("Busy");
-                    wx_ptt = 1;
-                }
-                if (p && !wx_ptt && (in_menu != SCR_SAT || ST_TXF) && voice_tx_ok()) {     /* the satellite screen: only on a pass with an uplink */
-                    tx_spent = 0;
-                    id_due = 0;                    /* 8.5: the ID reminder (Studio sets the minutes) */
-                    if (!id_last || up_s - id_last >= stu_id * 120u)
-                        id_t0 = up_s;              /* quiet for two periods: a new conversation starts the count */
-                    else if (stu_id && up_s - id_t0 >= stu_id * 60u) {
-                        id_t0 = up_s;
-                        id_due = 1;
-                    }
-                    id_last = up_s;
-                    if (beep_m & 2u)               /* 9.0: talk permit tone (#63) */
-                        beep_out(1);
-                    tx_start();
-                } else if (!p) {
-                    wx_ptt = 0;
-                    if (txing) {
-                        if (roger)
-                            if (!au_cb_tx(tx_freq())) roger_out();
-                        tail_out();
-                        tx_stop();
-                    }
-                    tx_spent = 0;
-                }
-                draw_name();
-                draw_rx();
-            }
-            if (vox_hold)
-                vox_hold--;
-            if (vox_lv && !ptt && in_menu == SCR_HOME) {   /* 8.0 VOX. 9.0f: the microphone level is read as the factory
-                                                      program reads it (its routine 0x080137D0): the board's level
-                                                      detector on PA0, 0 to 255, against a threshold (the factory's
-                                                      table runs 21 ... 111 for its ten levels), 8 lower while VOX
-                                                      transmits. The chip's own VOX heard nothing on a 4829 radio. */
-                uint32_t lv = adc_sample(1) & 0xFFu, th = 96u - 15u * vox_lv;   /* level 1: 81, a loud voice ... 5: 21, a soft one */
-                if (!txing) {
-                    if (is_open || mon)            /* 8.5e (#20): never while a signal plays in the speaker (the
-                                                      microphone hears it); 9.0f: nor for half a second after */
-                        VOX_QUIET();
-                    if (vox_hold || lv <= th)      /* nor just after a channel change, a sound of the radio's own or a key */
-                        vox_hit = 0;
-                    else if (++vox_hit >= 2u) {    /* two passes in a row: a click is not a voice */
-                        vox_hit = 0;
-                        if (tx_ok() && !tx_spent) {
-                            tx_start();
-                            vox_tx = 1;
-                            draw_status();
-                            draw_name();
-                            draw_rx();
-                        }
-                    }
-                } else if (vox_tx) {
-                    if (lv + 8u > th)              /* still talking */
-                        vox_hit = 0;
-                    else if (++vox_hit >= 40u) {   /* about two thirds of a second of quiet: let go */
-                        vox_hit = 0;
-                        tail_out();
-                        tx_stop();
-                        vox_tx = 0;
-                        t_armed = 0;
-                        draw_status();
-                        draw_name();
-                        draw_rx();
-                    }
-                }
-            } else
-                vox_hit = 0;
-            if (txing && (tx_scans & 63u) == 0)        /* the time left, about once a second */
-                draw_name();
-            if (txing && ++tx_scans >= TX_LIMIT) {
-                tx_stop();
-                tx_spent = 1;
-                draw_name();
-                draw_rx();
-            }
             if (sq_note && !--sq_note)            /* the squelch message goes, the name comes back */
                 draw_name();
-            if (txing || ptt) {                   /* nothing else happens while the button is held... */
-                knob_turned = 0;
-                if (txing && ptt) {                /* ...except DTMF digits, sent with the microphone muted */
-                    static uint32_t dt_x;      /* the last key seen XOR K_NONE, so that 0 (a fresh start) means no key */
-                    uint32_t kk = scan();
-                    if (kk != (dt_x ^ K_NONE)) {
-                        dt_x = kk ^ K_NONE;
-                        if (kk != K_NONE && kk != K_MULTI) {
-                            dtmf_ptt(kk);
-                            dt_x = 0;
-                        }
-                    }
-                }
-                continue;
-            }
+            k = scan();
             k = scan();
             if (k != K_NONE) {
-                VOX_QUIET();                   /* 9.0f: a key's own click can't start VOX (locked keys too) */
                 if (bl_dark)
                     bl_swallow = 1;
                 bl_wake();
@@ -11598,11 +9467,11 @@ void main_c(void)
             }
             /* Keys that do something else when held 0.7 s on the home screen: # the offset screen, * locks and
                unlocks the keys, Back turns reverse on and off. Their normal press then acts when they are let go. */
-            if (stable == 2u && in_menu == SCR_HOME && !nb_left && !wx_alarm
+            if (stable == 2u && in_menu == SCR_HOME && !wx_alarm
                 && (k == K_STAR || ((k == K_HASH || k == K_BACK || k == K_P1 || k == K_P2) && mode != M_FM && !nentry && !klock)
                     || ((k == K_SIDE1 || (k == K_SIDE0 && stu_key[2])) && !klock)))   /* 9.0e: the top side key held: the channel menu (or Studio's job for it); 8.5 to 9.0d the lower one */
                 hold_key = k;
-            else if (klock && !wx_alarm) {        /* locked: only the talk button and holding * do anything */
+            else if (klock && !wx_alarm) {        /* locked: only holding * does anything */
                 if (k != K_NONE && stable == 2u) {
                     const char *t = "Locked: hold *";
                     if (stu_fl) {                  /* 8.5: Studio's owner line, if there is one */
@@ -11624,7 +9493,7 @@ void main_c(void)
                 if (h >= K_SIDE0)
                     side_act(stu_key[h - K_SIDE0 + 2u] ? stu_key[h - K_SIDE0 + 2u] : 0x85u);
                 else
-                    side_act(h == K_HASH ? 0x82u : h == K_STAR ? 0x80u : h == K_P1 ? 5u : h == K_P2 ? 0x86u : 0x81u);   /* 8.5: P1 held dual watch, P2 held TX power */
+                    side_act(h == K_HASH ? 0x82u : h == K_STAR ? 0x80u : h == K_P1 ? 5u : h == K_P2 ? 0x83u : 0x81u);   /* 8.5: P1 held dual watch, P2 held monitor */
             }
         }
 
@@ -11640,7 +9509,6 @@ void main_c(void)
                         rp_draw();
                     }
                 }
-#if WX_HAS_SAT
                 else if (in_menu == SCR_SAT) {     /* once a second while following, every five in the list */
                     uint32_t n = utc_now();
                     gps_new = 0;
@@ -11652,7 +9520,6 @@ void main_c(void)
                             st_list();
                     }
                 }
-#endif
                 else if (in_menu == SCR_HOME) {
                     gps_new = 0;
                     draw_gps_home();
@@ -11660,21 +9527,12 @@ void main_c(void)
             }
         }
         bt_tick();
-        if (nb_left && !--nb_left && in_menu == SCR_HOME)
-            home_draw();                           /* the message banner has had its time */
-        if (in_menu == SCR_TEXT) {
-            if (!txing && !ptt)
-                t_poll();
-        } else if (in_menu == SCR_SPEC || in_menu == SCR_RANGE) {
-            if (!txing && !ptt) {
-                if (in_menu == SCR_SPEC)
-                    spec_step();
-#if WX_HAS_RANGE
-                else
-                    rg_tick();
-#endif
-            }
-        } else if (mode != M_FM && !txing) {
+        if (in_menu == SCR_SPEC || in_menu == SCR_RANGE) {
+            if (in_menu == SCR_SPEC)
+                spec_step();
+            else
+                rg_tick();
+        } else if (mode != M_FM) {
             static uint32_t sub;
             if (ps_sleep) {                        /* battery saver: the radio chip naps */
                 if (++sub >= 10u) {
@@ -11683,8 +9541,8 @@ void main_c(void)
                         ps_wake();
                 }
             } else {
-            if (in_menu == SCR_HOME && !scanning && !ptt && !wx_ph && !rx_dcs()) {   /* 9.0c: not beside a receive code (9.0f: with VOX on neither: VOX no longer needs the listener) */
-                if (!t_armed)                      /* texts heard on home too: modem on the current frequency */
+            if (in_menu == SCR_HOME && !scanning && !wx_ph && !rx_dcs()) {   /* 9.0c: not beside a receive code */
+                if (!t_armed)                      /* Caller ID and DTMF heard on home too: modem on the current frequency */
                     t_bg_arm();
                 if (!dw_phase)                     /* dual watch: not while the chip looks at the other side */
                     t_poll();
@@ -11716,7 +9574,7 @@ void main_c(void)
                 }
             }
             }
-        } else if (!txing) {                       /* FM broadcast: keep an ear on the other side */
+        } else {                                   /* FM broadcast: keep an ear on the other side */
             static uint32_t fsub;
             if (fms_dir && !fmw_open)
                 fms_step();
@@ -11727,29 +9585,25 @@ void main_c(void)
             rds_step();
         }
 
-        if ((tick & 2047u) == 0 && !txing) {      /* battery about every four seconds */
+        if ((tick & 2047u) == 0) {                /* battery about every four seconds */
             uint32_t was = batt_bar();
             batt_read();
             if (batt_bar() != was)
                 draw_status();
         }
-#if WX_HAS_COUNTER
         if ((tick & 127u) == 0 && in_menu == SCR_FC)
             fc_update();
-#endif
-#if WX_HAS_TOOLS
         if ((tick & 127u) == 0 && in_menu == SCR_DIAG)
             diag_update();
-#endif
         if ((tick & 255u) == 0) {
             draw_meter_text();
             if (bt_link)                           /* the computer's live view: about twice a second */
                 bt_status();
             if ((tick & 511u) == 0) {
                 up_s++;
-                if (theme == THEME_AU_LIGHT && in_menu == SCR_HOME && !nb_left)
+                if (theme == THEME_AU_LIGHT && in_menu == SCR_HOME)
                     light_clock();
-                if (!txing && !ptt && in_menu != SCR_SPEC && in_menu != SCR_RANGE && in_menu != SCR_TEXT)
+                if (in_menu != SCR_SPEC && in_menu != SCR_RANGE)
                     set_tick();
                 if (!bt_link) {
                 puts_("#st m=");
@@ -11762,8 +9616,8 @@ void main_c(void)
                 put('0' + is_open);
                 puts_(" sq=");
                 put('0' + sql);
-                puts_(" tx=");
-                put('0' + txing);
+                puts_(" tx=" );
+                put('0');
                 puts_(" bat=");
                 put_hex(batt, 2);
                 if (gps_on) {

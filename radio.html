@@ -97,8 +97,8 @@
               <th>Frequency <small>MHz</small></th>
               <th>Shift</th>
               <th>Offset <small>MHz</small></th>
-              <th>TX tone</th>
-              <th>TX value</th>
+              <th>Tone</th>
+              <th>Tone value</th>
               <th class="col-scan">Scan</th>
               <th>Zone</th>
               <th class="col-acts"><span class="sr-only">Actions</span></th>
@@ -127,7 +127,7 @@
     <div class="card action-card">
       <div class="action-copy">
         <h3>Put the list on the radio</h3>
-        <p>Write your channels and zones to the radio's memory chip. The radio restarts when this is done. Mode and power need WaveX 8.5; receive tones and DCS polarity need WaveX 9.0.</p>
+        <p>Write your channels and zones to the radio's memory chip. The radio restarts when this is done. The scanner firmware is receive only: the tone column is the tone the channel listens for (Ch squelch or a declared receive tone); power is ignored. Mode and DCS polarity need WaveX 8.5 / 9.0.</p>
       </div>
       <div class="action-btns">
         <button type="button" class="btn radio-action" id="chRead">Read from radio</button>
@@ -214,7 +214,7 @@
     <div class="panel-head">
       <div>
         <h2>Satellites</h2>
-        <p>Work out when amateur satellites pass over you and put the passes on the radio. The SAT app counts down to each pass, corrects the downlink for Doppler and sets the uplink and tone on FM satellites.</p>
+        <p>Work out when amateur satellites pass over you and put the passes on the radio. The SAT app counts down to each pass and corrects the downlink for Doppler. The scanner firmware is receive only: the uplink is ignored.</p>
       </div>
       <div class="count" id="stCount">0 satellites</div>
     </div>
@@ -234,7 +234,7 @@
 
       <div class="card">
         <h3>Satellites</h3>
-        <p class="small">Frequencies in MHz. Leave the uplink empty for listen-only. The radio transmits only on 2 m (144&ndash;148 MHz) and 70 cm (420&ndash;450 MHz). Check <a href="https://www.amsat.org/status/" target="_blank" rel="noopener">AMSAT status</a> for which ones are on the air.</p>
+        <p class="small">Frequencies in MHz. The scanner firmware is receive only: the uplink field is kept for list compatibility and ignored. Tones are used for receive. Check <a href="https://www.amsat.org/status/" target="_blank" rel="noopener">AMSAT status</a> for which ones are on the air.</p>
         <div class="table-wrap">
           <table class="sat-table" id="stSats">
             <thead><tr><th>Use</th><th>Name</th><th>NORAD</th><th>Down <small>MHz</small></th><th>Up <small>MHz</small></th><th>Tone <small>Hz</small></th><th><span class="sr-only">Remove</span></th></tr></thead>
@@ -354,7 +354,7 @@
 <footer class="site-foot">
   <div class="foot-inner">
     <p><strong>WaveX My Radio</strong> &middot; Channels, repeaters and satellites for the Baofeng UV-32.</p>
-    <p>Free software under GPL-3.0. Not affiliated with Baofeng. Transmit only where you are licensed to.</p>
+    <p>Free software under GPL-3.0. Not affiliated with Baofeng. WaveX Scanner is receive only.</p>
     <p><a href="index.html">Flasher</a> &middot; <a href="link.html">UV-32 Link</a> &middot; <a href="https://github.com/uv32-wavex/wavex-uv32" target="_blank" rel="noopener">Source code</a></p>
   </div>
 </footer>

@@ -1,5 +1,7 @@
 # Baofeng UV-32 hardware notes
 
+> On `wavex_scanner` the transmit code is removed; microphone/VOX and power amplifier set-up are not used. See [SCANNER.md](SCANNER.md).
+
 What WaveX knows about the radio, found by reading what the factory program does and confirming it on a real radio. Corrections welcome.
 
 ## Processor and memory

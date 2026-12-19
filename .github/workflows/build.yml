@@ -18,20 +18,17 @@ jobs:
         run: sh src/build.sh
       - name: Check the flasher page matches the binary
         run: python3 src/update_page.py --check
-      - name: Check it matches the release binaries
+      - name: Check it matches the release binary
         run: |
-          ok=1
-          cmp src/wavex-uv32.bin firmware/wavex-uv32-10.3s.bin || ok=0
-          cmp src/wavex-uv32-listen.bin firmware/wavex-uv32-10.3s-listen.bin || ok=0
-          cmp src/wavex-uv32-lite.bin firmware/wavex-uv32-10.3s-lite.bin || ok=0
-          if [ "$ok" = 1 ]; then echo "identical to the release binaries"; else echo "::warning::differs from firmware/ (expected if src/ changed)"; fi
+          if cmp src/wavex-uv32.bin firmware/wavex-uv32-10.4scan.bin; then
+            echo "identical to the release binary"
+          else
+            echo "::warning::differs from firmware/ (expected if src/ changed)"
+          fi
       - uses: actions/upload-artifact@v4
         with:
-          name: wavex-uv32-firmware
-          path: |
-            src/wavex-uv32.bin
-            src/wavex-uv32-listen.bin
-            src/wavex-uv32-lite.bin
+          name: wavex-uv32-scanner
+          path: src/wavex-uv32.bin
       - name: Test POCSAG decoder
         run: cc -Wall -Wextra -Werror tests/test_pocsag_rx.c -o /tmp/test-pocsag && /tmp/test-pocsag
       - name: Build pager variant
@@ -40,5 +37,5 @@ jobs:
         run: sh src/build.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: wavex-uv32-pager
+          name: wavex-uv32-scanner-pager
           path: src/wavex-uv32.bin

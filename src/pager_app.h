@@ -163,7 +163,6 @@ static void pager_draw(void)
 
 static void pager_open(void)
 {
-    if (txing || ptt) return;
     t_bg_stop();
     ps_kick();
     if(mode==M_FM) set_mode(before_fm);
@@ -198,9 +197,6 @@ static void pager_key(uint32_t key)
             for(uint32_t i=0;i<sizeof pager_regs;i++)rf_write(pager_regs[i],pager.saved[i]);
             freq=pager.home_freq;
             rxm=pager.home_rxm;
-            /* Do not key up if PTT was already held while leaving the pager. */
-            ptt=!(R16(GPIOA+IDR)&(1u<<10));
-            ptt_low=ptt?3u:0u;
             pager_active=0;
             home_draw();
             retune();

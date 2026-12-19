@@ -1,5 +1,7 @@
 # Bluetooth protocol
 
+> On `wavex_scanner`, the status `tx` field is always `0`. Commands for text messages (`T`), keypad DTMF and other transmit features are not present. See [SCANNER.md](SCANNER.md).
+
 The UV-32's Bluetooth module is a BLE serial bridge. WaveX talks to it on the processor's serial port; the [Link app](../link.html) talks to it with Web Bluetooth. You can write your own client in anything that speaks BLE.
 
 ## BLE side
