@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My Radio | WaveX</title>
+<meta name="description" content="Set up channels, repeaters and satellite passes for a Baofeng UV-32 running WaveX over the programming cable or Bluetooth. Runs in your browser.">
+<meta name="theme-color" content="#05070d">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%230a84ff'/%3E%3Cpath d='M32 14l11 10-11 10 11 10-11 10V14z' fill='none' stroke='white' stroke-width='5' stroke-linejoin='round'/%3E%3Cpath d='M20 25l12 9M20 43l12-9' stroke='white' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="assets/radio.css?v=20261219f">
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="index.html" aria-label="WaveX home">
+      <span class="brand-mark" aria-hidden="true">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l5 4.5-5 4.5 5 4.5-5 4.5V3zM6.5 8l5.5 4M6.5 16l5.5-4"/></svg>
+      </span>
+      <span class="brand-text"><strong>WaveX</strong><small>My Radio</small></span>
+    </a>
+    <nav class="topnav" aria-label="Site">
+      <a href="index.html">Flasher</a>
+      <a href="link.html">UV-32 Link</a>
+      <a href="radio.html" aria-current="page">My Radio</a>
+      <a class="opt" href="https://github.com/uv32-wavex/wavex-uv32" target="_blank" rel="noopener">Source</a>
+    </nav>
+  </div>
+</header>
+
+<main class="page">
+  <section class="hero">
+    <p class="eyebrow">Baofeng UV-32 &middot; WaveX 8.5+</p>
+    <h1>My Radio</h1>
+    <p class="lede">Set up the channels, repeaters and satellite passes on your radio. Changes are saved in this browser. Send them over the cable or Bluetooth; no reflash needed.</p>
+  </section>
+
+  <div class="dock" id="dock">
+    <div class="dock-inner">
+      <div class="dock-top">
+        <div class="tabs" role="tablist" aria-label="My Radio sections">
+          <button type="button" class="tab-btn" role="tab" id="tab-channels" data-tab="channels" aria-controls="panel-channels" aria-selected="true">Channels <span class="tab-badge" id="badgeChannels">0</span></button>
+          <button type="button" class="tab-btn" role="tab" id="tab-repeaters" data-tab="repeaters" aria-controls="panel-repeaters" aria-selected="false" tabindex="-1">Repeaters <span class="tab-badge" id="badgeRepeaters">0</span></button>
+          <button type="button" class="tab-btn" role="tab" id="tab-satellites" data-tab="satellites" aria-controls="panel-satellites" aria-selected="false" tabindex="-1">Satellites <span class="tab-badge" id="badgeSatellites">0</span></button>
+          <button type="button" class="tab-btn" role="tab" id="tab-radio" data-tab="radio" aria-controls="panel-radio" aria-selected="false" tabindex="-1">Radio</button>
+        </div>
+        <div class="via" role="radiogroup" aria-label="Connect by">
+          <span class="via-label">Connect by</span>
+          <label class="seg-opt"><input type="radio" name="via" value="cable" checked><span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 2v6M15 2v6M7 8h10v4a5 5 0 0 1-5 5 5 5 0 0 1-5-5zM12 17v5"/></svg>Cable</span></label>
+          <label class="seg-opt"><input type="radio" name="via" value="bt"><span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7l10 10-5 4V3l5 4L7 17"/></svg>Bluetooth</span></label>
+        </div>
+      </div>
+      <div class="link-status">
+        <p class="status" id="statusMsg" role="status" aria-live="polite">Make the changes you want, then send them to the radio. Nothing is written until you click a send button.</p>
+        <div class="meter" id="meter" hidden><i id="meterFill"></i></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================= CHANNELS ======================= -->
+  <section class="panel" id="panel-channels" role="tabpanel" aria-labelledby="tab-channels" tabindex="0">
+    <div class="panel-head">
+      <div>
+        <h2>Channels</h2>
+        <p>Up to 990 of your own channels, plus 10 built-in weather and satellite channels. Import a CHIRP CSV, edit each channel, then send it to the radio.</p>
+      </div>
+      <div class="count" id="chCount">0 of 990 channels</div>
+    </div>
+
+    <div class="card">
+      <div class="toolbar">
+        <label class="btn primary file-btn">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>
+          Import CSV
+          <input type="file" id="chFile" accept=".csv,.txt,.tsv,text/csv,text/plain" hidden>
+        </label>
+        <label class="inline-field">Import as
+          <select class="select" id="chMode">
+            <option value="replace">Replace list</option>
+            <option value="add">Add to end</option>
+          </select>
+        </label>
+        <span class="spacer"></span>
+        <button type="button" class="btn" id="chAdd">+ Add channel</button>
+        <button type="button" class="btn" id="chDef">+ 32 built-in channels</button>
+        <button type="button" class="btn" id="chSort">Sort by frequency</button>
+        <button type="button" class="btn" id="chExport">Export CSV</button>
+        <button type="button" class="btn ghost-danger" id="chClear">Clear</button>
+      </div>
+      <p class="local-msg" id="chMsg" role="status" aria-live="polite"></p>
+
+      <div class="table-wrap">
+        <table class="editor-table" id="chTable">
+          <thead>
+            <tr>
+              <th class="col-num">#</th>
+              <th>Name</th>
+              <th>Frequency <small>MHz</small></th>
+              <th>Shift</th>
+              <th>Offset <small>MHz</small></th>
+              <th>TX tone</th>
+              <th>TX value</th>
+              <th class="col-scan">Scan</th>
+              <th>Zone</th>
+              <th class="col-acts"><span class="sr-only">Actions</span></th>
+            </tr>
+          </thead>
+          <tbody id="chBody"></tbody>
+        </table>
+      </div>
+      <div class="table-foot">
+        <p class="note" id="chNote"></p>
+        <label class="check"><input type="checkbox" id="chExtra" checked> Add the 6 NOAA weather and 4 satellite channels after my list when sending</label>
+      </div>
+    </div>
+
+    <details class="card zones-card">
+      <summary>
+        <span class="summary-title"><strong>Zone names</strong> <span class="pill-soft">15 zones</span></span>
+        <span class="summary-right"><span class="summary-hint">WaveX 8.5+</span><span class="chev" aria-hidden="true">&#9662;</span></span>
+      </summary>
+      <div class="zones-body">
+        <p class="small">Name the zones you use, then pick a zone for each channel in the table. On the radio, hold the top side key and choose <b>Show zone</b> to scan and step through one zone only.</p>
+        <div class="zones-grid" id="chZones"></div>
+      </div>
+    </details>
+
+    <div class="card action-card">
+      <div class="action-copy">
+        <h3>Put the list on the radio</h3>
+        <p>Write your channels and zones to the radio's memory chip. The radio restarts when this is done. Mode and power need WaveX 8.5; receive tones and DCS polarity need WaveX 9.0.</p>
+      </div>
+      <div class="action-btns">
+        <button type="button" class="btn radio-action" id="chRead">Read from radio</button>
+        <button type="button" class="btn primary radio-action" id="chSend" disabled>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>
+          Send to radio
+        </button>
+      </div>
+    </div>
+
+    <p class="helper">Cable: plug it in and leave the radio on its home screen. WaveX 8.4: open <b>Tools &rarr; Load channels</b> first. Bluetooth: turn Bluetooth on at the radio (Settings, first row) and pick the radio in the list. <a href="#radio" data-goto-tab="radio">Other radio tools</a>.</p>
+  </section>
+
+  <!-- ======================= REPEATERS ======================= -->
+  <section class="panel" id="panel-repeaters" role="tabpanel" aria-labelledby="tab-repeaters" tabindex="0" hidden>
+    <div class="panel-head">
+      <div>
+        <h2>Repeaters</h2>
+        <p>Put a repeater list with positions on the radio. The REPEAT app lists the five nearest by GPS, and typing a repeater's frequency sets its offset and tone.</p>
+      </div>
+      <div class="count" id="rpCount">No list</div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <h3>1. Open a repeater list</h3>
+        <p class="small">This page does not download repeaters by itself. Use a list file from a repeater directory or your area's frequency coordinator.</p>
+        <ol class="steps small">
+          <li>Get a list for your area as a <b>.csv</b> (or the .zip it comes in) with <b>latitude and longitude</b> for each repeater, plus output frequency, offset or input frequency, tone and call sign. RepeaterBook and many coordinators offer one.</li>
+          <li>Click <b>Open a list</b> and pick the file. You should see how many repeaters were found and the nearest ones.</li>
+        </ol>
+        <p class="small dim">A CHIRP export has no positions, so it cannot be used here. Load CHIRP files as channels in the Channels tab.</p>
+        <div class="toolbar">
+          <label class="btn primary file-btn">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>
+            Open a list
+            <input type="file" id="rpFile" accept=".csv,.zip,text/csv,application/zip" hidden>
+          </label>
+          <button type="button" class="btn ghost" id="rpForget" hidden>Forget it</button>
+        </div>
+        <p class="local-msg" id="rpMsg" role="status" aria-live="polite"></p>
+      </div>
+
+      <div class="card">
+        <h3>Where you are</h3>
+        <p class="small">Only used in this browser to find nearby repeaters and work out satellite passes. It is not sent anywhere.</p>
+        <div class="loc-row">
+          <input class="input" data-loc="lat" inputmode="decimal" placeholder="Latitude, e.g. 40.71" aria-label="Latitude" autocomplete="off">
+          <input class="input" data-loc="lon" inputmode="decimal" placeholder="Longitude, e.g. -74.01" aria-label="Longitude" autocomplete="off">
+          <button type="button" class="btn" data-loc="me">Use my location</button>
+        </div>
+        <p class="local-msg" data-loc="msg" role="status" aria-live="polite"></p>
+        <p class="small dim">Decimal degrees. South and west are negative.</p>
+      </div>
+    </div>
+
+    <div class="card" id="rpCard" hidden>
+      <div class="card-head-row"><h3 id="rpHead">Nearest to you</h3><span class="small dim" id="rpNote"></span></div>
+      <div class="table-wrap">
+        <table class="list-table" id="rpTable">
+          <thead><tr><th>MHz</th><th>Shift</th><th>Tone</th><th>Call</th><th>Where</th><th>Miles</th></tr></thead>
+          <tbody id="rpBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card action-card">
+      <div class="action-copy">
+        <h3>2. Send it</h3>
+        <p>Up to 4000 of the nearest repeaters to your location go on the radio, sorted by frequency. Needs WaveX 8.5 or newer. <a href="#radio" data-goto-remove="RPX">Remove repeaters from the radio</a>.</p>
+      </div>
+      <div class="action-btns">
+        <button type="button" class="btn primary radio-action" id="rpSend" disabled>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>
+          Send to radio
+        </button>
+      </div>
+    </div>
+    <p class="helper">Cable: leave the radio on its home screen. Bluetooth: turn Bluetooth on at the radio first (Settings, first row). After the send, open <b>REPEAT</b> on the radio.</p>
+  </section>
+
+  <!-- ======================= SATELLITES ======================= -->
+  <section class="panel" id="panel-satellites" role="tabpanel" aria-labelledby="tab-satellites" tabindex="0" hidden>
+    <div class="panel-head">
+      <div>
+        <h2>Satellites</h2>
+        <p>Work out when amateur satellites pass over you and put the passes on the radio. The SAT app counts down to each pass, corrects the downlink for Doppler and sets the uplink and tone on FM satellites.</p>
+      </div>
+      <div class="count" id="stCount">0 satellites</div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <h3>Where you are</h3>
+        <p class="small">Only used in this browser to work out passes. It is not sent anywhere.</p>
+        <div class="loc-row">
+          <input class="input" data-loc="lat" inputmode="decimal" placeholder="Latitude, e.g. 40.71" aria-label="Latitude" autocomplete="off">
+          <input class="input" data-loc="lon" inputmode="decimal" placeholder="Longitude, e.g. -74.01" aria-label="Longitude" autocomplete="off">
+          <button type="button" class="btn" data-loc="me">Use my location</button>
+        </div>
+        <p class="local-msg" data-loc="msg" role="status" aria-live="polite"></p>
+        <p class="small dim">Decimal degrees. South and west are negative.</p>
+      </div>
+
+      <div class="card">
+        <h3>Satellites</h3>
+        <p class="small">Frequencies in MHz. Leave the uplink empty for listen-only. The radio transmits only on 2 m (144&ndash;148 MHz) and 70 cm (420&ndash;450 MHz). Check <a href="https://www.amsat.org/status/" target="_blank" rel="noopener">AMSAT status</a> for which ones are on the air.</p>
+        <div class="table-wrap">
+          <table class="sat-table" id="stSats">
+            <thead><tr><th>Use</th><th>Name</th><th>NORAD</th><th>Down <small>MHz</small></th><th>Up <small>MHz</small></th><th>Tone <small>Hz</small></th><th><span class="sr-only">Remove</span></th></tr></thead>
+            <tbody id="stBody"></tbody>
+          </table>
+        </div>
+        <div class="toolbar st-toolbar">
+          <button type="button" class="btn" id="stAdd">+ Add satellite</button>
+          <label class="inline-field">Days ahead
+            <select class="select" id="stDays">
+              <option value="7">7 days</option>
+              <option value="14" selected>14 days</option>
+            </select>
+          </label>
+          <button type="button" class="btn primary" id="stGet">Work out passes</button>
+        </div>
+        <p class="local-msg" id="stMsg" role="status" aria-live="polite"></p>
+        <details class="paste" id="stPaste">
+          <summary>Paste orbit data by hand</summary>
+          <p class="small">Passes are downloaded from CelesTrak. If that fails, open <a href="https://celestrak.org/NORAD/elements/" target="_blank" rel="noopener">celestrak.org</a>, copy the two-line element sets for your satellites, paste them here, and click <b>Work out passes</b> again.</p>
+          <textarea class="textarea" id="stTle" spellcheck="false" placeholder="ISS (ZARYA)&#10;1 25544U ...&#10;2 25544 ..."></textarea>
+        </details>
+      </div>
+    </div>
+
+    <div class="card" id="stCard" hidden>
+      <div class="card-head-row"><h3 id="stHead">Next passes</h3><span class="small dim" id="stNote"></span></div>
+      <div class="table-wrap">
+        <table class="list-table" id="stPassTable">
+          <thead><tr><th>Starts (your time)</th><th>Satellite</th><th>Highest</th><th>Lasts</th></tr></thead>
+          <tbody id="stPassBody"></tbody>
+        </table>
+      </div>
+      <p class="small dim" id="stPassFoot" style="margin-top:10px">Showing the next 15 passes. All computed passes are sent to the radio.</p>
+    </div>
+
+    <div class="card action-card">
+      <div class="action-copy">
+        <h3>Send the passes</h3>
+        <p>Needs WaveX 8.5 or newer. The radio needs the GPS clock to know when a pass starts: open SAT outdoors. Orbits drift, so work out new passes every week or two. <a href="#radio" data-goto-remove="SAX">Remove passes from the radio</a>.</p>
+      </div>
+      <div class="action-btns">
+        <button type="button" class="btn primary radio-action" id="stSend" disabled>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>
+          Send to radio
+        </button>
+      </div>
+    </div>
+    <p class="helper">Cable: leave the radio on its home screen. Bluetooth: turn Bluetooth on at the radio first (Settings, first row).</p>
+  </section>
+
+  <!-- ======================= RADIO TOOLS ======================= -->
+  <section class="panel" id="panel-radio" role="tabpanel" aria-labelledby="tab-radio" tabindex="0" hidden>
+    <div class="panel-head">
+      <div>
+        <h2>Radio tools</h2>
+        <p>Look at what is on the radio, save a backup, remove a list, or read the radio's channels into the editor.</p>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <h3>What is on the radio</h3>
+        <p class="small">Needs WaveX 8.5. With the cable, leave the radio on its home screen and connect. With Bluetooth, turn Bluetooth on at the radio first (Settings, first row).</p>
+        <div class="toolbar">
+          <button type="button" class="btn primary radio-action" id="toolsLook">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>
+            Connect and look
+          </button>
+        </div>
+        <dl class="kv" id="toolsInfo" hidden></dl>
+      </div>
+
+      <div class="card">
+        <h3>Backup</h3>
+        <p class="small">Save a copy of the radio's whole memory chip (2 MB) to a file: lists, calibration and the rest. Takes about 4 minutes by cable. <b>Cable only</b>: over Bluetooth it would take more than half an hour.</p>
+        <div class="toolbar">
+          <button type="button" class="btn radio-action" id="toolsBackup">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>
+            Save a backup
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <h3>Channels on the radio</h3>
+        <p class="small">Read the radio's channel list, with changes you made on the radio itself, into the Channels tab. If the radio uses its built-in list, the editor reads the firmware's list instead.</p>
+        <div class="toolbar">
+          <button type="button" class="btn radio-action" id="toolsRead">Read channels into the editor</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Remove from the radio</h3>
+        <p class="small">Take a list off the radio again. The radio restarts afterwards. Your saved copy in this browser stays.</p>
+        <div class="toolbar">
+          <label class="inline-field grow-field">
+            <span class="sr-only">What to remove</span>
+            <select class="select" id="toolsRmSel" aria-label="What to remove">
+              <option value="CHX">My channel list (back to the built-in one)</option>
+              <option value="RPX">Repeater list</option>
+              <option value="SAX">Satellite passes</option>
+            </select>
+          </label>
+          <button type="button" class="btn danger radio-action" id="toolsRemove">Remove</button>
+        </div>
+        <p class="small dim" style="margin-top:10px">Removing does not change what is saved in this browser. Send it again any time.</p>
+      </div>
+    </div>
+
+    <p class="helper">This page is part of the WaveX project and runs fully in your browser. Channel, repeater and satellite settings stay on your computer; satellite orbit data is fetched from CelesTrak. Studio and Radio check are not included.</p>
+  </section>
+</main>
+
+<footer class="site-foot">
+  <div class="foot-inner">
+    <p><strong>WaveX My Radio</strong> &middot; Channels, repeaters and satellites for the Baofeng UV-32.</p>
+    <p>Free software under GPL-3.0. Not affiliated with Baofeng. Transmit only where you are licensed to.</p>
+    <p><a href="index.html">Flasher</a> &middot; <a href="link.html">UV-32 Link</a> &middot; <a href="https://github.com/uv32-wavex/wavex-uv32" target="_blank" rel="noopener">Source code</a></p>
+  </div>
+</footer>
+
+<script src="assets/radio-link.js?v=20261219f"></script>
+<script src="assets/radio-data.js?v=20261219f"></script>
+<script src="assets/radio-app.js?v=20261219f"></script>
+</body>
+</html>
