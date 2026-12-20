@@ -30,7 +30,7 @@ Branch: `wavex_scanner`. Main WaveX firmware: [uv32-wavex/wavex-uv32](https://gi
 | 🔵 **Bluetooth and website** | Live status and S-meter, remote keypad, channels (up to 1000, with scan banks), repeaters, satellite passes, Studio, firmware updates over Bluetooth. Text messaging is removed from the Link app. |
 | 🎨 **Studio** | Your own start-up picture, colours, start-up tune and side-button jobs. |
 
-**Full details and the scanner audit:** [docs/SCANNER.md](docs/SCANNER.md). Upstream feature notes: [docs/FEATURES.md](docs/FEATURES.md) and [docs/GUIDE.md](docs/GUIDE.md) describe the main firmware; transmit sections do not apply to this branch.
+**Full details and the scanner audit:** [docs/SCANNER.md](docs/SCANNER.md). User guide for this build: [docs/GUIDE.md](docs/GUIDE.md). Upstream feature notes (main firmware): [docs/FEATURES.md](docs/FEATURES.md).
 
 ## Flash it
 
@@ -77,7 +77,7 @@ python3 update_page.py --check       # checks ../index.html matches the built im
 WX_PAGER=1 sh build.sh               # optional POCSAG variant; run sh build.sh again to restore the default image
 ```
 
-`build.sh` writes the image, its version text and the saved-firmware file name into `../index.html` (`PROGRAMS.scan`). `update_page.py --check` fails if the page and the image differ; CI runs it on every push. The build is plain C, no libraries, no hardware divide (Cortex-M0), `clang -Oz`, linked at `0x08001000` behind the factory loader. The image is about 102.3 KB (20.6 KB free of the 120 KB flash budget; 106.1 KB with the pager app).
+`build.sh` writes the image, its version text and the saved-firmware file name into `../index.html` (`PROGRAMS.scan`). `update_page.py --check` fails if the page and the image differ; CI runs it on every push. CI also fails if `src/wavex-uv32.bin` differs from `firmware/wavex-uv32-10.4scan.bin`. `build.sh` fails if `fw.elf` links `__aeabi_uidiv` or `__aeabi_uidivmod`. The build is plain C, no libraries, no hardware divide (Cortex-M0), `clang -Oz`, linked at `0x08001000` behind the factory loader. The image is about 102.3 KB (20.6 KB free of the 120 KB flash budget; 106.1 KB with the pager app).
 
 ## Tests
 

@@ -23,7 +23,8 @@ jobs:
           if cmp src/wavex-uv32.bin firmware/wavex-uv32-10.4scan.bin; then
             echo "identical to the release binary"
           else
-            echo "::warning::differs from firmware/ (expected if src/ changed)"
+            echo "::error file=firmware/wavex-uv32-10.4scan.bin::the built image differs from firmware/wavex-uv32-10.4scan.bin; copy src/wavex-uv32.bin there" >&2
+            exit 1
           fi
       - uses: actions/upload-artifact@v4
         with:
