@@ -20,11 +20,11 @@ Branch: `wavex_scanner`. Main WaveX firmware: [uv32-wavex/wavex-uv32](https://gi
 | | |
 |---|---|
 | 📻 **Receive only** | No talk button action, no transmit path, no power setting, no TX tone or DCS, no 1750 Hz, roger, MDC ID, VOX, busy lock or tail cut. The radio chip TX registers are never armed. |
-| 🔍 **Scanning** | SCAN is fixed in the dock. Scan all, or by group (All, Ham, GMRS, Air, Other), priority channel, skip list, back-to-skip during a scan, weather alert watch, counter, range scan, spectrum scope. |
+| 🔍 **Scanning** | SCAN is fixed in the dock. Scan all, or by group (All, Ham, GMRS, Air, Other), priority channel, skip list, scan delay (Off, 1–5 s), resume modes (Normal, Carrier, Time), scan speed (Settings → Speed: Normal keeps the 8 ms look and dwell; Fast uses a 4 ms look and about doubles the hop rate), temporary lockout during a channel scan (P1 until power off; Settings → Skips clears it), back-to-skip during a scan, lighter scan hops (Normal keeps its dwell and look timing), scan speed readout in TOOLS → Diagnostics (hops/s and main-loop pass time), weather alert watch, counter, Close Call (`CLOSE` app: stops on a nearby signal, keeps an 8-hit list), range scan, spectrum scope. |
 | 📡 **Repeaters and satellites** | REPEAT lists the nearest repeaters by GPS and tunes offset and tone. SAT counts down to passes, points you and follows Doppler on the downlink. |
 | 🎚 **Squelch and tones** | Factory or Classic squelch, CTCSS and DCS receive (declared channel tone or Ch squelch), auto tone / auto DCS readout, tail cut, Caller ID (MDC1200) or DTMF decode on the home screen. |
 | 📻 **FM broadcast** | FM radio with FM watch (pauses when someone talks on the other side), RDS station name and text, signal bars. |
-| 🧰 **Apps and tools** | Dock: RADIO, SCAN, GPS, SETUP. Apps: SCOPE, REPEAT, SAT, FM, DUAL, COMPASS, RANGE, COUNTER, CLOCK, TOOLS (Heard log, Diagnostics, Morse practice, Antenna test, Registers, Website link). Weather alert, squelch, tones, saver and Bluetooth are in SETUP. |
+| 🧰 **Apps and tools** | Dock: RADIO, SCAN, GPS, SETUP. Apps: SCOPE, REPEAT, SAT, FM, DUAL, COMPASS, RANGE, COUNTER, CLOSE, CLOCK, TOOLS (Heard log, Diagnostics, Morse practice, Antenna test, Registers, Website link). Weather alert, squelch, tones, saver and Bluetooth are in SETUP. |
 | 📟 **Optional pager** | Build with `WX_PAGER=1` to add the POCSAG pager receive app (numeric and alpha pages). It adds about 4 KB. |
 | 🔵 **Bluetooth and website** | Live status and S-meter, remote keypad, channels (up to 1000 with zones), repeaters, satellite passes, Studio, firmware updates over Bluetooth. Text messaging is removed from the Link app. |
 | 🎨 **Studio** | Your own start-up picture, colours, start-up tune and side-button jobs. |
@@ -50,8 +50,8 @@ You need: a UV-32, its USB programming cable (Kenwood-style two-pin, CH340), and
 | 0–9 | type a frequency (VFO) or channel number |
 | ▲ / ▼ | next / previous channel or step |
 | **\*** | switch side A ⇄ B · **hold \*** lock the keys |
-| **#** | scan on/off · **hold #** repeater offset · **Back** during scan skips the channel |
-| P1 / P2 | squelch down / up · **hold P2** monitor |
+| **#** | scan on/off · **hold #** repeater offset · during channel scan: **Back** skips from now on, **P1** locks out until power off |
+| P1 / P2 | squelch down / up (P1 during a channel scan locks that channel out) · **hold P2** monitor |
 | **hold Back** | reverse: listen on the repeater's input |
 | OK | apps |
 | Top side button (first under the talk button) | channels ⇄ VFO · **hold** the channel menu |
@@ -69,7 +69,7 @@ python3 update_page.py --check       # checks ../index.html matches the built im
 WX_PAGER=1 sh build.sh               # optional POCSAG variant; run sh build.sh again to restore the default image
 ```
 
-`build.sh` writes the image, its version text and the saved-firmware file name into `../index.html` (`PROGRAMS.scan`). `update_page.py --check` fails if the page and the image differ; CI runs it on every push. The build is plain C, no libraries, no hardware divide (Cortex-M0), `clang -Oz`, linked at `0x08001000` behind the factory loader. The image is about 95.6 KB (27.3 KB free of the 120 KB flash budget; 99.7 KB with the pager app).
+`build.sh` writes the image, its version text and the saved-firmware file name into `../index.html` (`PROGRAMS.scan`). `update_page.py --check` fails if the page and the image differ; CI runs it on every push. The build is plain C, no libraries, no hardware divide (Cortex-M0), `clang -Oz`, linked at `0x08001000` behind the factory loader. The image is about 98.7 KB (24.2 KB free of the 120 KB flash budget; 102.6 KB with the pager app).
 
 ## Tests
 

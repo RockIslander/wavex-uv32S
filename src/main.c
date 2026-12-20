@@ -983,7 +983,9 @@ static uint32_t mode, freq, ch, fm, sql, mon, rxm, step_i, scanning, is_open, rs
 static uint8_t ent_lead;                           /* 8.5: the first digit typed (FM: 8 or 9 = three digits) */
 static uint32_t entry, nentry, hi, lo, scan_hold, scan_wait, meter_segs, meter_bars;
 static uint8_t scan_car;                           /* 9.0: this channel's wait for a carrier has been given */
+static uint8_t scan_sig;                           /* 10.4scan: the scan holds a signal the readout shows */
 static uint8_t scan_shown;                         /* 10.3s: the SCANNING tile is on the home screen */
+static uint8_t scan_mtr;                           /* 10.4scan: meter repaint divider while hopping */
 /* 9.1: the scan runs on its own tick (about 8 ms a look), so that a hop costs a look, not four.
    sc_ok: the channels this scan may stop on, one bit each, built once when the scan starts, so a
    hop does not read channel records, skip flags and the scan group of every channel it passes. */
@@ -993,6 +995,9 @@ static uint32_t vrx, tsq, tone_lost, menu_top;     /* VFO receive code (vrx, 7.5
                                                       tsq: channels listen for their own code */
 static uint32_t sq_note;
 static uint32_t tick_seed, up_s, prio, scan_n, scan_back, trip;
+/* 10.4scan: scan diagnostic. scan_hops counts scan_tune() hops; mlp_step() samples the main-loop pass
+   period and hop rate over about a second with the half-ms clock timer. */
+static uint32_t scan_hops, mlp_n, mlp_t, mlp_h, mlp_p, mlp_hps10, mlp_pcs, mlp_ok;
 /* Screen light: goes off after a while without a key, to save the battery. bl_i: 0 = 30 s, 1 = 60 s,
    2 = always on, 3 = 15 s. The first key press in the dark only brings the light back. */
 static uint32_t bl_i, bl_idle, bl_dark, bl_swallow;
@@ -1055,7 +1060,7 @@ static uint32_t before_fm, in_menu, menu_i, theme, ab;
 static uint32_t vfo1;                              /* 9.9: Settings > Display: 0 = 2VFO (two sides), 1 = 1VFO (one, larger) */
 /* 7.1 */
 static uint32_t saver_off, ps_idle, ps_sleep, ps_win, ps_skip, ps_looked;     /* battery saver: see ps_step() */
-static uint32_t scan_grp, klock, rev;              /* scan group (Settings > Scan), keys locked, reverse */
+static uint32_t scan_grp, scan_delay, scan_resume, scan_fast, klock, rev;   /* scan group, delay s (0-5), resume (0 Normal, 1 Carrier, 2 Time), speed (0 Normal, 1 Fast), keys locked, reverse */
 static uint32_t am_on;                             /* the factory's AM set-up is in force */
 /* 8.4c: two radio chips. chip_id19 = register 0 read 4819 (the FD6818); cp4819 = this radio is run with that
    chip's own set-up (see rf_start). chip_set is Settings > Chip, which only a radio whose chip reads 4819 can
@@ -1117,6 +1122,23 @@ static uint32_t sk_get(uint32_t i)
 {
     volatile const uint16_t *pg = (volatile const uint16_t *)OF_PAGE;
     return i < 208u && pg[511] == OF_MAGIC && !((pg[SK_WORD + (i >> 4)] >> (i & 15u)) & 1u);
+}
+/* 10.4scan: temporary lockout (P1 during a channel scan). One bit a channel in RAM, cleared by start.S, so
+   it lasts until power off; Settings > Skips clears it too. 125 bytes covers all SC_MAX channels. */
+static uint8_t tskip[(SC_MAX + 7u) / 8u];
+static uint32_t tsk_get(uint32_t i)
+{
+    return i < SC_MAX && ((tskip[i >> 3] >> (i & 7u)) & 1u);
+}
+static void tsk_set(uint32_t i)
+{
+    if (i < SC_MAX)
+        tskip[i >> 3] |= (uint8_t)(1u << (i & 7u));
+}
+static void tsk_clear(void)
+{
+    for (uint32_t k = 0; k < sizeof tskip; k++)
+        tskip[k] = 0;
 }
 /* Automatic repeater offset for the VFO (when none was typed): the usual 2 m pairs, and 70 cm repeaters
    on 440-445 MHz with inputs 5 MHz up. In 10 kHz units. */
@@ -1352,17 +1374,29 @@ static uint32_t sq_fth(uint32_t f, uint32_t *r4f, uint32_t *cl)    /* factory "o
         *r4f = t[i].nz == 0 ? 0x2F2Eu : t[i].nz == 1u ? 0x2827u : 0x2928u;
     return t[i].corr == 255u ? 0x72u : 0x73u + (sql ? sql : 1u) - t[i].corr;
 }
+/* 10.4scan: remember the last 0x78 / 0x4F pair. rf_hop already relies on these registers keeping their
+   values across retunes, so a full tune with the same pair can skip the bus writes. rf_start clears this
+   after a chip start. */
+static uint16_t sq_w78, sq_w4f;                    /* last 0x78 / 0x4F words written */
+static uint8_t sq_wok;                             /* 0 after a chip start: the two words are not there yet */
 static void sq_set(uint32_t f)                     /* the chip's squelch registers for f */
 {
-    uint32_t r4f = 0x2F2Eu, d = 0;
+    uint32_t r4f = 0x2F2Eu, d = 0, w78, w4f;
     if (!sq_fac) {                                 /* Classic: the chip's own squelch is not used; as up to 7.2 */
-        rf_write(0x78, 0x5046);
-        rf_write(0x4F, 0x2F2E);
-        return;
+        w78 = 0x5046;
+        w4f = 0x2F2E;
+    } else {
+        sq_op = sq_fth(f, &r4f, &d);
+        w78 = (sq_op << 8) | (sq_op - d);
+        w4f = cp4819 ? 0x302Fu : r4f;              /* 8.4c: the 4819 keeps the noise word of its own start-up list */
     }
-    sq_op = sq_fth(f, &r4f, &d);
-    rf_write(0x78, (sq_op << 8) | (sq_op - d));
-    rf_write(0x4F, cp4819 ? 0x302Fu : r4f);          /* 8.4c: the 4819 keeps the noise word of its own start-up list */
+    if (sq_wok && sq_w78 == w78 && sq_w4f == w4f)  /* nothing changed: a faster scan hop writes nothing */
+        return;
+    rf_write(0x78, w78);
+    rf_write(0x4F, w4f);
+    sq_w78 = (uint16_t)w78;
+    sq_w4f = (uint16_t)w4f;
+    sq_wok = 1;
 }
 static uint32_t sq_seen(uint32_t r)                /* one look: a signal? r = the reading just taken */
 {
@@ -1386,7 +1420,7 @@ static const struct { uint16_t mhz, r1a, r40; } bandw[11] = {
     { 31, 0xCF22, 0x355C }, { 24, 0x6F41, 0x35F0 }, { 16, 0xDF21, 0x345C } };
 static void rf_freq(uint32_t f)
 {
-    uint32_t r, d = xt_i > 8u ? xt_i - 8u : 8u - xt_i;
+    uint32_t r, t = xt_i, d = t > 8u ? t - 8u : 8u - t;
     if (cp4819) {
         uint32_t b = 0;
         while (b < 11u && f < bandw[b].mhz * 100000u)
@@ -1397,19 +1431,25 @@ static void rf_freq(uint32_t f)
             rf_write(0x40, bandw[b].r40);
         }
     }
-    d = udiv(f * d, 2000000u, &r);                 /* 0.5 ppm a step (8.5: written so that it cannot overflow) */
-    f = xt_i > 8u ? f + d : f - d;
+    if (d) {                                       /* no crystal trim step: no divide and no change */
+        d = udiv(f * d, 2000000u, &r);             /* 0.5 ppm a step (8.5: written so that it cannot overflow) */
+        f = t > 8u ? f + d : f - d;
+    }
     rf_write(0x38, f & 0xFFFFu);
     rf_write(0x39, f >> 16);
 }
 
 /* What the factory receive set-up (0x0800E2E8) writes, in its order. */
 static uint8_t rf_plain;                            /* 9.1: the last full set-up left the registers the fast scan tune skips in their plain state (0 until one is made) */
+static uint32_t rf_plain_ok(uint32_t sub, uint32_t am)   /* no tone, code, AM or own mode */
+{
+    return !sub && !am && RXM == 0u;
+}
 static void rf_tune(void)
 {
     uint32_t f = rxf(), am = is_am();              /* 9.0: AM chosen in Settings or by a channel as well as Auto (#65) */
     uint32_t sub = rx_dcs() || rx_tone();          /* 9.0c: a receive tone or code is set */
-    rf_plain = (uint8_t)(!sub && !am && RXM == 0u);    /* 9.1: a plain channel may then be reached by the fast tune */
+    rf_plain = (uint8_t)rf_plain_ok(sub, am);      /* 9.1: a plain channel may then be reached by the fast tune */
     rf_write(0x37, cp4819 ? 0x1F0Fu : 0x9F1Fu);
     {   /* receive level: 8.5b Clear on a 4819 the DM-32's FD6818 word, 8.5a Clear on a 4829 its FD6818B word, Classic as 8.0h;
            9.0: narrow FM 3 steps more (half the deviation is half the sound); AM 6 steps more (#65: the factory
@@ -1492,6 +1532,7 @@ static void rf_tune(void)
 
 static void rf_start(void)
 {
+    sq_wok = 0;                                    /* the chip starts again: sq_set must write both words */
     R32(GPIOC + BRR) = RX_A | RX_B | TX_A | TX_B | SPK | LAMP | RF_SCK | RF_SDA;
     R32(GPIOC + BSRR) = RF_SCN;
     for (uint32_t i = 0; i < 5; i++)
@@ -1787,7 +1828,10 @@ static void ck_init(void);
 static void ck_poll(void);
 static uint32_t ck_ring;
 static void moff_update(void);
+static void t_bg_stop(void);
+static void t_retuned(void);
 static void fc_open(void);
+static void cc_open(void);
 static void tl_open(void);
 static void tl_key(uint32_t k);
 static void hl_key(uint32_t k);
@@ -1974,15 +2018,15 @@ static void draw_freq(void);
    and the frequency go, and every path that repaints them (a hop, Up or Down, Back, a priority look) asks
    here, so none can leave a channel name or frequency behind. A held signal keeps the channel. */
 /* 9.1: the scan's own test for a channel it holds: the squelch is open on its own terms, with no monitor and a
-   squelch level that can close. The stop branch in listen() and the word below both ask here. */
-static uint32_t scan_holds(void)
+   squelch level that can close. 10.4scan: Resume = Carrier also holds on any carrier, tone or code or not. */
+static uint32_t scan_holds(uint32_t car)
 {
-    return is_open && sql && !mon;
+    return sql && !mon && (scan_resume == 1u ? car : is_open);
 }
 
 static uint32_t scan_word(void)
 {
-    return scanning && !in_menu && !scan_hold && !wx_alarm;
+    return scanning && !in_menu && !scan_hold && !scan_sig && !wx_alarm;
 }
 
 /* 9.2: while the scan looks for a signal, the word takes the place of the name and the frequency. The
@@ -2366,8 +2410,8 @@ static void draw_info(void)
     ln_clear(21);
     if (mode != M_FM) {
         ln_str(0, dmr_on ? "DMR" : is_am() ? "AM" : RXM == 2u ? "NFM" : RXM == 4u ? "USB" : "FM");
-        if (mode == M_CH && sk_get(ch) && !ch_shift(ch))
-            ln_str(3, "skip");
+        if (mode == M_CH && (sk_get(ch) || tsk_get(ch)) && !ch_shift(ch))
+            ln_str(3, sk_get(ch) ? "skip" : "lock");
         if (mode == M_CH) {
             const Chan *c = &CH(ch);
             int32_t sh = ch_shift(ch);
@@ -2761,21 +2805,26 @@ static void retune(void)
     } else {
         side_apply();
         rf_tune();
+        t_retuned();                               /* still listening: the modem FIFO starts clean on the new frequency */
     }
     draw_freq();
     draw_name();
     draw_info();
 }
 
-/* 1: a scan does not stop on channel i: marked "skip" in the list or on the radio, or outside the group chosen
-   in Settings > Scan (All, Ham = 2 m and 70 cm, GMRS = 462/467 MHz, Air = 108-137 MHz, Other = the rest). */
+/* 1: a scan does not stop on channel i: marked "skip" in the list or on the radio, locked out until power off
+   (P1 during a scan), or outside the group chosen in Settings > Scan (All, Ham = 2 m and 70 cm, GMRS = 462/467 MHz,
+   Air = 108-137 MHz, Other = the rest). */
 static uint32_t scan_pass(uint32_t i)
 {
-    uint32_t f = CH(i).f;
+    const Chan *c = &CH(i);
+    uint32_t f = c->f;
+    if ((c->flags & CH_SKIP) || sk_get(i) || tsk_get(i))
+        return 1;
+    if (!scan_grp)                                 /* All: no range test */
+        return 0;
     uint32_t ham = (f >= 14400000u && f <= 14800000u) || (f >= 22200000u && f <= 22500000u) || (f >= 42000000u && f <= 45000000u);
     uint32_t gm = f >= 46200000u && f <= 46800000u, air = f >= 10800000u && f < 13700000u;
-    if ((CH(i).flags & CH_SKIP) || sk_get(i))
-        return 1;
     return scan_grp == 1u ? !ham : scan_grp == 2u ? !gm : scan_grp == 3u ? !air : scan_grp == 4u ? ham || gm || air : 0;
 }
 
@@ -2858,36 +2907,36 @@ static void rf_hop(uint32_t f);
 static void move(uint32_t up);
 static void scan_list_build(void)
 {
-    for (uint32_t i = 0; i < NCHAN; i++) {                     /* empty places and other zones: bump() skips them */
+    uint32_t woke = chx_n ? xf_wake() : 0u;        /* keep the memory chip awake for the whole list */
+    for (uint32_t i = 0; i < NCHAN; i++) {         /* empty places and other zones: bump() skips them */
         uint8_t m = (uint8_t)(1u << (i & 7u));
         if (scan_pass(i))
             sc_ok[i >> 3] &= (uint8_t)~m;
         else
             sc_ok[i >> 3] |= m;
     }
+    if (woke)
+        hw_release();
 }
 /* A plain FM channel needs only the frequency, the band words, the RX path and the squelch registers;
    a channel with its own mode, tone, code or AM needs the whole receive set-up. */
 static void scan_tune(void)
 {
     uint32_t was = rf_plain;
+    scan_hops++;
     rev = 0;                                       /* 9.1: a hop listens on the channel's own frequency, not a repeater's input */
-    if (mode != M_CH) {                            /* VFO: step it, as before, but without the paint per hop */
+    if (mode != M_CH)                              /* VFO: step it, as before, but without the paint per hop */
         bump(1);
-        side_apply();
-        rf_tune();
-        return;
-    }
     side_apply();
     /* 9.1: the fast tune skips the tone words, the AM words and the filter. It is safe only when the last
        full set-up left them plain and this channel is plain too: a tone channel after a plain one, or a
-       plain one after a tone, AM or a mode of its own, takes the whole set-up. */
-    if (!was || RXM || rx_tone() || rx_dcs() || is_am())
+       plain one after a tone, AM or a mode of its own, takes the whole set-up. 10.4scan: the same for VFO. */
+    if (!was || !rf_plain_ok(rx_dcs() || rx_tone(), is_am()))
         rf_tune();
     else {
         uint32_t f = rxf();
         rf_hop(f);                                 /* frequency, band words, RX path: nothing else */
-        sq_set(f);                                 /* two registers: the chip's open and close level */
+        sq_set(f);                                 /* squelch words: written only when they change */
     }
 }
 
@@ -2897,6 +2946,7 @@ static void scan_start(void)                       /* 9.1: a scan from a key or 
         scan_list_build();
     scanning = 1;
     scan_hold = scan_wait = 0;
+    scan_sig = 0;
     draw_name();                                   /* 9.2: the screen says SCANNING (scan_word) until a signal */
 }
 
@@ -2932,6 +2982,7 @@ static void bump(uint32_t up)
 
 static void move(uint32_t up)
 {
+    scan_sig = 0;
     bump(up);
     retune();
     if (mode == M_CH)
@@ -2950,6 +3001,8 @@ static void set_mode(uint32_t m)
     entry = nentry = 0;
     scanning = 0;
     rev = 0;
+    if (m == M_FM)
+        t_bg_stop();                               /* FM broadcast: no background modem listener */
     if (mode == M_FM)
         fm_off();
     mode = m;
@@ -2959,6 +3012,7 @@ static void set_mode(uint32_t m)
     } else {
         side_apply();                              /* a channel's tone, code, shift, power and mode follow the side */
         rf_tune();
+        t_retuned();                               /* still listening: the modem FIFO starts clean on the new side */
     }
     draw_all();
 }
@@ -2983,10 +3037,11 @@ static uint32_t set_slot, set_quiet, set_writes;
 static void set_pack(uint16_t *w)
 {
     uint32_t sum = 0, m = mode == M_FM ? before_fm : mode;
+    uint32_t sd = (scan_delay <= 5u ? scan_delay : 3u) + 1u;   /* 1..6; 0 in old records means the 3 s default */
     w[0] = SET_MAGIC;
     w[1] = (uint16_t)(sql | (step_i << 4) | (theme << 8) | (ab << 12) | ((vrx >> 5) << 13));
-    w[2] = (uint16_t)(m | (other.mode << 4) | (cid << 8) | (dual << 9) | (big_text << 12) | (gps_keep << 13));   /* bits 10-11 and 14-15: former TX settings, always 0 */
-    w[3] = (uint16_t)((ch & 0x3FFu) | (vfo1 << 10) | (set_saved[3] & 0x7000u));   /* 9.9: bit 10 = 1VFO display; bits 11-14 stay reserved for old settings */
+    w[2] = (uint16_t)(m | (other.mode << 4) | ((sd & 3u) << 2) | ((scan_resume & 3u) << 6) | (cid << 8) | (dual << 9) | (big_text << 12) | (gps_keep << 13));   /* bits 2-3 + w[12] bit 15: scan delay + 1; bits 6-7: scan resume; bits 10-11 and 14-15: former TX settings, always 0 */
+    w[3] = (uint16_t)((ch & 0x3FFu) | (vfo1 << 10) | (scan_fast << 11) | (set_saved[3] & 0x7000u));   /* 9.9: bit 10 = 1VFO display; 10.4scan: bit 11 = Fast scan; bits 12-14 stay reserved for old settings */
     w[4] = (uint16_t)((other.ch & 0xFFu) | (at_off << 13) | (wide_rx << 14) | ((rxm >> 2) << 15));
     w[5] = (uint16_t)(fm | ((vrx & 31u) << 11));   /* 7.5e: the receive code rides in the spare bits */
     w[6] = (uint16_t)freq;
@@ -2997,7 +3052,7 @@ static void set_pack(uint16_t *w)
     w[11] = (uint16_t)((prio & 0xFFu) | (set_saved[11] & 0xFF00u));   /* old APRS SSID and interval bits kept */
     w[13] = set_saved[13];                         /* old APRS callsign words kept */
     w[14] = set_saved[14];
-    w[12] = (uint16_t)((tsq << 8) | (bl_i << 9) | (bt_on << 12) | ((uint32_t)aud_lv << 13));   /* low byte (former TX code) is 0 */
+    w[12] = (uint16_t)((tsq << 8) | (bl_i << 9) | (bt_on << 12) | ((uint32_t)aud_lv << 13) | (((sd >> 2) & 1u) << 15));   /* bit 15: top scan-delay bit; low byte (former TX code) is 0 */
     for (uint32_t i = 0; i < 15; i++)
         sum += w[i];
     w[15] = (uint16_t)(sum ^ 0xA5A5u);
@@ -3062,13 +3117,19 @@ static void set_load(void)
     wx_on = (w[10] >> 12) & 1u;
     sq_fac = (w[10] >> 13) & 1u;
     if (((w[11] & 0xFFu) | ((w[9] >> 14) << 8)) <= NCHAN) prio = (w[11] & 0xFFu) | ((w[9] >> 14) << 8);
-    if ((w[12] & 0xFFu) <= 50u + NDCS && (w[12] >> 15) == 0) {
+    if ((w[12] & 0xFFu) <= 50u + NDCS) {           /* 10.4scan: bit 15 is the top scan-delay bit now */
+        uint32_t sd = ((w[2] >> 2) & 3u) | (((w[12] >> 15) & 1u) << 2);
+        scan_delay = sd >= 1u && sd <= 6u ? sd - 1u : 3u;   /* 0 in old records: the 3 s default */
+        scan_resume = (w[2] >> 6) & 3u;
+        if (scan_resume > 2u)
+            scan_resume = 0;
         aud_lv = (uint8_t)((w[12] >> 13) & 3u);
         bt_on = (w[12] >> 12) & 1u;
         tsq = (w[12] >> 8) & 1u;
         bl_i = (w[12] >> 9) & 3u;
     }
     vfo1 = (w[3] >> 10) & 1u;                      /* 9.9: 0 = 2VFO, 1 = 1VFO; earlier records have 0 here */
+    scan_fast = (w[3] >> 11) & 1u;                 /* 10.4scan: 0 = Normal (old records), 1 = Fast */
     if ((w[3] & 0x3FFu) < NCHAN) ch = w[3] & 0x3FFu;
     if (((w[4] & 0xFFu) | (((w[9] >> 12) & 3u) << 8)) < NCHAN) other.ch = (w[4] & 0xFFu) | (((w[9] >> 12) & 3u) << 8);
     at_off = (w[4] >> 13) & 1u;
@@ -3183,7 +3244,7 @@ static void set_flush(void)
 
 static void ab_switch(void);
 /* ---- tools: spectrum and scanner ---------------------------------------------------------------- */
-enum { SCR_HOME, SCR_MENU, SCR_SPEC, SCR_APPS, SCR_GPS, SCR_RANGE, SCR_FLAP, SCR_SNAKE, SCR_TEXT, SCR_TET, SCR_DTMF, SCR_PAC, SCR_SAT, SCR_OFFS, SCR_RPT, SCR_HW, SCR_FC, SCR_CLK, SCR_TOOLS, SCR_LOG, SCR_CW, SCR_REG, SCR_CHK, SCR_CHM, SCR_PAGER, SCR_BRI, SCR_MOFF, SCR_DIAG };   /* values of in_menu: which screen is up */
+enum { SCR_HOME, SCR_MENU, SCR_SPEC, SCR_APPS, SCR_GPS, SCR_RANGE, SCR_FLAP, SCR_SNAKE, SCR_TEXT, SCR_TET, SCR_DTMF, SCR_PAC, SCR_SAT, SCR_OFFS, SCR_RPT, SCR_HW, SCR_FC, SCR_CLK, SCR_TOOLS, SCR_LOG, SCR_CW, SCR_REG, SCR_CHK, SCR_CHM, SCR_PAGER, SCR_BRI, SCR_MOFF, SCR_DIAG, SCR_CC };   /* values of in_menu: which screen is up */
 static void set_mode(uint32_t m);
 static void home_draw(void);
 static void move(uint32_t up);
@@ -3264,6 +3325,7 @@ static void spec_static(void)
    up/down moves through the rest of 400-406). */
 static void spec_open(uint32_t sonde)
 {
+    t_bg_stop();                                   /* the sweep takes the radio chip: normal set-up back first */
     if (mode == M_FM)
         set_mode(before_fm);
     scanning = 0;
@@ -3318,10 +3380,6 @@ static void spec_step(void)
 }
 
 /* Leave a tool (or the menu) for the home screen. */
-static void t_close(void);
-static void t_bg_arm(void);
-static void t_bg_stop(void);
-static void t_poll(void);
 static void hw_release(void);
 static void hl_close(void);
 static void tool_close(void)
@@ -3332,7 +3390,7 @@ static void tool_close(void)
         hw_release();
     if (in_menu == SCR_LOG)
         hl_close();
-    if (in_menu == SCR_FC) {
+    if (in_menu == SCR_FC || in_menu == SCR_CC) {
         rf_write(0x32, 0x0244);                    /* the chip's frequency counter off */
         rf_tune();                                 /* 8.5: and the receive path back to the band tuned */
     }
@@ -3369,7 +3427,7 @@ static void tool_key(uint32_t k, uint32_t back, uint32_t ok, uint32_t up, uint32
 }
 
 /* ---- menu ------------------------------------------------------------------------------------ */
-enum { MI_BT, MI_MODE, MI_DISP, MI_OFFS, MI_SQL, MI_STEP, MI_DEMOD, MI_FMW, MI_MON, MI_SIZE, MI_COLOR, MI_GPS, MI_TZ, MI_SAVER, MI_CLOSE, MI_CTCSS, MI_DCS, MI_BL, MI_SCAN, MI_SKIPS, MI_WX, MI_SQT, MI_CID, MI_WIDE, MI_AUDIO, MI_CHIP, MI_SOUND, MI_KNOB, MI_BEEP, MI_DCSI, MI_BRI, MI_SMTR, MI_BOOT, MI_COUNT };
+enum { MI_BT, MI_MODE, MI_DISP, MI_OFFS, MI_SQL, MI_STEP, MI_DEMOD, MI_FMW, MI_MON, MI_SIZE, MI_COLOR, MI_GPS, MI_TZ, MI_SAVER, MI_CLOSE, MI_CTCSS, MI_DCS, MI_BL, MI_SCAN, MI_DELAY, MI_RESUME, MI_SPEED, MI_SKIPS, MI_WX, MI_SQT, MI_CID, MI_WIDE, MI_AUDIO, MI_CHIP, MI_SOUND, MI_KNOB, MI_BEEP, MI_DCSI, MI_BRI, MI_SMTR, MI_BOOT, MI_COUNT };
 #define MI_N ((stu_fl & 0x7Fu) ? (uint32_t)MI_COUNT : (uint32_t)MI_BOOT)   /* 8.5e: Start-up shows only while there is a Studio screen to remove */
 #define MENU_ROWS 5u
 #define MENU_Y 56u
@@ -3439,10 +3497,10 @@ static void menu_paint(uint32_t g, uint32_t ic, uint32_t my, uint32_t lx1, uint3
 
 static void menu_row(uint32_t i)
 {
-    static const char *const label[MI_COUNT] = { "Bluetooth", "Mode", "Display", "Offset", "Squelch", "Step", "Modulation", "FM watch", "Monitor", "Size", "Colour", "GPS", "Zone", "Saver", "Prio", "CTCSS", "DCS", "Light", "Scan", "Skips", "WX alert", "Sq", "Caller ID", "Wide RX", "Audio", "Chip", "Sound", "Top knob", "Beep", "DCS inv", "Brightness", "S-meter", "Start-up" };
+    static const char *const label[MI_COUNT] = { "Bluetooth", "Mode", "Display", "Offset", "Squelch", "Step", "Modulation", "FM watch", "Monitor", "Size", "Colour", "GPS", "Zone", "Saver", "Prio", "CTCSS", "DCS", "Light", "Scan", "Delay", "Resume", "Speed", "Skips", "WX alert", "Sq", "Caller ID", "Wide RX", "Audio", "Chip", "Sound", "Top knob", "Beep", "DCS inv", "Brightness", "S-meter", "Start-up" };
     static const char *const color[] = { "Cyan", "Green", "Yellow", "White", "Blue", "Studio", "AU Light" };
-    static const uint16_t ico[MI_COUNT] = { C_BLUE, C_BLUE, C_CYAN, C_ORNG, C_BLUE, C_GREEN, C_RED, C_BLUE, C_DIM, C_PURP, C_ORNG, C_BLUE, C_GREEN, C_GREEN, C_RED, C_PURP, C_PURP, C_PURP, C_GREEN, C_DIM, C_RED, C_BLUE, C_ORNG, C_CYAN, C_RED, C_CYAN, C_GREEN, C_BLUE, C_GREEN, C_PURP, C_YEL, C_YEL, C_PURP };
-    static const uint8_t glyph[MI_COUNT] = { 0, 0, 5, 5, 1, 5, 6, 6, 3, 5, 14, 7, 2, 13, 10, 12, 12, 13, 5, 10, 6, 1, 0, 6, 0, 6, 11, 5, 11, 12, 13, 5, 0 };   /* 9.2: the four game marks are gone from the icon set */
+    static const uint16_t ico[MI_COUNT] = { C_BLUE, C_BLUE, C_CYAN, C_ORNG, C_BLUE, C_GREEN, C_RED, C_BLUE, C_DIM, C_PURP, C_ORNG, C_BLUE, C_GREEN, C_GREEN, C_RED, C_PURP, C_PURP, C_PURP, C_GREEN, C_GREEN, C_GREEN, C_CYAN, C_DIM, C_RED, C_BLUE, C_ORNG, C_CYAN, C_RED, C_CYAN, C_GREEN, C_BLUE, C_GREEN, C_PURP, C_YEL, C_YEL, C_PURP };
+    static const uint8_t glyph[MI_COUNT] = { 0, 0, 5, 5, 1, 5, 6, 6, 3, 5, 14, 7, 2, 13, 10, 12, 12, 13, 5, 5, 5, 5, 10, 6, 1, 0, 6, 0, 6, 11, 5, 11, 12, 13, 5, 0 };   /* 9.2: the four game marks are gone from the icon set */
     uint32_t sel = i == menu_i, bg = sel ? C_SELR : C_TILE, n = 0;
     const char *v = "";
     char num[10] = { 0 };
@@ -3498,15 +3556,19 @@ static void menu_row(uint32_t i)
     }
     case MI_SAVER: v = saver_off ? "Off" : "On"; break;
     case MI_SCAN: { static const char *const gn[5] = { "All", "Ham", "GMRS", "Air", "Other" }; v = gn[scan_grp]; break; }
-    case MI_SKIPS: {                               /* how many channels are marked on the radio; OK clears them */
+    case MI_DELAY: { static const char *const dn[6] = { "Off", "1 s", "2 s", "3 s", "4 s", "5 s" }; v = dn[scan_delay]; break; }
+    case MI_RESUME: { static const char *const rn[3] = { "Normal", "Carrier", "Time" }; v = rn[scan_resume]; break; }
+    case MI_SPEED: v = scan_fast ? "Fast" : "Normal"; break;
+    case MI_SKIPS: {                               /* channels marked on the radio or locked out; OK clears both */
         uint32_t c = 0, r;
         for (uint32_t k = 0; k < NCHAN; k++)
-            c += sk_get(k);
+            c += sk_get(k) || tsk_get(k);
         if (c) {
-            num[0] = (char)('0' + udiv(c, 100, &r));
-            num[1] = (char)('0' + udiv(r, 10, &r));
-            num[2] = (char)('0' + r);
-            v = num[0] != '0' ? num : num[1] != '0' ? num + 1 : num + 2;
+            num[0] = (char)('0' + udiv(c, 1000, &r));
+            num[1] = (char)('0' + udiv(r, 100, &r));
+            num[2] = (char)('0' + udiv(r, 10, &r));
+            num[3] = (char)('0' + r);
+            v = num[0] != '0' ? num : num[1] != '0' ? num + 1 : num[2] != '0' ? num + 2 : num + 3;
         } else
             v = "None";
         break;
@@ -3820,9 +3882,32 @@ static void menu_change(uint32_t more)
     case MI_SCAN:
         scan_grp = more ? (scan_grp < 4u ? scan_grp + 1u : 0) : (scan_grp ? scan_grp - 1u : 4u);
         break;
-    case MI_SKIPS:                                 /* every channel back into the scan */
+    case MI_DELAY:
+        scan_delay = more ? (scan_delay < 5u ? scan_delay + 1u : 0) : (scan_delay ? scan_delay - 1u : 5u);
+        break;
+    case MI_RESUME:
+        scan_resume = more ? (scan_resume < 2u ? scan_resume + 1u : 0) : (scan_resume ? scan_resume - 1u : 2u);
+        break;
+    case MI_SPEED:
+        scan_fast ^= 1u;
+        if (scanning) {                            /* keep a running Delay and carrier/tone wait in seconds */
+            if (scan_fast) {
+                scan_hold *= 2u;
+                if (scan_car)
+                    scan_wait *= 2u;
+            } else {
+                scan_hold >>= 1u;
+                if (scan_car)
+                    scan_wait >>= 1u;
+            }
+        }
+        break;
+    case MI_SKIPS:                                 /* every channel back into the scan; lockouts clear too */
         for (uint32_t k = SK_WORD; k < SK_WORD + 13u; k++)
             of_put(k, 0xFFFFu);
+        tsk_clear();
+        if (scanning && mode == M_CH)
+            scan_list_build();
         break;
     case MI_SQT:                                   /* the other kind of squelch, from the next look on */
         sq_fac ^= 1u;
@@ -4070,9 +4155,9 @@ static void moff_update(void)
 
 /* 10.1: Diagnostics page, moved to TOOLS in 10.3. Live numbers for a fault report: firmware and radio
    chip version and set-up, frequency and side, raw 0x67 reading and its calibration, noise, glitch,
-   battery ADC, squelch level and threshold, decoded receive and transmit tone or code, and the chip's
+   battery ADC, squelch level and threshold, decoded receive and transmit tone or code, the chip's
    status and tone/code registers (0x0C, 0x68, 0x69, 0x6A, 0x51, 0x52, 0x67, 0x65, 0x63, 0x00, 0x10,
-   0x78). Read only. */
+   0x78), and (10.4scan) the scan hop rate and main-loop pass time. Read only. */
 static void diag_tone(uint32_t at, uint32_t tone, uint32_t dcs)
 {
     if (dcs) {
@@ -4215,6 +4300,28 @@ static void diag_draw(void)
     ln_clear(29);
     diag_reg(0, 0x00, r0); diag_reg(10, 0x10, r10); diag_reg(20, 0x78, r78);
     diag_put(250, C_TEXT);
+
+    ln_clear(29);                                  /* 10.4scan: hops a second and average main-loop pass */
+    if (!mlp_ok)
+        ln_str(0, "HOP  --.-/s PASS --.--ms");
+    else {
+        uint32_t rh, rp, d, h = udiv(mlp_hps10, 10u, &rh), ms = udiv(mlp_pcs, 100u, &rp);
+        if (ms > 99u) {
+            ms = 99u;
+            rp = 99u;
+        }
+        ln_str(0, "HOP");
+        ln_num(4, h, 3, ' ');
+        ln[7] = '.';
+        ln[8] = (char)('0' + rh);
+        ln_str(9, "/s PASS ");
+        ln_num(17, ms, 2, ' ');
+        ln[19] = '.';
+        ln[20] = (char)('0' + udiv(rp, 10u, &d));
+        ln[21] = (char)('0' + d);
+        ln_str(22, "ms");
+    }
+    diag_put(270, scanning ? C_GREEN : C_TEXT);
 }
 static void diag_open(void)
 {
@@ -4247,19 +4354,26 @@ static void diag_update(void)
    The screen shows both frequencies before saving. */
 static uint32_t of_i, of_val, of_neg, of_typed, of_from;
 
-static void of_put(uint32_t i, uint32_t v)          /* v: kHz + 0x8000, or 0xFFFF for none */
+static void of_write(const uint32_t *idx, const uint32_t *val, uint32_t n)   /* several words, one page write */
 {
     volatile uint16_t *pg = (volatile uint16_t *)OF_PAGE;
     volatile uint16_t *buf = (volatile uint16_t *)0x20003000u;  /* spare memory past the program's 4 KB
                                                                     (the update routine's page buffer) */
-    uint32_t acr, ok = 1, fresh = pg[511] != OF_MAGIC, blank = !fresh && pg[i] == 0xFFFFu;
-    if (!fresh && pg[i] == v)
+    uint32_t acr, ok = 1, fresh = pg[511] != OF_MAGIC, blank = !fresh, same = !fresh, k;
+    for (k = 0; k < n; k++) {
+        if (pg[idx[k]] != val[k])
+            same = 0;
+        if (fresh || pg[idx[k]] != 0xFFFFu)
+            blank = 0;
+    }
+    if (same)
         return;
-    if (!blank) {                                   /* the place is written (or the page is not ours yet):
+    if (!blank) {                                   /* a place is written (or the page is not ours yet):
                                                        keep the others, erase, write back */
         for (uint32_t j = 0; j < 512u; j++)
             buf[j] = fresh ? 0xFFFFu : pg[j];
-        buf[i] = (uint16_t)v;
+        for (k = 0; k < n; k++)
+            buf[idx[k]] = (uint16_t)val[k];
         buf[511] = OF_MAGIC;
     }
     __asm__ volatile("cpsid i");
@@ -4281,8 +4395,14 @@ static void of_put(uint32_t i, uint32_t v)          /* v: kHz + 0x8000, or 0xFFF
             FL_CR &= ~2u;
         }
     }
-    for (uint32_t j = blank ? i : 0; ok && j < (blank ? i + 1u : 512u); j++) {
-        uint32_t w = blank ? v : buf[j];
+    for (uint32_t j = 0, k = 0; ok && (blank ? k < n : j < 512u); ) {
+        uint32_t w;
+        if (blank) {
+            j = idx[k];
+            w = val[k];
+            k++;
+        } else
+            w = buf[j++];
         if (w == 0xFFFFu)
             continue;
         ok = fl_wait();
@@ -4297,6 +4417,11 @@ static void of_put(uint32_t i, uint32_t v)          /* v: kHz + 0x8000, or 0xFFF
     FL_ACR = acr;
     if (gps_on || bt_link)
         __asm__ volatile("cpsie i");
+}
+static void of_put(uint32_t i, uint32_t v)          /* v: kHz + 0x8000, or 0xFFFF for none */
+{
+    uint32_t idx[1] = { i }, val[1] = { v };
+    of_write(idx, val, 1u);
 }
 
 static int32_t of_now(void)                         /* the value on the screen, in 10 Hz */
@@ -5316,6 +5441,7 @@ static void rg_setup(void)
 
 static void rg_open(void)
 {
+    t_bg_stop();                                   /* the sweep takes the radio chip: normal set-up back first */
     if (mode == M_FM)
         set_mode(before_fm);
     scanning = 0;
@@ -6129,9 +6255,11 @@ static uint32_t lk_run(uint32_t how)                /* 0: from Tools, by cable; 
    setting; the chip's DTMF detector reports digits.  Both run in the background on the home screen.  The
    FSK modem is shared, so DTMF decode is off while Caller ID is on.  Nothing is transmitted. */
 static uint8_t t_rx[32];
-static uint16_t t_saved[10];
-static const uint8_t t_regs[10] = { 0x58, 0x59, 0x5A, 0x5B, 0x5C, 0x5D, 0x5E, 0x70, 0x72, 0x2B };
-static uint32_t t_rxact, t_rxi, t_armed;
+static uint16_t t_saved[9];
+/* The modem's own registers. 0x2B is not here: the modem never writes it (only the removed transmit path did),
+   and rf_tune() may change it on the same frequency (tone, code, AM or Sound). */
+static const uint8_t t_regs[9] = { 0x58, 0x59, 0x5A, 0x5B, 0x5C, 0x5D, 0x5E, 0x70, 0x72 };
+static uint32_t t_rxact, t_rxi, t_armed, t_wait;
 static const char t_taps[10][8] = { " 0", ".,?!-/1", "ABC2", "DEF3", "GHI4", "JKL5", "MNO6", "PQRS7", "TUV8", "WXYZ9" };
 
 static void t_common(uint32_t size)
@@ -6145,12 +6273,20 @@ static void t_common(uint32_t size)
     rf_write(0x5D, size << 8);
 }
 
-static void t_rx_restart(void)
+static void t_rx_restart(void)                     /* modem FIFO and flags start clean; any packet in flight is dropped */
 {
+    t_rxact = 0;
+    t_wait = 0;
     rf_write(0x59, 0xC008);
     rf_write(0x59, 0x0008);
     rf_write(0x02, 0);
     rf_write(0x59, 0x1008);
+}
+
+static void t_retuned(void)                        /* frequency or mode changed on home: keep the modem set-up, restart its FIFO */
+{
+    if (t_armed)
+        t_rx_restart();
 }
 
 static void t_modem_rx(void)
@@ -6246,23 +6382,27 @@ static void t_word(void)
     t_rxi = t_rxi + 2u > 32u ? 32u : t_rxi + 2u;
 }
 
-/* From the sync word to the end of a packet (under a second) this stays with the chip. */
+/* From the sync word to the end of a packet (under a second) this stays with the chip, but a key press
+   is never held back: the poll returns at once while a key is down and the wait resumes on a later pass. */
 static void t_modem_poll(void)
 {
-    uint32_t wait = 0, flags;
+    uint32_t flags;
     for (uint32_t n = 0; n < 1000u; n++) {
         if (!(rf_read(0x0C) & 1u)) {
             if (!t_rxact)
                 return;
-            if (!wait) {
-                t_rxact = 0;
+            if (!t_wait) {
                 t_rx_restart();
                 return;
             }
-            wait--;
+            if (scan() != K_NONE)                  /* a key is pending: the main loop handles it first */
+                return;
+            t_wait--;
             delay_ms(2);
             continue;
         }
+        if ((n & 15u) == 0 && scan() != K_NONE)    /* active packet: still give way to a pending key */
+            return;
         rf_write(0x02, 0);
         flags = rf_read(0x02);
         if (flags & 2u) {                          /* a data signal starts: keep the warble out of the speaker */
@@ -6272,11 +6412,11 @@ static void t_modem_poll(void)
             t_neg = (rf_read(0x0B) >> 7) & 1u;
             t_rxact = 1;
             t_rxi = 0;
-            wait = 60;
+            t_wait = 60;
         }
         if ((flags & 0x1000u) && t_rxact) {
             t_word();
-            wait = 60;
+            t_wait = 60;
         }
         if ((flags & 0x0400u) && is_open && tone_lost && (rx_tone() || rx_dcs())) {   /* the other radio's tail tone: shut now
                                                                                           (9.0c: not while the tone or code itself is still found) */
@@ -6310,9 +6450,11 @@ static void t_close(void)
     if (!t_armed)
         return;
     t_armed = 0;
+    t_rxact = 0;
+    t_wait = 0;
     rf_write(0x3F, 0);
     rf_write(0x59, 0xC000);
-    for (uint32_t i = 0; i < 10; i++)
+    for (uint32_t i = 0; i < sizeof t_regs; i++)
         rf_write(t_regs[i], t_regs[i] == 0x59 ? t_saved[i] & 0x07FFu : t_saved[i]);
     rf_write(0x02, 0);
     rf_tune();
@@ -6328,7 +6470,7 @@ static void t_bg_arm(void)
 {
     if (t_armed)
         return;
-    for (uint32_t i = 0; i < 10; i++)
+    for (uint32_t i = 0; i < sizeof t_regs; i++)
         t_saved[i] = (uint16_t)rf_read(t_regs[i]);
     t_armed = 1;
     t_modem_rx();
@@ -6670,8 +6812,6 @@ static void bt_cmd(void)
         if (hz >= 18000000u && hz <= 999000000u)
             bt_go_home();
         if (in_menu == SCR_HOME && hz >= 18000000u && hz <= 999000000u) {
-            if (t_armed)
-                t_close();
             freq = udiv(hz + 5u, 10, &r);
             set_mode(M_VFO);
             bt_line('O', "K", 1);
@@ -6691,8 +6831,6 @@ static void bt_cmd(void)
         if (n < NCHAN && CH(n).f)
             bt_go_home();
         if (in_menu == SCR_HOME && n < NCHAN && CH(n).f) {
-            if (t_armed)
-                t_close();
             ch = n;
             set_mode(M_CH);
             bt_line('O', "K", 1);
@@ -7009,7 +7147,7 @@ static uint32_t app_i;
 #include "icons.h"
 static const struct { char name[8]; uint16_t color; } apps[] = {           /* label, icon colour; 10.3: removed apps keep their index as an empty slot */
     {"RADIO", C_BLUE}, {"SCOPE", C_GREEN}, {"", 0}, {"SCAN", C_RED}, {"", 0}, {"DUAL", C_ORNG},
-    {"FM", C_BLUE}, {"GPS", C_BLUE}, {"SETUP", C_DIM}, {"RANGE", C_PURP}, {"", 0},
+    {"FM", C_BLUE}, {"GPS", C_BLUE}, {"SETUP", C_DIM}, {"RANGE", C_PURP}, {"CLOSE", C_CYAN},
     {"", 0}, {"", 0},
     {"SAT", C_ORNG}, {"", 0}, {"COMPASS", C_RED}, {"", 0}, {"REPEAT", C_CYAN}, {"COUNTER", C_ORNG}, {"CLOCK", C_BLUE}, {"TOOLS", C_DIM}
 #if WX_PAGER
@@ -7050,7 +7188,7 @@ static const uint8_t order0[] = {                   /* grid apps; SCAN has its p
 #endif
     9,
     18,
-    19, 20
+    19, 20, 10
 };
 #define NG ((uint32_t)sizeof order0)
 static uint32_t vis(uint32_t i)                    /* app at grid place i (i = the count) */
@@ -7073,7 +7211,7 @@ static uint32_t bg_at(uint32_t y)
     return y >= 280u ? C_GROUP : y >= 22u && y < 107u ? C_WALL : C_BG;
 }
 /* 10.3s: old app index to compact 36px icon row. Only the 12 grid apps use these rows; dock apps use icons.h. */
-static const uint8_t icon36_map[] = {0, 0, 0, 1, 0, 2, 3, 0, 0, 4, 0, 0, 5, 6, 0, 7, 0, 8, 9, 10, 11};
+static const uint8_t icon36_map[] = {0, 0, 0, 1, 0, 2, 3, 0, 0, 4, 1, 0, 5, 6, 0, 7, 0, 8, 9, 10, 11};   /* 10: CLOSE uses the radar mark */
 static void draw_icon36(uint32_t i, uint32_t x, uint32_t y, uint32_t fg)
 {
 #if WX_PAGER
@@ -7184,6 +7322,7 @@ static void apps_launch(uint32_t i)
         menu_draw();
         break;
     case 9: rg_open(); break;
+    case 10: cc_open(); break;
     case 13: st_open(); break;
     case 15: gps_open(); gps_show(1); break;      /* compass: the GPS app's compass view */
     case 17: rp_open(); break;
@@ -7627,6 +7766,7 @@ static void rev_toggle(void)                       /* hold Back: listen on the r
     }
     rev ^= 1u;
     rf_tune();
+    t_retuned();
     draw_status();
     draw_freq();
     draw_info();
@@ -7704,6 +7844,29 @@ static __attribute__((noinline)) void ck_poll(void)   /* 9.1: not inlined into t
         if (++ck_rings >= 20u)                     /* about a minute, then it gives up */
             ck_ring = 0;
     }
+}
+static void mlp_step(void)                         /* 10.4scan: once a second, the hop rate and pass time */
+{
+    uint32_t dt, r, n;
+    mlp_n++;
+    if (!ck_ok)
+        return;
+    dt = ck_t - mlp_t;
+    if (dt < 2000u)                                /* 2000 half-ms counts: one second */
+        return;
+    n = mlp_n - mlp_p;
+    if (!n || dt > n * 1000u) {                    /* a gap (Pager, long stall): start a new window */
+        mlp_t = ck_t;
+        mlp_h = scan_hops;
+        mlp_p = mlp_n;
+        return;
+    }
+    mlp_hps10 = udiv((scan_hops - mlp_h) * 20000u, dt, &r);   /* hops/s, tenths */
+    mlp_pcs = udiv(dt * 50u, n, &r);               /* average pass, hundredths of a ms */
+    mlp_t = ck_t;
+    mlp_h = scan_hops;
+    mlp_p = mlp_n;
+    mlp_ok = 1;
 }
 static void ck_fmt(uint32_t t, uint32_t tenths)     /* half ms -> "mm:ss.t" (or "h:mm:ss") into ln */
 {
@@ -7807,26 +7970,197 @@ static void ck_key(uint32_t k)
    set while it is still counting). A radio keyed up close is read without knowing where it is. Whether
    this chip has the counter is what this app finds out; the raw words are shown underneath. */
 static uint32_t fc_last, fc_same, fc_n;
-static void fc_show(uint32_t v)
+static void fc_big(uint32_t y, uint32_t v, uint32_t color)   /* v: 10 Hz steps; 146.5200 fits the screen */
 {
-    uint32_t r, m = udiv(v, 100000, &r);           /* v: 10 Hz steps */
-    ln_clear(8);                                   /* 146.5200: eight big characters fit the screen */
+    if (!v) {
+        text_c(&F_BIG, y, "---.----", color, C_BG);
+        return;
+    }
+    uint32_t r, m = udiv(v, 100000, &r);
+    ln_clear(8);
     ln_num(0, m, 3, ' ');
     ln[3] = '.';
     ln_num(4, udiv(r, 10, &r), 4, '0');
-    text_c(&F_BIG, 110, ln, fc_same >= 2u ? C_GREEN : C_DIM, C_BG);   /* always 9 wide: drawn over, no flicker */
+    text_c(&F_BIG, y, ln, color, C_BG);
+}
+/* ---- close call: stop on a strong nearby signal and keep a hits list (10.4scan) -------------------
+   The same chip frequency scan and steady test as COUNTER: a reading within 18-600 MHz that stays
+   within 3 kHz for three counts stops the search, shows the frequency and saves it in an 8-entry
+   hits list (newest first) in free words 242-258 of the offsets page, one page write a hit. The list
+   survives power off. Up/Down picks a hit (the big readout follows it), OK copies the selected hit
+   to the VFO (the COUNTER action), 1-8 copy that row directly, P1 searches again, # clears the list
+   and Back leaves. */
+#define CC_N 8u                                    /* power of two: slot index uses a mask */
+#define CC_HEAD_WORD 242u                          /* head (low byte) and count (high byte) */
+#define CC_SLOT_WORD 243u                          /* 2 half-words a hit, nearest 1.25 kHz */
+static uint32_t cc_hits[CC_N], cc_live;
+static uint8_t cc_n, cc_sel, cc_stop;
+
+static uint32_t cc_round(uint32_t v)
+{
+    uint32_t r;
+    return udiv(v + 62u, 125, &r) * 125u;          /* nearest 1.25 kHz, as the COUNTER copy */
+}
+static void cc_draw(void)
+{
+    uint32_t y = 112u;
+    tool_bar("CLOSE CALL");
+    fc_big(32, cc_stop && cc_n ? cc_hits[cc_sel < cc_n ? cc_sel : 0] : cc_live, cc_stop ? C_GREEN : C_DIM);
+    text_c(&F_S8, 88, cc_stop ? "Stopped - hit saved" : "Listening for nearby signal", cc_stop ? C_GREEN : C_DIM, C_BG);
+    if (!cc_n)
+        text_c(&F_S8, 150, "No hits yet", C_DIM, C_BG);
+    for (uint32_t i = 0; i < cc_n && i < CC_N; i++, y += 20u) {
+        uint32_t r, m = udiv(cc_hits[i], 100000, &r), bg = i == cc_sel ? C_BLUE : C_BG;
+        ln_clear(21);
+        ln[0] = (char)('1' + i);
+        ln[2] = ' ';
+        ln_num(3, m, 3, ' ');
+        ln[6] = '.';
+        ln_num(7, udiv(r, 10, &r), 4, '0');
+        ln_str(12, "MHz");
+        if (i == cc_sel)
+            lcd_rect(4, y - 1u, 232, 19, C_BLUE);
+        text(&F_S8, 8, y, ln, C_TEXT, bg);
+    }
+    hint(6, 278, "OK/1-8: listen  Up/Down: pick");
+    hint(6, 297, "#: clear list  back: exit");
+}
+static void cc_load(void)
+{
+    volatile const uint16_t *pg = (volatile const uint16_t *)OF_PAGE;
+    uint32_t hdr, head, cnt;
+    cc_n = 0;
+    if (pg[511] != OF_MAGIC)
+        return;
+    hdr = pg[CC_HEAD_WORD];
+    head = hdr & 0xFFu;
+    cnt = hdr >> 8;
+    if (head >= CC_N || cnt > CC_N)
+        return;
+    for (uint32_t i = 0; i < cnt; i++) {
+        uint32_t slot = (head + CC_N - 1u - i) & (CC_N - 1u);
+        uint32_t f = pg[CC_SLOT_WORD + slot * 2u] | ((uint32_t)pg[CC_SLOT_WORD + slot * 2u + 1u] << 16);
+        if (f < 1800000u || f > 60000000u)
+            break;
+        cc_hits[cc_n++] = f;
+    }
+}
+static void cc_hit(uint32_t v)
+{
+    uint32_t f = cc_round(v), i;
+    cc_stop = 1;
+    for (i = 0; i < cc_n; i++)
+        if (cc_hits[i] == f) {
+            cc_sel = (uint8_t)i;                   /* already in the list */
+            cc_draw();
+            return;
+        }
+    {
+        volatile const uint16_t *pg = (volatile const uint16_t *)OF_PAGE;
+        uint32_t head = 0, cnt = 0, wi[3], wv[3];
+        if (pg[511] == OF_MAGIC) {
+            uint32_t hdr = pg[CC_HEAD_WORD];
+            head = hdr & 0xFFu;
+            cnt = hdr >> 8;
+            if (head >= CC_N || cnt > CC_N)
+                head = cnt = 0;
+        }
+        wi[0] = CC_SLOT_WORD + head * 2u;
+        wi[1] = wi[0] + 1u;
+        wi[2] = CC_HEAD_WORD;
+        head = (head + 1u) & (CC_N - 1u);
+        if (cnt < CC_N)
+            cnt++;
+        wv[0] = f & 0xFFFFu;
+        wv[1] = f >> 16;
+        wv[2] = (cnt << 8) | head;
+        of_write(wi, wv, 3u);                      /* slots and header in one page update */
+    }
+    if (cc_n < CC_N)
+        cc_n++;
+    for (i = cc_n - 1u; i > 0u; i--)
+        cc_hits[i] = cc_hits[i - 1u];
+    cc_hits[0] = f;
+    cc_sel = 0;
+    cc_draw();
+}
+static void cc_listen(uint32_t f)
+{
+    tool_close();                                  /* chip counter off, the receive path back, home */
+    freq = f;                                      /* already nearest 1.25 kHz */
+    set_mode(M_VFO);
+}
+static void cc_resume(void)
+{
+    cc_stop = 0;
+    cc_live = 0;
+    fc_last = fc_same = fc_n = 0;
+    rf_write(0x32, 0x0244);
+    rf_write(0x32, 0x0245);
+    cc_draw();
+}
+static void cc_clear(void)
+{
+    cc_n = cc_sel = cc_stop = 0;
+    cc_live = 0;
+    fc_last = fc_same = fc_n = 0;
+    of_put(CC_HEAD_WORD, 0);
+    rf_write(0x32, 0x0244);
+    rf_write(0x32, 0x0245);
+    cc_draw();
+}
+static void cc_key(uint32_t k)
+{
+    if (k == K_BACK)
+        tool_close();
+    else if (k == K_OK) {
+        if (cc_n)
+            cc_listen(cc_hits[cc_sel < cc_n ? cc_sel : 0]);
+    } else if (k == K_UP || k == K_DOWN) {
+        if (cc_n) {
+            cc_sel = k == K_DOWN ? (cc_sel + 1u < cc_n ? cc_sel + 1u : 0) : (cc_sel ? cc_sel - 1u : (uint8_t)(cc_n - 1u));
+            cc_draw();
+        }
+    } else if (k == K_P1)
+        cc_resume();
+    else if (k == K_HASH)
+        cc_clear();
+    else if (k < 20u && digit_of[k] >= 1u && digit_of[k] <= CC_N) {
+        uint32_t d = digit_of[k] - 1u;
+        if (d < cc_n)
+            cc_listen(cc_hits[d]);
+    }
+}
+static void cc_open(void)
+{
+    t_bg_stop();                                   /* the frequency counter takes the radio chip */
+    if (mode == M_FM)
+        set_mode(before_fm);
+    scanning = 0;
+    if (is_open)
+        squelch(0);
+    in_menu = SCR_CC;
+    fc_last = fc_same = fc_n = 0;
+    cc_live = 0;
+    cc_sel = cc_stop = 0;
+    cc_load();
+    cc_draw();
+    rf_write(0x32, 0x0244);
+    rf_write(0x32, 0x0245);
 }
 static void fc_update(void)
 {
     uint32_t hi = rf_read(0x0D), lo = rf_read_up(0x0E);
-    ln_clear(26);
-    ln_str(0, "0D ");
-    ln_str(9, "0E ");
-    for (uint32_t i = 0; i < 4u; i++) {
-        ln[6 - i] = "0123456789ABCDEF"[(hi >> (4 * i)) & 15u];
-        ln[15 - i] = "0123456789ABCDEF"[(lo >> (4 * i)) & 15u];
+    if (in_menu == SCR_FC) {
+        ln_clear(26);
+        ln_str(0, "0D ");
+        ln_str(9, "0E ");
+        for (uint32_t i = 0; i < 4u; i++) {
+            ln[6 - i] = "0123456789ABCDEF"[(hi >> (4 * i)) & 15u];
+            ln[15 - i] = "0123456789ABCDEF"[(lo >> (4 * i)) & 15u];
+        }
+        text_c(&F_S8, 200, ln, C_DIM, C_BG);
     }
-    text_c(&F_S8, 200, ln, C_DIM, C_BG);
     if (hi & 0x8000u)                              /* still counting */
         return;
     {
@@ -7835,8 +8169,16 @@ static void fc_update(void)
         fc_same = v && d < 300u ? fc_same + 1u : 0;     /* within 3 kHz of the last answer */
         fc_last = v;
         fc_n++;
-        if (v >= 1800000u && v <= 60000000u)       /* 18 to 600 MHz: worth showing */
-            fc_show(v);
+        if (v >= 1800000u && v <= 60000000u) {     /* 18 to 600 MHz: worth showing */
+            if (in_menu == SCR_FC)
+                fc_big(110, v, fc_same >= 2u ? C_GREEN : C_DIM);
+            else {
+                cc_live = v;
+                fc_big(32, v, C_DIM);
+                if (fc_same >= 2u)                  /* steady for three counts: stop on the hit */
+                    cc_hit(v);
+            }
+        }
         if (!fc_same && !(fc_n & 3u)) {            /* 8.5: nothing steady for four counts: the other receive path.
                                                       The radio has a VHF and a UHF input filter (PC0 / PC3) and only
                                                       the one for the band it is tuned to was open, so a radio keyed
@@ -7851,6 +8193,12 @@ static void fc_update(void)
 }
 static void fc_open(void)
 {
+    t_bg_stop();                                   /* the frequency counter takes the radio chip: normal set-up back first */
+    if (mode == M_FM)
+        set_mode(before_fm);
+    scanning = 0;
+    if (is_open)
+        squelch(0);
     in_menu = SCR_FC;
     fc_last = fc_same = fc_n = 0;
     lcd_clear();
@@ -8660,8 +9008,14 @@ static void on_key(uint32_t k)
         wx_dismiss();
         return;
     }
-    if (t_armed && in_menu == SCR_HOME)            /* a key on home: normal radio set-up back first */
-        t_close();
+    if (dw_phase && in_menu == SCR_HOME) {         /* a key while the chip looks at the other side: back here first */
+        dw_phase = 0;
+        rf_hop(rxf());
+        if (sq_fac)
+            sq_set(rxf());
+        hi = lo = 0;
+        t_retuned();                               /* still listening: the modem FIFO starts clean on this side */
+    }
     if (in_menu == SCR_APPS) {
         apps_key(k);
         return;
@@ -8691,6 +9045,7 @@ static void on_key(uint32_t k)
         else if (in_menu == SCR_BRI) bri_key(k);
         else if (in_menu == SCR_MOFF) moff_key(k);
         else if (in_menu == SCR_DIAG) diag_key(k);
+        else if (in_menu == SCR_CC) cc_key(k);
         else if (in_menu == SCR_FC && k == K_OK && fc_same >= 2u && fc_last >= 1800000u && fc_last <= 60000000u) {
             uint32_t r;                            /* 8.5: copy that radio: to the nearest 1.25 kHz, into the VFO; */
             tool_close();                          /* its tone shows up by itself, then the name is asked for */
@@ -8735,6 +9090,13 @@ static void on_key(uint32_t k)
         fms_stop();                                /* 8.5e: any other key stops an FM seek or scan */
     if (k == K_OK) {
         apps_open();
+        return;
+    }
+    if (scanning && mode == M_CH && k == K_P1) {      /* P1 during a channel scan: lock this channel out until power off */
+        tsk_set(ch);
+        sc_ok[ch >> 3] &= (uint8_t)~(1u << (ch & 7u));
+        scan_hold = scan_wait = 0;
+        move(1);
         return;
     }
     if (scanning && mode == M_CH && k == K_BACK) {    /* Back during a scan: leave this channel out from now on */
@@ -8935,8 +9297,7 @@ static void __attribute__((noinline)) listen(void)   /* 9.1: not inlined into th
         uint32_t r = rf_read(0x67) & 0x1FFu;
         dw_hit = sq_seen(r) ? dw_hit + 1 : 0;
         if (dw_hit >= 2u) {                        /* a signal there: that side becomes the one in use */
-            ab_switch();
-            t_bg_stop();                           /* the home-screen modem/DTMF listener is set up again for the new side */
+            ab_switch();                           /* set_mode() keeps the listener on the new side (or stops it for FM/DCS) */
             dw_hold = 150;
         } else if (++dw_cnt >= (sq_fac ? 6u : 4u)) {       /* the chip's decision takes a little longer to come */
             dw_phase = 0;
@@ -8949,7 +9310,8 @@ static void __attribute__((noinline)) listen(void)   /* 9.1: not inlined into th
         }
         return;
     }
-    uint32_t rd = rx_dcs(), need = (rx_tone() || rd) && !mon, found, opn = 2, f0c = rf_read(0x0C);
+    uint32_t rd = rx_dcs(), need = (rx_tone() || rd) && !mon, found, opn = 2;
+    uint32_t f0c = need || sq_fac ? rf_read(0x0C) : 0u;   /* Classic plain channel: 0x0C is not used */
     /* 9.0c: as the factory reads 0x0C (found: 0x0800F78C, tail: 0x0800F188; Baofeng's DM-32 and the UV-K5 driver
        agree): a tone is found on bit 10, a code on bit 14, an inverted code on bit 15. The other station's tail is
        bit 11 (55 Hz) on a tone channel and bit 10 (the 134.4 Hz turn-off code) on a code channel: 8.5c-9.0a took
@@ -8976,17 +9338,17 @@ static void __attribute__((noinline)) listen(void)   /* 9.1: not inlined into th
     want = is_open;
     if (mon || (sql == 0 && !need))
         want = 1;
-    else if (need && is_open && tone_lost >= (rd ? 10u : 2u))   /* carrier still there but the tone has gone (8.5c: 2
+    else if (need && is_open && tone_lost >= (rd ? (scan_fast ? 20u : 10u) : (scan_fast ? 4u : 2u)))   /* carrier still there but the tone has gone (8.5c: 2
                                                       looks). 9.0c: a code may drop out for a word (171 ms): 10 looks,
                                                       as the factory's 200 ms; its turn-off code shuts at once */
         want = 0;
     else if (hi >= opn)
         want = 1;
-    else if (is_open && lo >= 3u && hl_pk >= rssi + 50u)   /* 8.5: a strong carrier that drops 25 dB at once has
+    else if (is_open && lo >= (scan_fast ? 6u : 3u) && hl_pk >= rssi + 50u)   /* 8.5: a strong carrier that drops 25 dB at once has
                                                               ended: shut now, not after the hang, so the noise
                                                               burst (squelch tail) is not heard */
         want = 0;
-    else if (lo >= (scanning ? 6u : 15u) || (scanning && !is_open))   /* 8.3: about 0.3 s of hang, so a fluttering signal stays open */
+    else if (lo >= (scanning ? (scan_fast ? 12u : 6u) : 15u) || (scanning && !is_open))   /* 8.3: about 0.3 s of hang, so a fluttering signal stays open */
         want = hi >= opn;
     if (text_hush) {
         text_hush--;
@@ -9012,8 +9374,11 @@ static void __attribute__((noinline)) listen(void)   /* 9.1: not inlined into th
         squelch(want);
         draw_rx();
     }
-    draw_meter(0);
-    if (is_open && !mon && !at_off && ++at_tick >= 8u) {      /* auto tone: what the repeater sends */
+    /* 10.4scan: while hopping, the S meter repaints every 8th look (64 ms), not every hop; a
+       held signal keeps it live. This keeps the hop look inside the 2 ms main-loop slot. */
+    if (!scanning || scan_sig || scan_hold || !(scan_mtr++ & (scan_fast ? 15u : 7u)))
+        draw_meter(0);
+    if (is_open && !mon && !at_off && ++at_tick >= (scan_fast ? 16u : 8u)) {      /* auto tone: what the repeater sends */
         uint32_t r, v = rf_read(0x68), best = 0, bd = 11;
         at_tick = 0;
         if (!(v & 0x8000u)) {
@@ -9072,42 +9437,66 @@ static void __attribute__((noinline)) listen(void)   /* 9.1: not inlined into th
     if (!scanning) {
         scan_back = 0;
         scan_car = 0;
+        scan_sig = 0;
         return;
     }
-    if (scan_holds()) {
-        uint32_t was = scan_hold;
-        scan_hold = 375;                           /* stay three seconds after the signal drops (8 ms a look) */
-        if (!was)                                  /* 9.1: the first look of a new signal: draw the whole readout for
+    {
+        uint32_t hold = scan_holds(car), move_on = 0, delay = scan_delay * (scan_fast ? 250u : 125u);   /* 8 ms a look: 125 a second; Fast 4 ms: 250 */
+        if (hold) {
+            if (scan_resume == 2u) {               /* Time: stay for the Delay, then move on even if the signal goes on */
+                if (!scan_sig) {
+                    if (!delay)
+                        move_on = 1;               /* Delay Off: look through signals, never hold */
+                    else {
+                        scan_sig = 1;
+                        scan_hold = delay;
+                        draw_all();
+                    }
+                } else if (!--scan_hold)
+                    move_on = 1;
+            } else {
+                if (!scan_sig) {                   /* 9.1: the first look of a new signal: draw the whole readout for
                                                       the channel it stopped on (nothing else paints it) */
-            draw_all();
-    }
-    else if (scan_hold) {
-        if (!--scan_hold)                          /* 9.2: the signal has gone: the screen says SCANNING again */
-            draw_name();
-    }
-    else if (scan_wait)
-        scan_wait--;
-    else if (car && !scan_car) {                   /* 9.0: something is here: give the squelch, and a CTCSS or DCS tone
+                    scan_sig = 1;
+                    draw_all();
+                }
+                scan_hold = delay;                 /* stay while it is there; Delay counts after it drops */
+            }
+        } else if (scan_hold) {
+            if (!--scan_hold)                      /* the delay is over: SCANNING comes back and the scan goes on */
+                move_on = 1;
+        } else if (scan_sig) {
+            move_on = 1;                           /* Delay Off: the signal has gone */
+        } else if (scan_wait)
+            scan_wait--;
+        else if (car && !scan_car) {               /* 9.0: something is here: give the squelch, and a CTCSS or DCS tone
                                                       (found after up to 0.4 s), time to decide before moving on */
-        scan_car = 1;                              /* 9.1: no paint here: a carrier is not a signal until the squelch
+            scan_car = 1;                          /* 9.1: no paint here: a carrier is not a signal until the squelch
                                                       and any tone or code agree, and the screen then says SCANNING */
-        scan_wait = need ? 60u : 3u;               /* 9.1: about 0.5 s for a tone or code, 24 ms without */
-    } else {
-        if (scan_car)                              /* 9.1: the signal has gone: back to the word, not to a channel the
-                                                      scan has already left */
-            draw_name();
-        scan_car = 0;
-        if (scan_back) {                           /* back from the look at the priority channel */
-            ch = scan_back - 1u;
-            scan_back = 0;
-            bump(1);
-        } else if (prio && mode == M_CH && prio <= NCHAN && ch != prio - 1u && (++scan_n & 15u) == 0) {
-            scan_back = ch + 1u;
-            ch = prio - 1u;
+            scan_wait = need ? (scan_fast ? 120u : 60u) : (scan_fast ? 6u : 3u);   /* 9.1: about 0.5 s for a tone or code, 24 ms without, at either speed */
         } else
-            bump(1);
-        scan_tune();                               /* 9.1: frequency only when nothing else changed */
-        scan_wait = sq_fac ? 3u : 1u;              /* 9.1: the chip's own squelch needs a little longer to decide */
+            move_on = 1;
+        if (move_on) {
+            uint32_t was = scan_car || scan_sig;
+            scan_car = 0;
+            scan_sig = 0;
+            scan_hold = 0;
+            if (was)                               /* 9.1: the signal has gone: back to the word, not to a channel the
+                                                      scan has already left */
+                draw_name();
+            if (scan_back) {                       /* back from the look at the priority channel */
+                ch = scan_back - 1u;
+                scan_back = 0;
+                bump(1);
+            } else if (prio && mode == M_CH && prio <= NCHAN && ch != prio - 1u && (++scan_n & 15u) == 0
+                       && (sc_ok[(prio - 1u) >> 3] & (1u << ((prio - 1u) & 7u)))) {   /* skip/lockout hides prio too */
+                scan_back = ch + 1u;
+                ch = prio - 1u;
+            } else
+                bump(1);
+            scan_tune();                           /* 9.1: frequency only when nothing else changed */
+            scan_wait = sq_fac ? 3u : 1u;          /* 9.1: the chip's own squelch needs a little longer to decide (same looks in Fast, 4 ms each) */
+        }
     }
 }
 
@@ -9274,6 +9663,8 @@ void main_c(void)
     lcd_clear();
     sql = 3;
     step_i = 2;
+    scan_delay = 3;                                /* 10.4scan: Settings > Delay starts at 3 s, Resume Normal, Speed Normal */
+    scan_fast = 0;
     fm = 949;
     mode = M_CH;
     chx_init();                                   /* 8.4: a channel list in the memory chip, if one was loaded */
@@ -9366,6 +9757,7 @@ void main_c(void)
         }
 #endif
         ck_poll();
+        mlp_step();
         dmr_step();
         if ((tick & 63u) == 0 && in_menu == SCR_CLK)
             ck_draw();
@@ -9532,6 +9924,8 @@ void main_c(void)
                 spec_step();
             else
                 rg_tick();
+        } else if (in_menu == SCR_FC || in_menu == SCR_CC) {
+            t_bg_stop();                           /* the chip's frequency counter owns the radio chip */
         } else if (mode != M_FM) {
             static uint32_t sub;
             if (ps_sleep) {                        /* battery saver: the radio chip naps */
@@ -9548,7 +9942,7 @@ void main_c(void)
                     t_poll();
             } else
                 t_bg_stop();
-            if (++sub >= (scanning ? 4u : 10u)) {   /* 9.1: a scan looks every 8 ms, not every 22 */
+            if (++sub >= (scanning ? (scan_fast ? 2u : 4u) : 10u)) {   /* 9.1: a scan looks every 8 ms (4 ms in Fast), not every 22 */
                 sub = 0;
                 if (ps_skip)
                     ps_skip = 0;
@@ -9559,6 +9953,7 @@ void main_c(void)
                     if (++rf_chk >= 25u) {         /* 8.4c: about twice a second: does the chip still hold its set-up? */
                         rf_chk = 0;
                         if (rf_read(0x10) != (cp4819 ? 0x007Au : 0x0318u)) {   /* no: it was reset (power dip?): again */
+                            t_bg_stop();               /* the modem set-up went with the chip's reset */
                             rf_start();
                             rf_tune();
                             note("Radio chip set up again");
@@ -9591,7 +9986,7 @@ void main_c(void)
             if (batt_bar() != was)
                 draw_status();
         }
-        if ((tick & 127u) == 0 && in_menu == SCR_FC)
+        if ((tick & 127u) == 0 && (in_menu == SCR_FC || (in_menu == SCR_CC && !cc_stop)))
             fc_update();
         if ((tick & 127u) == 0 && in_menu == SCR_DIAG)
             diag_update();
