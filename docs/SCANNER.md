@@ -208,9 +208,10 @@ scanner features (from Uniden, Whistler/GRE and others) that fit this radio.
     channels) is saved in offsets page word 259 (`BANK_WORD`) and read at
     start-up. `scan_pass` skips channels with no bank or outside the selected
     mask; Up/Down still step through all non-empty channels.     The home screen
-    shows the selected banks as a bottom strip of small numbered badges
-    (10 px high, above the GPS line, which moves to y=303 in the small font
-    when a bank is selected). Pressing scan when no allowed channel is in the
+    shows the selected banks as a top strip of small numbered badges
+    (7 px high, rows 23-29: below the status bar and clock cell and above
+    the main card; the GPS lines stay at the bottom).
+    Pressing scan when no allowed channel is in the
     selected banks shows `No channels to scan` and stays off; otherwise the
     scan starts on a channel inside the selected banks; a Studio bank change
     rebuilds a running scan list and stops a scan with no channels. The channel menu has **Its bank** (None or
@@ -241,6 +242,20 @@ scanner features (from Uniden, Whistler/GRE and others) that fit this radio.
     No radio hardware test yet: check the Banks page, persisted mask across
     power off, home badges, top-knob cycling, Its bank, scanning with one,
     several and no banks selected, and the website B command and read-back.
+16. **Current coordinates on the home screen (10.4scan).** While the GPS runs,
+    the bottom of the home screen has two lines: speed, heading and local time
+    on the first, and the current latitude and longitude in decimal degrees
+    with four places and N/S/E/W on the second (for example
+    `40.7128N 74.0060W`, at most 18 characters). The coordinates come from a
+    valid GGA fix and stay until the next GGA; speed and heading also need a
+    valid RMC sentence. Without a fix, the first line shows `no fix` or `no data` and
+    the second line is blank; old coordinates clear when the fix is lost.
+    Both lines use the fixed small font (`F_S8`) in Normal and Large text, so
+    both fit at the bottom. To make room, the 2VFO other-side card moves up
+    and is shorter, and the 1VFO main card is 8 px shorter (the 2VFO main card
+    is unchanged). No radio hardware test yet: check the coordinate line with
+    a fix, that it follows movement, that it clears without a fix, and both
+    2VFO and 1VFO layouts in Normal and Large text.
 
 ### Known limits and remaining findings (not changed)
 
@@ -272,8 +287,8 @@ scanner features (from Uniden, Whistler/GRE and others) that fit this radio.
 - **No hardware verification yet.** The scanner image compiles and the
   flasher page embeds it (CRC-16 checked), but it has not been run on a
   radio. The receive path is inherited from the main firmware.
-- **Flash headroom:** single image 100,136 bytes (22,744 free of the 120 KB
-  limit); with `WX_PAGER=1` 104,336 bytes (18,544 free). Space exists for one
+- **Flash headroom:** single image 100,300 bytes (22,580 free of the 120 KB
+  limit); with `WX_PAGER=1` 104,508 bytes (18,372 free). Space exists for one
   or two small scan features, not for large tables.
 
 ### Efficiency notes for a scanner

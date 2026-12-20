@@ -39,7 +39,7 @@ The holds of <kbd>&#35;</kbd>, <kbd>Back</kbd>, <kbd>P1</kbd> and <kbd>P2</kbd> 
 ## The home screen
 
 <table>
-<tr><td align="center" valign="top" width="220"><img src="guide/home_callouts.png" width="200" alt="The home screen with numbered callouts"><br><sub>The home screen on channel 2, a signal heard, the GPS on. This picture shows the 2VFO layout, with the meter before the 9.8s scale.</sub></td></tr>
+<tr><td align="center" valign="top" width="220"><img src="guide/home_callouts.png" width="200" alt="The home screen with numbered callouts"><br><sub>The home screen on channel 2, a signal heard, the GPS on. This picture shows an earlier build: the home screen now also shows scan bank badges at the top and the current coordinates on a second GPS line at the bottom.</sub></td></tr>
 </table>
 
 1. **Clock**, 12-hour, from the GPS. It shows while the GPS is on and knows the time (Settings \> GPS = Always).
@@ -56,7 +56,7 @@ The holds of <kbd>&#35;</kbd>, <kbd>Back</kbd>, <kbd>P1</kbd> and <kbd>P2</kbd> 
 12. **S reading**: S0 to S9, then S9+10 and up.
 13. **Detail line**: the mode (FM, NFM, AM, USB), the repeater offset (+0.6, -5.0), the tone: T100.0 is a tone you set, A and a tone is the tone measured from the repeater, D023 a DCS code. TSQ: the squelch waits for a tone or code. "skip" (left out of scans), "listen only", or VHF / UHF on the VFO.
 14. **The other side**: what side B (or A) is on. <kbd>&&#35;42;</kbd> swaps.
-15. **GPS line**: speed and time, while the GPS is on.
+15. **GPS lines**: speed, heading and time, and the current coordinates (latitude and longitude, four decimal degrees) when there is a fix, while the GPS is on. Both lines stay in the small font at the Large text setting so they fit.
 
 **2VFO and 1VFO.** Settings \> Display picks the home screen: **2VFO** shows the side in use and the other side in the lower card; **1VFO** shows only the side in use, larger, with no lower card. Dual watch still works in 1VFO, and <kbd>&&#35;42;</kbd> still swaps the sides.
 
@@ -98,7 +98,7 @@ The holds of <kbd>&#35;</kbd>, <kbd>Back</kbd>, <kbd>P1</kbd> and <kbd>P2</kbd> 
 
 **Channels.** WaveX starts with a short built-in list (calling frequencies, GMRS, MURS, weather and a few more). Your own list of up to 990 channels goes on from the [channel editor](https://wavexradio.com/channels) or [My radio](https://wavexradio.com/radio) over the cable, from a CHIRP export or a list you make there. It stays through firmware updates.
 
-**Scan banks.** A channel can be in one of 15 scan banks. In Settings \> Banks you turn banks on or off; the scan visits only the selected banks, or all channels when none is selected. The home screen shows the selected banks as numbered badges at the bottom. Settings \> Top knob = Banks steps the knob through single banks. On the website [My radio](https://wavexradio.com/radio) Channels tab, the **Scan banks** card turns banks on or off, edits which channels are in each bank, and sends or reads the bank selection over the link.
+**Scan banks.** A channel can be in one of 15 scan banks. In Settings \> Banks you turn banks on or off; the scan visits only the selected banks, or all channels when none is selected. The home screen shows the selected banks as numbered badges at the top. Settings \> Top knob = Banks steps the knob through single banks. On the website [My radio](https://wavexradio.com/radio) Channels tab, the **Scan banks** card turns banks on or off, edits which channels are in each bank, and sends or reads the bank selection over the link.
 
 **The VFO** tunes any frequency. Type it with six digits, or step with <kbd>Up</kbd> and <kbd>Down</kbd>. <kbd>Back</kbd> changes the step: 5, 6.25, 12.5, 25 or 100 kHz. Without Wide RX the VFO covers 100 to 600 MHz.
 
@@ -265,7 +265,7 @@ GPS shows status, satellites, position, altitude, speed, heading and time. COMPA
 - <kbd>P1</kbd>: set the trip distance to 0.
 - <kbd>P2</kbd>: type **My position** (used by REPEAT and TEXT when there is no fix).
 
-The GPS is on while these apps are open. Settings \> GPS = Always keeps it on (the clock and the GPS line on the home screen need it).
+The GPS is on while these apps are open. Settings \> GPS = Always keeps it on (the clock and the GPS lines on the home screen need it).
 
 ### RANGE
 

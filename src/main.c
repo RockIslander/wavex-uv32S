@@ -1717,7 +1717,11 @@ static void fm_off(void)
 #define Y_METER 157u
 #define Y_DLAB  174u
 #define Y_INFO  192u
-#define Y_OTHER 220u
+#define Y_OTHER 216u
+/* 10.4scan: the two GPS lines at the bottom of the home screen use rows 285-318; the home cards end at row 283. */
+#define Y_CARD_BOT 284u
+#define Y_GPS      285u
+#define Y_GPS2     (Y_GPS + 17u)
 /* 9.9: 1VFO (Settings > Display): the main card fills the screen, with no other-side card. */
 #define Y_NAME1  39u
 #define Y_FREQ1  65u
@@ -1726,7 +1730,7 @@ static void fm_off(void)
 #define Y_SLAB1  186u
 #define Y_METER1 209u
 #define Y_DLAB1  238u
-#define Y_INFO1  260u
+#define Y_INFO1  258u
 
 #include "fontfrq.h"
 static const uint8_t cut8[6] = { 5, 3, 2, 1, 1, 0 };
@@ -2750,8 +2754,8 @@ static void draw_other(void)
     uint32_t r, f = other.mode == M_CH ? CH(other.ch).f : other.freq, mhz;
     if (in_menu || vfo1)
         return;
-    rcard(6, Y_OTHER, 228, 72, C_TILE);
-    text(&F_S8, 18, Y_OTHER + 5u, ab ? "SIDE A" : "SIDE B", C_DIM, C_TILE);
+    rcard(6, Y_OTHER, 228, Y_CARD_BOT - Y_OTHER, C_TILE);
+    text(&F_S8, 18, Y_OTHER + 4u, ab ? "SIDE A" : "SIDE B", C_DIM, C_TILE);
     ln_clear(21);
     mhz = udiv(f, 100000, &r);
     ln_num(0, mhz, 3, ' ');
@@ -2759,11 +2763,12 @@ static void draw_other(void)
     ln_num(4, udiv(r, 100, &r), 3, '0');
     ln_str(9, other.mode == M_CH ? CH(other.ch).name : "VFO");
     ln[18] = 0;
-    text(&F_MED, 18, Y_OTHER + 23u, ln, C_TEXT, C_TILE);
-    text(&F_S8, 18, Y_OTHER + 48u, other.mode == M_CH && CH(other.ch).tone ? "FM  TONE" : "FM", C_DIM, C_TILE);
+    text(&F_MED, 18, Y_OTHER + 22u, ln, C_TEXT, C_TILE);
+    text(&F_S8, 18, Y_OTHER + 46u, other.mode == M_CH && CH(other.ch).tone ? "FM  TONE" : "FM", C_DIM, C_TILE);
 }
 
-/* 10.4scan: the selected scan banks, as a strip of small badges at the bottom of the home screen. */
+/* 10.4scan: the selected scan banks, as a strip of small badges at the top of the home screen: rows 23-29,
+   below the status bar and its clock cell (rows 0-22) and above the main card (from row 30). */
 static void bank_digit(uint32_t x, uint32_t y, uint32_t d, uint32_t fg)
 {
     static const uint8_t g[10][5] = {
@@ -2788,10 +2793,10 @@ static void draw_banks(void)
         if (!((bank_sel >> b) & 1u))
             continue;
         uint32_t num = b + 1u;
-        lcd_rect(x, 292, 13, 10, C_BLUE);
+        lcd_rect(x, 23, 13, 7, C_BLUE);
         if (num >= 10u)
-            bank_digit(x + 2u, 295, num / 10u, fg);
-        bank_digit(x + (num >= 10u ? 8u : 5u), 295, num % 10u, fg);
+            bank_digit(x + 2u, 24, num / 10u, fg);
+        bank_digit(x + (num >= 10u ? 8u : 5u), 24, num % 10u, fg);
         x += 15u;
     }
 }
@@ -3913,7 +3918,7 @@ static void home_draw(void)
     bt_sub = 0;
     lcd_clear();
     lcd_rect(0, 22, WIDTH, 118, C_WALL);
-    rcard(6, 30, 228, vfo1 ? 262u : Y_OTHER - 38u, C_TILE);
+    rcard(6, 30, 228, vfo1 ? Y_CARD_BOT - 30u : Y_OTHER - 34u, C_TILE);
     scan_shown = 0;
     draw_all();
 }
@@ -5274,7 +5279,33 @@ static uint32_t moving(void)
     return g_valid && g_kn10 >= 15u;              /* a heading only means something while moving */
 }
 
-/* The line at the bottom of the home screen while the GPS runs: "GPS 12mph 235SW   21:39". */
+/* 10.4scan: two lines at the bottom of the home screen while the GPS runs. The first is
+   "GPS 12mph 235SW   21:39". The second is the current position, e.g. "40.7128N 74.0060W"
+   (decimal degrees, four places), when there is a fix. Both use the fixed small font so the two
+   lines fit in rows 285-318 in Normal and Large text. */
+static uint32_t coord_ln(uint32_t at, int32_t v, char pos, char neg)
+{
+    uint32_t r, a = (uint32_t)(v < 0 ? -v : v), deg, frac;
+    deg = udiv(a, 600000u, &r);
+    frac = udiv(r + 30u, 60u, &r);                /* 1/10000 minute to 1/10000 degree, rounded */
+    if (frac >= 10000u) {
+        frac = 0;
+        deg++;
+    }
+    if (deg >= 100u) {
+        ln_num(at, deg, 3, '0');
+        at += 3u;
+    } else if (deg >= 10u) {
+        ln_num(at, deg, 2, '0');
+        at += 2u;
+    } else
+        ln[at++] = (char)('0' + deg);
+    ln[at++] = '.';
+    ln_num(at, frac, 4, '0');
+    at += 4u;
+    ln[at++] = v < 0 ? neg : pos;
+    return at;
+}
 static void draw_gps_home(void)
 {
     char b[10];
@@ -5283,25 +5314,32 @@ static void draw_gps_home(void)
         return;
     ln_clear(28);
     ln_str(0, "GPS");
-    if (g_fix && g_valid) {
-        ln_num(4, udiv(udiv(g_kn10 * 1151u, 1000, &r), 10, &r), 3, ' ');
-        ln_str(7, "mph");
-        if (moving()) {
-            ln_num(11, g_course, 3, '0');
-            ln_str(14, wind8[udiv(g_course * 2u + 45u, 90, &r) & 7u]);
+    if (g_fix) {
+        if (g_valid) {                            /* speed and heading come from RMC */
+            ln_num(4, udiv(udiv(g_kn10 * 1151u, 1000, &r), 10, &r), 3, ' ');
+            ln_str(7, "mph");
+            if (moving()) {
+                ln_num(11, g_course, 3, '0');
+                ln_str(14, wind8[udiv(g_course * 2u + 45u, 90, &r) & 7u]);
+            }
         }
     } else
         ln_str(4, gps_bytes ? "no fix" : "no data");
     local_time(b);
-    if (b[0] != '-' && !big_text) {               /* the clock fits only at the normal text size */
+    if (b[0] != '-') {
         b[5] = 0;
         ln_str(22, b);
     }
-    ln[big_text ? 21 : 28] = 0;
-    if (bank_sel)
-        text(&F_S8, 4, 303, ln, C_DIM, C_BG);
-    else
-        text(&F_SML, 4, 296, ln, C_DIM, C_BG);
+    ln[28] = 0;
+    text(&F_S8, 4, Y_GPS, ln, C_DIM, C_BG);
+    ln_clear(28);
+    if (g_fix) {                                  /* GGA fix quality gives the position */
+        uint32_t at = coord_ln(0, g_lati, 'N', 'S');
+        ln[at++] = ' ';
+        coord_ln(at, g_loni, 'E', 'W');
+    }
+    ln[28] = 0;
+    text(&F_S8, 4, Y_GPS2, ln, C_DIM, C_BG);
 }
 
 /* Compass view: a dial with north at the top and an arrow along the direction of travel. A GPS
