@@ -39,7 +39,7 @@ The holds of <kbd>&#35;</kbd>, <kbd>Back</kbd>, <kbd>P1</kbd> and <kbd>P2</kbd> 
 ## The home screen
 
 <table>
-<tr><td align="center" valign="top" width="220"><img src="guide/home_callouts.png" width="200" alt="The home screen with numbered callouts"><br><sub>The home screen on channel 2, a signal heard, the GPS on. This picture shows an earlier build: the home screen now also shows scan bank badges at the top and the current coordinates on a second GPS line at the bottom.</sub></td></tr>
+<tr><td align="center" valign="top" width="220"><img src="guide/home_callouts.png" width="200" alt="The home screen with numbered callouts"><br><sub>The home screen on channel 2, a signal heard, the GPS on, and scan banks 1, 4 and 12 selected.</sub></td></tr>
 </table>
 
 1. **Clock**, 12-hour, from the GPS. It shows while the GPS is on and knows the time (Settings \> GPS = Always).
@@ -57,6 +57,7 @@ The holds of <kbd>&#35;</kbd>, <kbd>Back</kbd>, <kbd>P1</kbd> and <kbd>P2</kbd> 
 13. **Detail line**: the mode (FM, NFM, AM, USB), the repeater offset (+0.6, -5.0), the tone: T100.0 is a tone you set, A and a tone is the tone measured from the repeater, D023 a DCS code. TSQ: the squelch waits for a tone or code. "skip" (left out of scans), "listen only", or VHF / UHF on the VFO.
 14. **The other side**: what side B (or A) is on. <kbd>&&#35;42;</kbd> swaps.
 15. **GPS lines**: speed, heading and time, and the current coordinates (latitude and longitude, four decimal degrees) when there is a fix, while the GPS is on. Both lines stay in the small font at the Large text setting so they fit.
+16. **Scan bank badges**: the scan banks selected in Settings \> Banks, in a strip at the top under the status bar. They do not show when no bank is selected.
 
 **2VFO and 1VFO.** Settings \> Display picks the home screen: **2VFO** shows the side in use and the other side in the lower card; **1VFO** shows only the side in use, larger, with no lower card. Dual watch still works in 1VFO, and <kbd>&&#35;42;</kbd> still swaps the sides.
 
