@@ -20,7 +20,7 @@ Branch: `wavex_scanner`. Main WaveX firmware: [uv32-wavex/wavex-uv32](https://gi
 | | |
 |---|---|
 | 📻 **Receive only** | No talk button action, no transmit path, no power setting, no TX tone or DCS, no 1750 Hz, roger, MDC ID, VOX, busy lock or tail cut. The radio chip TX registers are never armed. |
-| 🔍 **Scanning** | SCAN is fixed in the dock. **15 scan banks** replace zones: each channel can be in one bank (channel menu → Its bank, or the Bank column on the website); Settings → Banks turns banks on/off (none on scans all channels), the scan visits only the selected banks, and the home screen shows them as small numbered badges. Top knob → Banks steps through single banks. On the website Channels tab, the **Scan banks** card turns banks on/off, edits which channels are in each bank, and sends or reads the bank selection over the link. Also scan all, or by group (All, Ham, GMRS, Air, Other), priority channel, skip list, scan delay (Off, 1–5 s), resume modes (Normal, Carrier, Time), scan speed (Settings → Speed: Normal keeps the 8 ms look and dwell; Fast uses a 4 ms look and about doubles the hop rate), temporary lockout during a channel scan (P1 until power off; Settings → Skips clears it), back-to-skip during a scan, lighter scan hops (Normal keeps its dwell and look timing), scan speed readout in TOOLS → Diagnostics (hops/s and main-loop pass time), weather alert watch, counter, Close Call (`CLOSE` app: stops on a nearby signal, keeps an 8-hit list), range scan, spectrum scope. |
+| 🔍 **Scanning** | SCAN is fixed in the dock. **15 scan banks** replace zones: each channel can be in one bank (channel menu → Its bank, or the Bank column on the website); Settings → Banks names the 15 banks (up to 8 characters, typed on the keys) and turns them on/off (none on scans all channels), the scan visits only the selected banks, and the home screen badges show the bank names (or numbers for unnamed banks). Top knob → Banks steps through single banks. On the fork's [My Radio](https://rockislander.github.io/wavex-uv32S/radio.html) Channels tab, the **Scan banks** card turns banks on/off, edits which channels are in each bank, and sends or reads the bank selection over the link. Also scan all, or by group (All, Ham, GMRS, Air, Other), priority channel, skip list, scan delay (Off, 1–5 s), resume modes (Normal, Carrier, Time), scan speed (Settings → Speed: Normal keeps the 8 ms look and dwell; Fast uses a 4 ms look and about doubles the hop rate), temporary lockout during a channel scan (P1 until power off; Settings → Skips clears it), back-to-skip during a scan, lighter scan hops (Normal keeps its dwell and look timing), scan speed readout in TOOLS → Diagnostics (hops/s and main-loop pass time), weather alert watch, counter, Close Call (`CLOSE` app: stops on a nearby signal, keeps an 8-hit list), range scan, spectrum scope. |
 | 📡 **Repeaters and satellites** | REPEAT lists the nearest repeaters by GPS and tunes offset and tone. SAT counts down to passes, points you and follows Doppler on the downlink. |
 | 📍 **Home coordinates** | While the GPS has a fix, the bottom of the home screen shows the current latitude and longitude under the speed, heading and time line. |
 | 🎚 **Squelch and tones** | Factory or Classic squelch, CTCSS and DCS receive (declared channel tone or Ch squelch), auto tone / auto DCS readout, tail cut, Caller ID (MDC1200) or DTMF decode on the home screen. |
@@ -34,15 +34,22 @@ Branch: `wavex_scanner`. Main WaveX firmware: [uv32-wavex/wavex-uv32](https://gi
 
 ## Flash it
 
+> **Use this fork's pages, not wavexradio.com/flash or wavexradio.com/link.** The main WaveX pages load the main build, which can transmit.
+
+The fork's pages are published on GitHub Pages:
+- [Flasher](https://rockislander.github.io/wavex-uv32S/) (`index.html`)
+- [UV-32 Link](https://rockislander.github.io/wavex-uv32S/link.html) (`link.html`)
+- [My Radio](https://rockislander.github.io/wavex-uv32S/radio.html) (`radio.html`)
+
 You need: a UV-32, its USB programming cable (Kenwood-style two-pin, CH340), and **Chrome or Edge on a computer**.
 
 1. Close CHIRP if it is open, plug in the cable and turn the radio on.
-2. Open `index.html` in Chrome or Edge (or the published flasher page for this fork).
+2. Open the [fork flasher](https://rockislander.github.io/wavex-uv32S/) in Chrome or Edge (or `index.html` in this repo).
 3. Tick the box under the warning, click **Start** and pick **USB-SERIAL CH340**. The page puts the radio in update mode by itself.
 4. When the radio shows a frequency, click **Done** and unplug the cable.
 5. Optional: pick a CHIRP export (.csv) on the page to replace the built-in channel list (up to 118 channels; power is ignored).
 
-**Already on WaveX 6.3 or newer?** Open `link.html` in Chrome or Edge, connect over Bluetooth, go to **Update** and choose the new `index.html`.
+**Already on WaveX 6.3 or newer?** Open the [fork UV-32 Link page](https://rockislander.github.io/wavex-uv32S/link.html) in Chrome or Edge, connect over Bluetooth, go to **Update** and choose the new `index.html` or `firmware/wavex-uv32-10.4scan.bin`.
 
 ## Keys at a glance
 
@@ -70,7 +77,7 @@ python3 update_page.py --check       # checks ../index.html matches the built im
 WX_PAGER=1 sh build.sh               # optional POCSAG variant; run sh build.sh again to restore the default image
 ```
 
-`build.sh` writes the image, its version text and the saved-firmware file name into `../index.html` (`PROGRAMS.scan`). `update_page.py --check` fails if the page and the image differ; CI runs it on every push. The build is plain C, no libraries, no hardware divide (Cortex-M0), `clang -Oz`, linked at `0x08001000` behind the factory loader. The image is about 100.3 KB (22.6 KB free of the 120 KB flash budget; 104.5 KB with the pager app).
+`build.sh` writes the image, its version text and the saved-firmware file name into `../index.html` (`PROGRAMS.scan`). `update_page.py --check` fails if the page and the image differ; CI runs it on every push. The build is plain C, no libraries, no hardware divide (Cortex-M0), `clang -Oz`, linked at `0x08001000` behind the factory loader. The image is about 102.3 KB (20.6 KB free of the 120 KB flash budget; 106.1 KB with the pager app).
 
 ## Tests
 

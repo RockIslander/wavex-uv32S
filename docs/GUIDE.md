@@ -1,8 +1,10 @@
 # Using WaveX on the UV-32
 
 > This is the `wavex_scanner` branch: receive-only. Talk button, transmit settings, TEXT, the DTMF app, speech and VOX are removed. See [SCANNER.md](SCANNER.md). Sections below about those features describe the main WaveX firmware.
+>
+> **To flash or update this build, use the fork's pages:** [Flasher](https://rockislander.github.io/wavex-uv32S/), [UV-32 Link](https://rockislander.github.io/wavex-uv32S/link.html), [My Radio](https://rockislander.github.io/wavex-uv32S/radio.html). Do not use wavexradio.com/flash or wavexradio.com/link: those load the main WaveX firmware.
 
-For WaveX 10.3s on the Baofeng UV-32. What each key does, how to switch between channels, the VFO, sides A and B and the FM radio, every app and setting, and what to do when something does not work. Every screen here is the real firmware. You can try the keys in the [emulator](https://wavexradio.com/try) first. This guide is also on the website: [wavexradio.com/guide](https://wavexradio.com/guide).
+For WaveX 10.3s on the Baofeng UV-32. What each key does, how to switch between channels, the VFO, sides A and B and the FM radio, every app and setting, and what to do when something does not work. Every screen here is the real firmware. You can try the keys in the [emulator](https://wavexradio.com/try) first. The main WaveX firmware guide is at [wavexradio.com/guide](https://wavexradio.com/guide).
 
 **Contents:** [The keys](#keys) · [The home screen](#home) · [How do I ...](#howto) · [Channels, scan banks and the VFO](#channels) · [Scanning](#scan) · [Sides A and B, dual watch](#ab) · [Talking](#talk) · [FM broadcast radio](#fm) · [The apps](#apps) · [Settings](#settings) · [The PC pages](#pc) · [Troubleshooting](#trouble)
 
@@ -57,7 +59,7 @@ The holds of <kbd>&#35;</kbd>, <kbd>Back</kbd>, <kbd>P1</kbd> and <kbd>P2</kbd> 
 13. **Detail line**: the mode (FM, NFM, AM, USB), the repeater offset (+0.6, -5.0), the tone: T100.0 is a tone you set, A and a tone is the tone measured from the repeater, D023 a DCS code. TSQ: the squelch waits for a tone or code. "skip" (left out of scans), "listen only", or VHF / UHF on the VFO.
 14. **The other side**: what side B (or A) is on. <kbd>&&#35;42;</kbd> swaps.
 15. **GPS lines**: speed, heading and time, and the current coordinates (latitude and longitude, four decimal degrees) when there is a fix, while the GPS is on. Both lines stay in the small font at the Large text setting so they fit.
-16. **Scan bank badges**: the scan banks selected in Settings \> Banks, in a strip at the top under the status bar. They do not show when no bank is selected.
+16. **Scan bank badges**: the names (or numbers, if a bank has no name) of the scan banks selected in Settings \> Banks, in a strip at the top under the status bar. They do not show when no bank is selected.
 
 **2VFO and 1VFO.** Settings \> Display picks the home screen: **2VFO** shows the side in use and the other side in the lower card; **1VFO** shows only the side in use, larger, with no lower card. Dual watch still works in 1VFO, and <kbd>&&#35;42;</kbd> still swaps the sides.
 
@@ -69,7 +71,7 @@ The holds of <kbd>&#35;</kbd>, <kbd>Back</kbd>, <kbd>P1</kbd> and <kbd>P2</kbd> 
 |---|---||
 | Switch between channels and the VFO | Press the upper side key. |
 | Go to the next channel | <kbd>Up</kbd> or <kbd>Down</kbd>, or turn the top knob. |
-| Choose scan banks | Settings \> Banks: Up/Down picks a bank, <kbd>OK</kbd>, <kbd>P1</kbd> or <kbd>P2</kbd> turns it on or off, <kbd>&#35;</kbd> turns all off (scan all channels). Or set Settings \> Top knob = Banks and turn the knob to step through single banks. |
+| Choose scan banks | Settings \> Banks: Up/Down picks a bank, <kbd>OK</kbd>, <kbd>P1</kbd> or <kbd>P2</kbd> turns it on or off, <kbd>&#35;</kbd> turns all off (scan all channels). Press <kbd>&&#35;42;</kbd> to type the bank's name (up to 8 letters): <kbd>2</kbd>-<kbd>9</kbd> letters, <kbd>0</kbd> space, <kbd>1</kbd> . , - /, <kbd>&&#35;42;</kbd> digits, <kbd>&#35;</kbd> deletes, <kbd>OK</kbd> saves, <kbd>Back</kbd> cancels; an empty name clears it. Or set Settings \> Top knob = Banks and turn the knob to step through single banks. |
 | Swap sides A and B | Press <kbd>&&#35;42;</kbd>. On a channel, its settings come with it: tone or code, shift, power and receive mode. |
 | Show one larger VFO (1VFO) | Settings \> Display: 2VFO or 1VFO. |
 | Type a frequency | On the VFO, type six digits: <kbd>1</kbd><kbd>4</kbd><kbd>6</kbd><kbd>5</kbd><kbd>2</kbd><kbd>0</kbd> is 146.520 MHz. |
@@ -97,9 +99,9 @@ The holds of <kbd>&#35;</kbd>, <kbd>Back</kbd>, <kbd>P1</kbd> and <kbd>P2</kbd> 
 <tr><td align="center" valign="top" width="220"><img src="guide/chmenu.png" width="200" alt="The channel menu (hold the upper side key)."><br><sub>The channel menu (hold the upper side key).</sub></td><td align="center" valign="top" width="220"><img src="guide/find.png" width="200" alt="Find: 2 then 6 finds every name with &quot;2M&quot; or &quot;CM&quot; in it."><br><sub>Find: 2 then 6 finds every name with &quot;2M&quot; or &quot;CM&quot; in it.</sub></td></tr>
 </table>
 
-**Channels.** WaveX starts with a short built-in list (calling frequencies, GMRS, MURS, weather and a few more). Your own list of up to 990 channels goes on from the [channel editor](https://wavexradio.com/channels) or [My radio](https://wavexradio.com/radio) over the cable, from a CHIRP export or a list you make there. It stays through firmware updates.
+**Channels.** WaveX starts with a short built-in list (calling frequencies, GMRS, MURS, weather and a few more). Your own list of up to 990 channels goes on from the [channel editor](https://wavexradio.com/channels) or the fork's [My radio](https://rockislander.github.io/wavex-uv32S/radio.html) over the cable, from a CHIRP export or a list you make there. It stays through firmware updates.
 
-**Scan banks.** A channel can be in one of 15 scan banks. In Settings \> Banks you turn banks on or off; the scan visits only the selected banks, or all channels when none is selected. The home screen shows the selected banks as numbered badges at the top. Settings \> Top knob = Banks steps the knob through single banks. On the website [My radio](https://wavexradio.com/radio) Channels tab, the **Scan banks** card turns banks on or off, edits which channels are in each bank, and sends or reads the bank selection over the link.
+**Scan banks.** A channel can be in one of 15 scan banks. In Settings \> Banks you name each bank (up to 8 letters) and turn banks on or off; the scan visits only the selected banks, or all channels when none is selected. The home screen shows the selected banks as small badges at the top: their names, or their numbers when a bank has no name. Settings \> Top knob = Banks steps the knob through single banks. On the fork's [My radio](https://rockislander.github.io/wavex-uv32S/radio.html) Channels tab, the **Scan banks** card turns banks on or off, edits which channels are in each bank, and sends or reads the bank selection over the link.
 
 **The VFO** tunes any frequency. Type it with six digits, or step with <kbd>Up</kbd> and <kbd>Down</kbd>. <kbd>Back</kbd> changes the step: 5, 6.25, 12.5, 25 or 100 kHz. Without Wide RX the VFO covers 100 to 600 MHz.
 
@@ -109,7 +111,7 @@ Hold the upper side key on the home screen. <kbd>Up</kbd> and <kbd>Down</kbd> pi
 
 - **Find channel**: type the name on the keys, one press per letter, as on a phone keypad (<kbd>2</kbd> = A, B or C). <kbd>Up</kbd> / <kbd>Down</kbd> pick from what is found, <kbd>OK</kbd> goes there, <kbd>&#35;</kbd> deletes a key.
 - **Rename** (on a channel) or **Save as channel** (on the VFO): type the name. <kbd>2</kbd>-<kbd>9</kbd> letters (press again for the next letter), <kbd>0</kbd> a space, <kbd>1</kbd> . , - /, <kbd>&&#35;42;</kbd> switches to digits, <kbd>&#35;</kbd> deletes, <kbd>OK</kbd> saves. With no name the frequency becomes the name. The offset and tone go with it.
-- **Its bank**: the scan bank of this channel (None or Bank 1-15). <kbd>OK</kbd> or <kbd>P2</kbd> next, <kbd>P1</kbd> previous; it is kept when you leave.
+- **Its bank**: the scan bank of this channel (None or Bank 1-15, with its name if it has one). <kbd>OK</kbd> or <kbd>P2</kbd> next, <kbd>P1</kbd> previous; it is kept when you leave.
 - **Delete**: <kbd>OK</kbd>, then <kbd>OK</kbd> again at "Sure? OK again".
 
 <table>
@@ -322,7 +324,7 @@ Both keep going when you leave. The timer rings on any screen; any key stops it.
 - **Registers**: the radio chip's registers, read only. <kbd>Up</kbd> / <kbd>Down</kbd>: eight at a time.
 - **Diagnostics**: the live, read-only page for fault reports (moved here in 10.3s). <kbd>OK</kbd> or <kbd>Back</kbd> returns to Tools.
 - **Radio check**: with the cable in, it sends a hardware report to the [Radio check](https://wavexradio.com/check) page.
-- **Website link**: connects to [My radio](https://wavexradio.com/radio) over the cable.
+- **Website link**: connects to the fork's [My radio](https://rockislander.github.io/wavex-uv32S/radio.html) over the cable.
 
 ### TEXT
 
@@ -352,7 +354,7 @@ Open: <kbd>OK</kbd>, <kbd>Down</kbd> to the bottom row, <kbd>P2</kbd> to the gea
 
 | Row | What it does |
 |---|---||
-| Bluetooth | Its own page: Bluetooth on or off, its status and name, and a check of the module. For the [Link app](https://wavexradio.com/link) and the website on a phone. |
+| Bluetooth | Its own page: Bluetooth on or off, its status and name, and a check of the module. For the fork's [UV-32 Link page](https://rockislander.github.io/wavex-uv32S/link.html) and My Radio on a phone. |
 | Mode | Channels, VFO or FM radio. |
 | Display | 2VFO or 1VFO. 2VFO shows the side in use and the other side in the lower card. 1VFO shows only the side in use, larger; dual watch still works. |
 | Offset | Opens the offset screen (as holding <kbd>&#35;</kbd>). |
@@ -372,7 +374,7 @@ Open: <kbd>OK</kbd>, <kbd>Down</kbd> to the bottom row, <kbd>P2</kbd> to the gea
 | Light | How long the screen stays lit: 15 s, 30 s, 60 s, Always. |
 | Speak | Read new TEXT messages aloud. |
 | Scan | Which channels a scan visits: All, Ham, GMRS, Air, Other. |
-| Banks | The scan banks the scan visits (their own page; none on = all channels). |
+| Banks | The scan banks the scan visits, with their names (their own page; <kbd>&&#35;42;</kbd> renames the bank; none on = all channels). |
 | Skips | How many channels are left out of scans. <kbd>OK</kbd> puts them all back. |
 | WX alert | Listens now and then for the alert tone on the strongest NOAA weather channel. |
 | Sq | The kind of squelch: Factory (as the stock radio) or Classic (signal strength only). |
@@ -422,19 +424,21 @@ TOOLS \> Diagnostics opens a live, read-only page for fault reports. It refreshe
 
 ## The PC pages
 
-These pages on wavexradio.com talk to the radio. You need the programming cable (the Baofeng two-pin K-plug USB cable, the one CHIRP uses), and Chrome or Edge on a computer. Close CHIRP first. Turn the radio on normally and leave it on the home screen: it answers the website by itself. The speaker is silent while the cable is in. On an Android phone, Chrome can use Bluetooth instead (Settings \> Bluetooth on).
+These pages talk to the radio. **On this scanner branch, use the fork's published pages to flash or update the firmware:** [Flasher](https://rockislander.github.io/wavex-uv32S/), [UV-32 Link](https://rockislander.github.io/wavex-uv32S/link.html) and [My Radio](https://rockislander.github.io/wavex-uv32S/radio.html). Do not use wavexradio.com/flash or wavexradio.com/link: they load the main WaveX firmware. The other pages below are on wavexradio.com and serve the main WaveX firmware.
+
+You need the programming cable (the Baofeng two-pin K-plug USB cable, the one CHIRP uses), and Chrome or Edge on a computer. Close CHIRP first. Turn the radio on normally and leave it on the home screen: it answers the website by itself. The speaker is silent while the cable is in. On an Android phone, Chrome can use Bluetooth instead (Settings \> Bluetooth on).
 
 | Page | What it is for |
 |---|---||
-| [Web flasher](https://wavexradio.com/flash) | Install or update WaveX. See the [install guide](https://wavexradio.com/install). |
-| [Build your radio](https://wavexradio.com/build) | Choose a preset (Full, Listen-only with transmit locked, or Lite), or your own apps, and the transmit range. |
-| [Channel editor](https://wavexradio.com/channels) | Make or import a channel list (CHIRP CSV) and send it to the radio. |
-| [My radio](https://wavexradio.com/radio) | Channel, scan bank, repeater and satellite editors; what is on the radio, the channel list read back, the Heard log, a backup of the memory chip. |
+| [Web flasher](https://rockislander.github.io/wavex-uv32S/) | Install or update this scanner build (fork page). |
+| [Build your radio](https://wavexradio.com/build) | Main WaveX firmware only: choose a preset (Full, Listen-only with transmit locked, or Lite), or your own apps, and the transmit range. |
+| [Channel editor](https://wavexradio.com/channels) | Main WaveX firmware channel editor: make or import a channel list (CHIRP CSV) and send it to the radio. |
+| [My radio](https://rockislander.github.io/wavex-uv32S/radio.html) | The fork's channel, scan bank, repeater and satellite editors; what is on the radio, the channel list read back, the Heard log, a backup of the memory chip. |
 | [Repeaters](https://wavexradio.com/repeaters) | Send a repeater list for REPEAT. |
 | [Satellites](https://wavexradio.com/satellites) | Send satellite passes for SAT. |
 | [Studio](https://wavexradio.com/studio) | Start-up picture, colours, sounds, call sign, side keys. |
 | [Radio check](https://wavexradio.com/check) | A hardware report and the known issues for your radio. |
-| [UV-32 Link](https://wavexradio.com/link) | The radio over Bluetooth from a PC: live status, keypad, channels, TEXT, update. |
+| [UV-32 Link](https://rockislander.github.io/wavex-uv32S/link.html) | The fork's radio page over Bluetooth from a PC: live status, keypad, channels, update (TEXT is removed from this build). |
 | [Try it](https://wavexradio.com/try) | The emulator: this firmware in your browser. |
 
 <a id="trouble"></a>
@@ -563,7 +567,7 @@ Older UV-32s needed 8.2 or later for the FM radio. NOAA on radios with the older
 <details>
 <summary>Loading the firmware stopped part way</summary>
 
-Turn the radio off and on and run the [web flasher](https://wavexradio.com/flash) again. The update loader is never overwritten, so a new load always starts cleanly.
+Turn the radio off and on and run the [fork web flasher](https://rockislander.github.io/wavex-uv32S/) again. The update loader is never overwritten, so a new load always starts cleanly.
 
 </details>
 

@@ -945,11 +945,13 @@ static uint16_t st_np;
 static uint8_t ch_mp;                               /* 8.5: the tuned channel's own power (bits 0-1: 1 low, 2 mid, 3 high) and receive mode (bits 2-4, as rxm) */
 #define RXM (ch_mp >> 2 ? (uint32_t)(ch_mp >> 2) : rxm)
 static void bank_step(void);
+static uint32_t bank_tag(char *out, uint32_t b);
 static void side_act(uint32_t a);
 static void cm_open(void);
 static void cm_key(uint32_t k);
 static uint32_t cp_due;
 static uint8_t knob_banks;                        /* Home memory mode: knob selects scan banks. */
+static uint32_t ck_t;                             /* half-ms clock timer: clock app, multi-tap typing */
 static uint8_t st_ns;
 static uint8_t stu_fl, stu_nj, stu_nc, stu_key[4];
 static void xf_read(uint32_t addr, uint8_t *to, uint32_t n);
@@ -1020,7 +1022,9 @@ static void hw_release(void);
 #define POS_WORD 232u
 #define LOCK_WORD 236u                             /* 8.5e (#21): 1 = keys locked */
 #define BANK_WORD 259u                             /* 10.4scan: 15-bit mask of scan banks chosen */
+#define BANK_NAME_WORD 260u                        /* 10.4scan: 15 bank names, 8 characters each, 4 words a bank */
 static void of_put(uint32_t i, uint32_t v);
+static void of_write(const uint32_t *idx, const uint32_t *val, uint32_t n);
 static int32_t pos_lat, pos_lon;
 static uint8_t pos_man;
 static void bl_on(void)
@@ -1063,6 +1067,7 @@ static uint32_t vfo1;                              /* 9.9: Settings > Display: 0
 static uint32_t saver_off, ps_idle, ps_sleep, ps_win, ps_skip, ps_looked;     /* battery saver: see ps_step() */
 #define BANK_N 15u
 #define BANK_MASK ((1u << BANK_N) - 1u)
+#define BANK_NLEN 8u
 static uint32_t bank_sel;                          /* scan banks selected for scan: bit 0 = bank 1; 0 = all channels */
 static uint32_t scan_grp, scan_delay, scan_resume, scan_fast, klock, rev;   /* scan group, delay s (0-5), resume (0 Normal, 1 Carrier, 2 Time), speed (0 Normal, 1 Fast), keys locked, reverse */
 static uint32_t am_on;                             /* the factory's AM set-up is in force */
@@ -2768,36 +2773,100 @@ static void draw_other(void)
 }
 
 /* 10.4scan: the selected scan banks, as a strip of small badges at the top of the home screen: rows 23-29,
-   below the status bar and its clock cell (rows 0-22) and above the main card (from row 30). */
-static void bank_digit(uint32_t x, uint32_t y, uint32_t d, uint32_t fg)
+   below the status bar and its clock cell (rows 0-22) and above the main card (from row 30). Each badge
+   shows the bank's name, or its number if it has no name. */
+static const uint8_t bank_glyphs[][5] = {
+    /* 0-9 */
+    { 7, 5, 5, 5, 7 }, { 2, 6, 2, 2, 7 }, { 7, 1, 7, 4, 7 }, { 7, 1, 7, 1, 7 }, { 5, 5, 7, 1, 1 },
+    { 7, 4, 7, 1, 7 }, { 7, 4, 7, 5, 7 }, { 7, 1, 2, 2, 2 }, { 7, 5, 7, 5, 7 }, { 7, 5, 7, 1, 7 },
+    /* A-Z */
+    { 7, 5, 7, 5, 5 }, { 6, 5, 6, 5, 6 }, { 7, 4, 4, 4, 7 }, { 6, 5, 5, 5, 6 }, { 7, 4, 7, 4, 7 },
+    { 7, 4, 7, 4, 4 }, { 7, 4, 5, 5, 7 }, { 5, 5, 7, 5, 5 }, { 7, 2, 2, 2, 7 }, { 1, 1, 1, 5, 7 },
+    { 5, 5, 6, 5, 5 }, { 4, 4, 4, 4, 7 }, { 5, 7, 7, 5, 5 }, { 5, 7, 5, 5, 5 }, { 7, 5, 5, 5, 7 },
+    { 7, 5, 7, 4, 4 }, { 7, 5, 5, 7, 1 }, { 7, 5, 7, 5, 5 }, { 7, 4, 7, 1, 7 }, { 7, 2, 2, 2, 2 },
+    { 5, 5, 5, 5, 7 }, { 5, 5, 5, 5, 2 }, { 5, 5, 7, 7, 5 }, { 5, 5, 2, 5, 5 }, { 5, 5, 2, 2, 2 },
+    { 7, 1, 2, 4, 7 },
+    /* space, then . , - / ? ! */
+    { 0, 0, 0, 0, 0 }, { 0, 0, 0, 0, 2 }, { 0, 0, 0, 2, 4 }, { 0, 0, 7, 0, 0 }, { 1, 1, 2, 4, 4 },
+    { 7, 1, 6, 0, 2 }, { 2, 2, 2, 0, 2 }
+};
+static uint32_t bank_glyph(char c)
 {
-    static const uint8_t g[10][5] = {
-        { 7, 5, 5, 5, 7 }, { 2, 6, 2, 2, 7 }, { 7, 1, 7, 4, 7 }, { 7, 1, 7, 1, 7 }, { 5, 5, 7, 1, 1 },
-        { 7, 4, 7, 1, 7 }, { 7, 4, 7, 5, 7 }, { 7, 1, 2, 2, 2 }, { 7, 5, 7, 5, 7 }, { 7, 5, 7, 1, 7 }
-    };
+    if (c >= 'a' && c <= 'z')
+        c = (char)(c - 32);
+    if (c >= '0' && c <= '9')
+        return (uint32_t)(c - '0');
+    if (c >= 'A' && c <= 'Z')
+        return 10u + (uint32_t)(c - 'A');
+    if (c == '.') return 37u;
+    if (c == ',') return 38u;
+    if (c == '-') return 39u;
+    if (c == '/') return 40u;
+    if (c == '?') return 41u;
+    if (c == '!') return 42u;
+    return 36u;
+}
+static void bank_char(uint32_t x, uint32_t y, char c, uint32_t fg)
+{
+    const uint8_t *g = bank_glyphs[bank_glyph(c)];
     for (uint32_t r = 0; r < 5u; r++)
-        for (uint32_t c = 0; c < 3u; c++)
-            if (g[d][r] & (4u >> c))
-                lcd_rect(x + c, y + r, 1, 1, fg);
+        for (uint32_t k = 0; k < 3u; k++)
+            if (g[r] & (4u >> k))
+                lcd_rect(x + k, y + r, 1, 1, fg);
 }
 static void draw_banks(void)
 {
-    uint32_t n = 0, x, fg;
+    char tag[BANK_NLEN + 1];
+    uint32_t n = 0, total, k, x, w, l, fg;
     if (in_menu || !bank_sel)
         return;
     for (uint32_t b = 0; b < BANK_N; b++)
         n += (bank_sel >> b) & 1u;
-    x = (WIDTH - (n * 13u + (n - 1u) * 2u)) >> 1;
+    for (k = BANK_NLEN; k > 2u; k--) {             /* shrink long names, or many badges, to fit the strip */
+        total = (n - 1u) * 2u;
+        for (uint32_t b = 0; b < BANK_N; b++) {
+            if (!((bank_sel >> b) & 1u))
+                continue;
+            l = bank_tag(tag, b + 1u);
+            if (l > k)
+                l = k;
+            w = l * 4u + 3u;
+            total += w > 13u ? w : 13u;
+        }
+        if (total <= WIDTH)
+            break;
+    }
+    total = (n - 1u) * 2u;
+    for (uint32_t b = 0; b < BANK_N; b++) {
+        if (!((bank_sel >> b) & 1u))
+            continue;
+        l = bank_tag(tag, b + 1u);
+        if (l > k)
+            l = k;
+        w = l * 4u + 3u;
+        total += w > 13u ? w : 13u;
+    }
+    x = (WIDTH - total) >> 1;
     fg = theme == THEME_AU_LIGHT ? 0xFFFFu : C_TEXT;
     for (uint32_t b = 0; b < BANK_N; b++) {
         if (!((bank_sel >> b) & 1u))
             continue;
-        uint32_t num = b + 1u;
-        lcd_rect(x, 23, 13, 7, C_BLUE);
-        if (num >= 10u)
-            bank_digit(x + 2u, 24, num / 10u, fg);
-        bank_digit(x + (num >= 10u ? 8u : 5u), 24, num % 10u, fg);
-        x += 15u;
+        l = bank_tag(tag, b + 1u);
+        if (l > k)
+            l = k;
+        w = l * 4u + 3u;
+        if (w < 13u)
+            w = 13u;
+        lcd_rect(x, 23, w, 7, C_BLUE);
+        if (l == 2u && tag[0] >= '0' && tag[0] <= '9' && tag[1] >= '0' && tag[1] <= '9') {
+            bank_char(x + 2u, 24u, tag[0], fg);   /* the old two-digit badge spacing */
+            bank_char(x + 8u, 24u, tag[1], fg);
+        } else {
+            uint32_t tx = x + ((w - (l * 4u - 1u)) >> 1);
+            for (uint32_t i = 0; i < l; i++)
+                bank_char(tx + i * 4u, 24u, tag[i], fg);
+        }
+        x += w + 2u;
     }
 }
 static void draw_gps_home(void);
@@ -2872,15 +2941,73 @@ static uint32_t ch_hide(uint32_t i)                 /* 1: an empty place */
 }
 #define BANK_TXT 16u
 /* Scan banks (10.4scan): every channel can belong to one of 15 banks. Settings > Banks chooses which banks
-   the scan visits; bank_sel = 0 scans all channels. The mask is kept in the offsets page, BANK_WORD. */
+   the scan visits; bank_sel = 0 scans all channels. The mask is kept in the offsets page, BANK_WORD.
+   Each bank can have a name of up to BANK_NLEN characters, kept from BANK_NAME_WORD: 4 half-words a
+   bank, low byte first, zero padded. A missing or empty name (old saves) shows as "Bank N" or its number. */
 static void scan_list_build(void);
-static void bank_name(char *out, uint32_t b)        /* "None" or "Bank N" */
+static uint32_t bank_cname(char *out, uint32_t b)   /* the bank's own name, 0 if it has none */
+{
+    volatile const uint16_t *pg = (volatile const uint16_t *)OF_PAGE;
+    uint32_t n = 0;
+    if (!b || b > BANK_N || pg[511] != OF_MAGIC) {
+        out[0] = 0;
+        return 0;
+    }
+    for (; n < BANK_NLEN; n++) {
+        uint16_t w = pg[BANK_NAME_WORD + (b - 1u) * 4u + (n >> 1)];
+        uint8_t c = (uint8_t)((n & 1u) ? (w >> 8) : (w & 0xFFu));
+        if (c < 0x20u || c > 0x7Eu)
+            break;
+        out[n] = (char)c;
+    }
+    out[n] = 0;
+    return n;
+}
+static uint32_t bank_tag(char *out, uint32_t b)    /* the name, or the number: the home badge text */
+{
+    uint32_t n = bank_cname(out, b), r;
+    if (n)
+        return n;
+    if (b >= 10u) {
+        out[0] = (char)('0' + udiv(b, 10u, &r));
+        out[1] = (char)('0' + r);
+        out[2] = 0;
+        return 2;
+    }
+    out[0] = (char)('0' + b);
+    out[1] = 0;
+    return 1;
+}
+static void bank_name_save(uint32_t b, const char *s, uint32_t n)
+{
+    uint32_t idx[4], val[4], st = 0;
+    if (!b || b > BANK_N)
+        return;
+    if (n > BANK_NLEN)
+        n = BANK_NLEN;
+    while (st < n && s[st] == ' ')              /* no leading or trailing spaces; all spaces clears the name */
+        st++;
+    while (n > st && s[n - 1u] == ' ')
+        n--;
+    s += st;
+    n -= st;
+    for (uint32_t k = 0; k < 4u; k++) {
+        uint32_t lo = 2u * k < n ? (uint8_t)s[2u * k] : 0u;
+        uint32_t hi = 2u * k + 1u < n ? (uint8_t)s[2u * k + 1u] : 0u;
+        idx[k] = BANK_NAME_WORD + (b - 1u) * 4u + k;
+        val[k] = lo | (hi << 8);
+    }
+    of_write(idx, val, 4u);
+}
+static void bank_name(char *out, uint32_t b)        /* "None", its own name or "Bank N" */
 {
     uint32_t q, r;
     if (!b) {
         out[0] = 'N'; out[1] = 'o'; out[2] = 'n'; out[3] = 'e'; out[4] = 0;
         return;
     }
+    if (bank_cname(out, b))
+        return;
     out[0] = 'B'; out[1] = 'a'; out[2] = 'n'; out[3] = 'k'; out[4] = ' ';
     q = udiv(b, 10, &r);
     if (q) {
@@ -3845,9 +3972,33 @@ static void tn_page_draw(void)
     text_c(&F_S8, 290, mode == M_CH ? "VFO only" : "back: Settings", C_DIM, C_BG);
 }
 
-/* Settings > Banks (10.4scan): choose the banks the scan visits. Up/Down picks a bank, OK/P1/P2 turns it
-   on or off, # turns all off (scan all channels). The mask is kept in the offsets page, BANK_WORD. */
+/* Settings > Banks (10.4scan): choose the banks the scan visits and name them. Up/Down picks a bank,
+   OK/P1/P2 turns it on or off, * types its name, # turns all off (scan all channels). The mask is kept
+   in the offsets page, BANK_WORD; the names from BANK_NAME_WORD. */
 #define BN_ROWS 5u
+static uint8_t bn_ren, bn_n, bn_123, bn_tap;
+static char bn_t[BANK_NLEN + 1];
+static uint32_t bn_at;
+static void bn_name_draw(void)
+{
+    char nm[BANK_TXT];
+    bank_name(nm, bt_si + 1u);
+    lcd_clear();
+    status_top(0);
+    text_c(&F_MED, 26, "Bank name", C_TEXT, C_BG);
+    rcard(16, 44, 208, 52, C_TILE);
+    bn_t[bn_n] = 0;
+    if (bn_n)
+        text(&F_MED, 26, 58, bn_t, C_TEXT, C_TILE);
+    else
+        text(&F_MED, 26, 58, nm, C_DIM, C_TILE);
+    lcd_rect(26u + bn_n * 11u, 82, 10, 2, C_ACCENT);
+    text_c(&F_S8, 110, bn_123 ? "Keys type digits." : "2 to 9: letters   0: space", C_DIM, C_BG);
+    text_c(&F_S8, 127, bn_123 ? "*: letters" : "*: digits   1: . , - /", C_DIM, C_BG);
+    text_c(&F_S8, 144, "#: delete   OK: save", C_DIM, C_BG);
+    text_c(&F_S8, 161, "up to 8 letters", C_DIM, C_BG);
+    text_c(&F_S8, 302, "back: cancel", C_DIM, C_BG);
+}
 static void bn_prow(uint32_t i)
 {
     uint32_t b = bn_top + i, sel = i == bt_si, bg = sel ? C_SELR : C_TILE, y = 46u + i * 40u;
@@ -3870,8 +4021,8 @@ static void bn_page_draw(void)
     for (uint32_t i = 0; i < BN_ROWS && bn_top + i < BANK_N; i++)
         bn_prow(i);
     bank_note(st);
-    text_c(&F_S8, 252, "OK/P1/P2: on/off  #: all off", C_DIM, C_BG);
-    text_c(&F_S8, 269, "Up/Down: pick a bank", C_DIM, C_BG);
+    text_c(&F_S8, 252, "OK/P1/P2: on/off  *: rename", C_DIM, C_BG);
+    text_c(&F_S8, 269, "Up/Down: pick   #: all off", C_DIM, C_BG);
     text_c(&F_S8, 286, "back: Settings", C_DIM, C_BG);
     text_c(&F_S8, 303, st, bank_sel ? C_GREEN : C_DIM, C_BG);
 }
@@ -4033,6 +4184,7 @@ static void menu_change(uint32_t more)
     case MI_BANKS:                                 /* its own page */
         bt_sub = 4u;
         bt_si = bn_top = 0;
+        bn_ren = 0;
         bn_page_draw();
         return;
     case MI_DELAY:
@@ -7658,8 +7810,56 @@ static void tn_type(uint32_t *p, uint32_t k, uint32_t dcs)
     } else if (tt_n >= (dcs ? 3u : 4u))
         tt_v = tt_n = 0;
 }
+static void bn_name_key(uint32_t k)
+{
+    uint32_t d = k < 20u ? digit_of[k] : 0xFFu;
+    if (k == K_BACK) {
+        bn_ren = 0;
+        bn_page_draw();
+        return;
+    }
+    if (k == K_OK) {
+        bank_name_save(bt_si + 1u, bn_t, bn_n);
+        bn_ren = 0;
+        bn_page_draw();
+        return;
+    }
+    if (k == K_HASH) {
+        if (bn_n)
+            bn_n--;
+        bn_tap = 0xFF;
+        bn_name_draw();
+        return;
+    }
+    if (k == K_STAR) {
+        bn_123 ^= 1u;
+        bn_tap = 0xFF;
+        bn_name_draw();
+        return;
+    }
+    if (d == 0xFFu)
+        return;
+    if (bn_123) {
+        if (bn_n < BANK_NLEN)
+            bn_t[bn_n++] = (char)('0' + d);
+    } else if (d == bn_tap && bn_n && ck_t - bn_at < 3000u) {
+        const char *m = t_taps[d];
+        uint32_t j = 0;
+        while (m[j] && m[j] != bn_t[bn_n - 1u])
+            j++;
+        bn_t[bn_n - 1u] = m[j] && m[j + 1u] ? m[j + 1u] : m[0];
+    } else if (bn_n < BANK_NLEN)
+        bn_t[bn_n++] = t_taps[d][0];
+    bn_tap = (uint8_t)d;
+    bn_at = ck_t;
+    bn_name_draw();
+}
 static void bn_sub_key(uint32_t k)
 {
+    if (bn_ren) {
+        bn_name_key(k);
+        return;
+    }
     if (k == K_UP || k == K_DOWN) {
         bt_si = k == K_DOWN ? (bt_si + 1u < BANK_N ? bt_si + 1u : 0u) : (bt_si ? bt_si - 1u : BANK_N - 1u);
         if (bt_si < bn_top)
@@ -7671,7 +7871,19 @@ static void bn_sub_key(uint32_t k)
     }
     if (k == K_BACK) {
         bt_sub = 0;
+        bn_ren = 0;
         menu_draw();
+        return;
+    }
+    if (k == K_STAR) {
+        uint32_t n = bank_cname(bn_t, bt_si + 1u);
+        bn_t[n] = 0;
+        bn_n = (uint8_t)n;
+        bn_123 = 0;
+        bn_tap = 0xFF;
+        bn_at = ck_t;
+        bn_ren = 1;
+        bn_name_draw();
         return;
     }
     if (k == K_HASH) {
@@ -7925,7 +8137,7 @@ static __attribute__((noinline)) void wx_step(void)                          /* 
 
 /* VOR ident (8.0h, experimental): tuned to 108-118 MHz on the home screen, the Morse identifier (1020 Hz,
    about 7 words a minute) is read from the chip's tone detector every 20 ms and shown when complete. */
-static uint32_t ck_ok, ck_last, ck_t;
+static uint32_t ck_ok, ck_last;
 static uint32_t vo_t;                              /* when the tone last came or went (clock half-ms) */
 static __attribute__((noinline)) void vo_step(void)                          /* 9.1: not inlined: size */
 {
