@@ -42,8 +42,8 @@ scanner features (from Uniden, Whistler/GRE and others) that fit this radio.
   broadcast with FM watch and RDS, GPS, Bluetooth (status, remote keys,
   channels, Studio, OTA update).
 - Web tools: `index.html` flasher (scanner image + optional CHIRP CSV),
-  `link.html` Bluetooth remote and updater, `radio.html` channel, repeater
-  and satellite editor (Studio is not part of `radio.html`).
+  `link.html` Bluetooth remote and updater, `radio.html` channel, scan bank,
+  repeater and satellite editor (Studio is not part of `radio.html`).
 
 ## 3. Audit of the receive-only code
 
@@ -224,9 +224,23 @@ scanner features (from Uniden, Whistler/GRE and others) that fit this radio.
     blank for none), accepts an old `Zone` column in CHIRP CSV, exports `Bank`
     and no longer writes zone names to `ZON_BASE`. The flasher page reads a
     `Bank` or `Zone` column from its CHIRP CSV into the same channel byte.
+    The Channels tab on `radio.html` has a **Scan banks** card: 15 tiles with
+    an on/off checkbox each (kept in the browser), **All on** / **All off**,
+    and **Edit** for a bank to list its channels with **Remove** and an
+    **Add to bank** list (a channel moves from its old bank; each channel is
+    in one bank at a time). **Send bank on/off** sends only which banks
+    are on; **Send to radio** sends the channel list and bank on/off
+    selection together; **Read from radio** reads both; **Radio tools >
+    Connect and look** shows the bank on/off selection. Link protocol: `V`
+    capability bit 2 (caps 7) marks bank support; `B` takes 2 bytes low first
+    (bit 0 = bank 1), sets `bank_sel`, saves `BANK_WORD` and rebuilds or stops
+    a running scan with no allowed channels; `R` at `81F606` with count 2
+    reads the same word, and word 511 at `81F7FE` must be `OF_MAGIC` (`0x4F46`)
+    or the page reads as no banks on. Older firmware still gets channels but
+    no bank on/off selection, and the message says so.
     No radio hardware test yet: check the Banks page, persisted mask across
-    power off, home badges, top-knob cycling, Its bank, and scanning with one,
-    several and no banks selected.
+    power off, home badges, top-knob cycling, Its bank, scanning with one,
+    several and no banks selected, and the website B command and read-back.
 
 ### Known limits and remaining findings (not changed)
 
@@ -258,8 +272,8 @@ scanner features (from Uniden, Whistler/GRE and others) that fit this radio.
 - **No hardware verification yet.** The scanner image compiles and the
   flasher page embeds it (CRC-16 checked), but it has not been run on a
   radio. The receive path is inherited from the main firmware.
-- **Flash headroom:** single image 100,056 bytes (22,824 free of the 120 KB
-  limit); with `WX_PAGER=1` 104,252 bytes (18,628 free). Space exists for one
+- **Flash headroom:** single image 100,136 bytes (22,744 free of the 120 KB
+  limit); with `WX_PAGER=1` 104,336 bytes (18,544 free). Space exists for one
   or two small scan features, not for large tables.
 
 ### Efficiency notes for a scanner
@@ -305,7 +319,7 @@ scanner features (from Uniden, Whistler/GRE and others) that fit this radio.
 | **Priority scan / priority watch** | Sample a priority channel while scanning or listening. | Good: dual watch and a `prio` setting already exist. While scanning, insert the priority channel every N steps; optionally use the second side as a priority receiver. |
 | **Scan delay / resume modes** | Wait 2 s after a signal drops; resume on carrier, tone or search. | **Added (10.4scan):** Settings > Delay (Off, 1-5 s; default 3 s) and Settings > Resume (Normal, Carrier, Time). Small code, uses existing squelch/tone checks. |
 | **Temporary lockout** | Skip a channel during this scan session only; it returns on power cycle. | **Added (10.4scan):** P1 during a channel scan locks the channel out until power off (RAM bitmask, all 1000 channels in 125 bytes); Settings > Skips counts and clears lockouts with the permanent skips. Back stays permanent. |
-| **Scan lists / banks** | Select named lists or banks (e.g. Bank 1..10) to scan instead of one category. | **Added (10.4scan):** scan banks replace zones. Each channel has one of 15 banks; Settings > Banks turns banks on/off (persisted 15-bit mask in offsets word 259, 0 = all channels), the scan visits only selected banks, the home screen shows the selected banks as numbered badges, Top knob > Banks cycles single banks, and the website editor/flasher use a Bank column. Old zones map to banks 1-15; zone names are removed. |
+| **Scan lists / banks** | Select named lists or banks (e.g. Bank 1..10) to scan instead of one category. | **Added (10.4scan):** scan banks replace zones. Each channel has one of 15 banks; Settings > Banks turns banks on/off (persisted 15-bit mask in offsets word 259, 0 = all channels), the scan visits only selected banks, the home screen shows the selected banks as numbered badges, Top knob > Banks cycles single banks, and the website editor/flasher use a Bank column. `radio.html` also has a Scan banks card to turn banks on/off, edit their channels, and send or read the bank selection over the link (`B` command). Old zones map to banks 1-15; zone names are removed. |
 | **Per-channel delay / beep alert** | Channel alert beep and flash when a channel opens. | Good: 1 flag bit + a short beep (`beep_m`) and screen flash. Useful for priority/emergency channels. |
 | **Alert / tone-out** | Detect two-tone, DTMF or long tones (fire/EMS paging) and alarm. | Partial: DTMF decoding exists (Caller ID mode off). Add a simple DTMF sequence match for one stored alert code; two-tone detection needs timer/ADC work on the audio path. |
 | **CTCSS/DCS code search** | Show the tone or code found on a signal; store it to the channel. | Mostly there: auto tone / auto DCS readout and the COUNTER app copy a tone. Add "store tone/code into this channel" and a persistent search mode while scanning. |

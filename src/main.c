@@ -6216,6 +6216,7 @@ static int32_t ser_get(uint32_t ms)
         the program and its saved pages; answer: the bytes, then their CRC
      E  erase the 4 KB sector at the address      W  write up to 256 bytes within one page, read back and compared
      T  choose the colour theme (data: 0 to 5)    Q  finish: the radio restarts if anything was changed
+     B  scan banks chosen (10.4scan): 2 bytes, low first (bit 0 = bank 1; 0 = all channels); kept in BANK_WORD
    Only 180000 to 1FFFFF can be erased or written: the lists, Studio and the boot picture. Never the factory's
    calibration, never the heard log, never the program. */
 #define SCR_SEC 0x1EE000u
@@ -6323,7 +6324,9 @@ static uint32_t lk_run(uint32_t how)                /* 0: from Tools, by cable; 
             continue;
         }
         if (cmd == 'V') {
-            static const uint8_t v[5] = { 0x06, 9, 0, 3, 0 };   /* 9.0: the website sends receive tones to 9.0 and later only */
+            /* 9.0: the website sends receive tones to 9.0 and later only. caps bit 0 read, bit 1 Studio,
+               10.4scan: bit 2 scan banks over the link (B command, BANK_WORD at flash word 259). */
+            static const uint8_t v[5] = { 0x06, 9, 0, 7, 0 };
             for (r = 0; r < 4u; r++)
                 put(v[r]);
             put(NCHAN); put(NCHAN >> 8); put(0); put(0);
@@ -6350,6 +6353,18 @@ static uint32_t lk_run(uint32_t how)                /* 0: from Tools, by cable; 
                 continue;
             }
             why = 'A';
+        } else if (cmd == 'B') {                       /* 10.4scan: scan banks chosen, 2 bytes low first */
+            if (len == 2u) {
+                bank_sel = ((uint32_t)buf[6] | ((uint32_t)buf[7] << 8)) & BANK_MASK;
+                bank_save();
+                if (scanning && mode == M_CH) {
+                    scan_list_build();
+                    if (!scan_list_any())
+                        scanning = 0;
+                }
+                ok = 1;
+            } else
+                why = 'A';
         } else if (cmd == 'T') {
             if (len == 1u && buf[6] <= 5u) {
                 theme = buf[6];

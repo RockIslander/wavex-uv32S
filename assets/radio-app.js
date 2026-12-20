@@ -20,7 +20,8 @@
     sats: 'uv32.radio.sats.v1',
     days: 'uv32.radio.days.v1',
     loc: 'uv32.radio.loc.v1',
-    via: 'uv32.radio.via.v1'
+    via: 'uv32.radio.via.v1',
+    banks: 'uv32.radio.banks.v1'
   };
   const store = {
     get(key, fallback) {
@@ -42,7 +43,7 @@
     ch.tone = (raw.tone === 'Tone' || raw.tone === 'DTCS') ? raw.tone : '';
     ch.toneVal = ch.tone ? String(raw.toneVal == null ? '' : raw.toneVal) : '';
     ch.skip = raw.skip ? 1 : 0;
-    ch.bank = clamp(Math.trunc(toNum(raw.bank != null ? raw.bank : raw.zone, 0)), 0, 15);
+    ch.bank = clamp(Math.trunc(toNum(raw.bank != null ? raw.bank : raw.zone, 0)), 0, D.BANK_COUNT);
     ch.mode = clamp(Math.trunc(toNum(raw.mode, 0)), 0, 4);
     ch.power = clamp(Math.trunc(toNum(raw.power, 0)), 0, 3);
     ch.rxTone = (raw.rxTone === 'none' || raw.rxTone === 'Tone' || raw.rxTone === 'DTCS') ? raw.rxTone : '';
@@ -86,8 +87,12 @@
     }).filter(r => r.freq10 > 0 && Number.isFinite(r.lat) && Number.isFinite(r.lon) && Math.abs(r.lat) <= 90 && Math.abs(r.lon) <= 180);
   }
 
+  function normalizeBankSel(raw) {
+    return clamp(Math.trunc(toNum(raw, 0)), 0, D.BANK_MASK);
+  }
   const state = {
     channels: [], listName: '', openRow: -1,
+    bankSel: normalizeBankSel(store.get(KEYS.banks, 0)), openBank: null,
     repeaters: [], sats: defaultSats(), daysAhead: 14, passes: null,
     loc: null, rev: 0
   };
@@ -160,7 +165,7 @@
     syncChannelsButtons();
     const rpSend = $('#rpSend'); if (rpSend) rpSend.disabled = busy || !state.repeaters.length;
     const stSend = $('#stSend'); if (stSend) stSend.disabled = busy || !state.passes || !state.passes.passes.length;
-    ['toolsLook', 'toolsBackup', 'toolsRead', 'toolsRemove'].forEach(id => {
+    ['toolsLook', 'toolsBackup', 'toolsRead', 'toolsRemove', 'bankSend'].forEach(id => {
       const el = $('#' + id); if (el) el.disabled = busy;
     });
     const stGet = $('#stGet'); if (stGet) stGet.disabled = busy || computing;
@@ -349,6 +354,109 @@
     const scaled = freq * 1e4;
     return freq.toFixed(Math.abs(scaled - Math.round(scaled)) > 1e-6 ? 5 : 4);
   }
+  /* ---- scan banks ---- */
+  function saveBanks() { store.set(KEYS.banks, state.bankSel & D.BANK_MASK); }
+  function setBankSel(mask) {
+    state.bankSel = normalizeBankSel(mask);
+    saveBanks();
+    setLocalMessage('#bankMsg', '', '');
+    renderBanks();
+  }
+  function bankOn(n) { return !!(state.bankSel & (1 << (n - 1))); }
+  function bankSelectionText(mask) {
+    if (!mask) return 'No banks on: scan all channels';
+    const nums = [];
+    for (let n = 1; n <= D.BANK_COUNT; n++) if (mask & (1 << (n - 1))) nums.push(n);
+    if (nums.length === D.BANK_COUNT) return `All ${D.BANK_COUNT} banks on`;
+    return 'Bank' + (nums.length === 1 ? ' ' : 's ') + nums.join(', ') + ' on';
+  }
+  function renderBankEditor() {
+    const ed = $('#bankEditor');
+    if (!ed) return;
+    const n = state.openBank;
+    if (!n) { ed.hidden = true; return; }
+    ed.hidden = false;
+    const title = $('#bankEditorTitle');
+    if (title) title.textContent = 'Edit Bank ' + n;
+    const members = [];
+    state.channels.forEach((c, i) => { if (c.bank === n) members.push({ c, i }); });
+    const membersEl = $('#bankMembers');
+    if (membersEl) {
+      membersEl.innerHTML = members.length
+        ? members.map(({ c, i }) => `<div class="bank-member" data-i="${i}">
+            <span class="mono">#${i + 1}</span>
+            <span class="name">${esc(c.name || 'Channel ' + (i + 1))}</span>
+            <span class="mono bank-freq">${esc(freqText(c.freq))}${c.freq ? ' MHz' : ''}</span>
+            <button type="button" class="btn ghost-danger bank-remove-btn" data-bank-remove="${i}" aria-label="Remove channel ${i + 1} from Bank ${n}">Remove</button>
+          </div>`).join('')
+        : `<div class="bank-empty">No channels in Bank ${n} yet. Add one below, or set the Bank column in the channel list.</div>`;
+    }
+    const sel = $('#bankAddSel'), addBtn = $('#bankAddBtn');
+    if (!sel || !addBtn) return;
+    const previous = sel.value;
+    const opts = [];
+    state.channels.forEach((c, i) => {
+      if (c.bank === n) return;
+      const label = `#${i + 1} ${c.name || 'Channel ' + (i + 1)}` + (c.freq ? ' — ' + freqText(c.freq) + ' MHz' : '') + (c.bank ? ' (now Bank ' + c.bank + ')' : '');
+      opts.push(`<option value="${i}">${esc(label)}</option>`);
+    });
+    if (opts.length) {
+      sel.innerHTML = opts.join('');
+      if (previous && state.channels[+previous] && state.channels[+previous].bank !== n) sel.value = previous;
+      sel.disabled = false;
+      addBtn.disabled = false;
+    } else {
+      sel.innerHTML = `<option value="">${state.channels.length ? 'Every channel is already in this bank' : 'No channels yet'}</option>`;
+      sel.disabled = true;
+      addBtn.disabled = true;
+    }
+  }
+  function renderBanks() {
+    const grid = $('#bankGrid');
+    if (!grid) return;
+    if (state.openBank != null && (state.openBank < 1 || state.openBank > D.BANK_COUNT)) state.openBank = null;
+    const active = document.activeElement;
+    let ref = null;
+    if (active && grid.contains(active) && active.dataset) {
+      if (active.dataset.bankOn) ref = { on: active.dataset.bankOn };
+      else if (active.dataset.bankEdit) ref = { edit: active.dataset.bankEdit };
+    }
+    const counts = new Array(D.BANK_COUNT + 1).fill(0);
+    state.channels.forEach(c => { if (c.bank >= 1 && c.bank <= D.BANK_COUNT) counts[c.bank]++; });
+    grid.innerHTML = Array.from({ length: D.BANK_COUNT }, (_, k) => {
+      const n = k + 1, on = bankOn(n), count = counts[n], editing = state.openBank === n;
+      const countText = count + ' channel' + (count === 1 ? '' : 's');
+      return `<div class="bank-tile${on ? ' is-on' : ''}" data-bank="${n}">
+        <div class="bank-tile-head">
+          <label class="bank-on"><input type="checkbox" data-bank-on="${n}"${on ? ' checked' : ''} aria-label="Scan Bank ${n}"><span>Bank ${n}</span></label>
+          <span class="bank-tile-count">${countText}</span>
+        </div>
+        <div class="bank-tile-foot">
+          <span class="small dim bank-state">${on ? 'In scan' : 'Not in scan'}</span>
+          <button type="button" class="btn bank-edit-btn" data-bank-edit="${n}" aria-expanded="${editing}" aria-controls="bankEditor">${editing ? 'Editing' : 'Edit'}</button>
+        </div>
+      </div>`;
+    }).join('');
+    if (ref) {
+      const sel = ref.on ? `input[data-bank-on="${ref.on}"]` : `button[data-bank-edit="${ref.edit}"]`;
+      const el = grid.querySelector(sel);
+      if (el) { try { el.focus({ preventScroll: true }); } catch (e) { el.focus(); } }
+    }
+    const summary = $('#bankSummary');
+    if (summary) {
+      const none = state.channels.filter(c => !c.bank).length;
+      let text = bankSelectionText(state.bankSel) + '.';
+      if (!state.bankSel) {
+        text += none
+          ? ` ${none} channel${none === 1 ? '' : 's'} with no bank ${none === 1 ? 'is' : 'are'} scanned too.`
+          : ' Every channel is scanned.';
+      } else if (none) {
+        text += ` ${none} channel${none === 1 ? '' : 's'} with no bank ${none === 1 ? 'is' : 'are'} skipped while banks are on.`;
+      }
+      summary.textContent = text;
+    }
+    renderBankEditor();
+  }
   function toneOptionsHtml(kind, value) {
     if (kind === 'Tone') {
       return D.TONE_LABELS.map(t => `<option value="${t}"${t === String(value) ? ' selected' : ''}>${t}</option>`).join('');
@@ -373,7 +481,7 @@
       <td><select class="cell-select" data-field="tone" aria-label="Tone type of channel ${i + 1}">${[['', 'None'], ['Tone', 'CTCSS'], ['DTCS', 'DCS']].map(([v, l]) => `<option value="${v}"${ch.tone === v ? ' selected' : ''}>${l}</option>`).join('')}</select></td>
       <td><select class="cell-select" data-field="toneVal" aria-label="Tone or code of channel ${i + 1}" ${ch.tone ? '' : 'disabled'}>${toneOptionsHtml(ch.tone, ch.toneVal)}</select></td>
       <td><label class="scan-check"><input type="checkbox" data-field="scan" ${ch.skip ? '' : 'checked'} aria-label="Scan channel ${i + 1}"><span class="sr-only">Scan</span></label></td>
-      <td><select class="cell-select" data-field="bank" aria-label="Scan bank of channel ${i + 1}"><option value="0">—</option>${Array.from({ length: 15 }, (_, k) => k + 1).map(b => `<option value="${b}"${ch.bank === b ? ' selected' : ''}>Bank ${b}</option>`).join('')}</select></td>
+      <td><select class="cell-select" data-field="bank" aria-label="Scan bank of channel ${i + 1}"><option value="0">—</option>${Array.from({ length: D.BANK_COUNT }, (_, k) => k + 1).map(b => `<option value="${b}"${ch.bank === b ? ' selected' : ''}>Bank ${b}</option>`).join('')}</select></td>
       <td class="acts"><button type="button" class="row-btn${hasExtra ? ' has-extra' : ''}" data-act="more" aria-label="Mode, power and receive tone for channel ${i + 1}" aria-expanded="${isOpen}" title="Mode, power and receive tone">⋯</button><button type="button" class="row-btn" data-act="up" aria-label="Move channel ${i + 1} up" title="Move up"${i === 0 ? ' disabled' : ''}>↑</button><button type="button" class="row-btn" data-act="down" aria-label="Move channel ${i + 1} down" title="Move down"${i === state.channels.length - 1 ? ' disabled' : ''}>↓</button><button type="button" class="row-btn del" data-act="del" aria-label="Delete channel ${i + 1}" title="Delete">×</button></td>
     </tr>`;
     if (isOpen) {
@@ -425,8 +533,64 @@
     const extra = $('#chExtra'); if (extra) extra.checked = state.includeExtras !== false;
     syncChannelsButtons();
     saveChannels();
+    renderBanks();
   }
   function clearChannelMessage() { setLocalMessage('#chMsg', '', ''); }
+  $('#bankGrid').addEventListener('change', event => {
+    const cb = event.target.closest('input[data-bank-on]');
+    if (!cb) return;
+    const n = +cb.dataset.bankOn;
+    setBankSel(cb.checked ? state.bankSel | (1 << (n - 1)) : state.bankSel & ~(1 << (n - 1)));
+  });
+  $('#bankGrid').addEventListener('click', event => {
+    const btn = event.target.closest('button[data-bank-edit]');
+    if (!btn) return;
+    const n = +btn.dataset.bankEdit;
+    state.openBank = state.openBank === n ? null : n;
+    setLocalMessage('#bankMsg', '', '');
+    renderBanks();
+  });
+  $('#bankAllOn').addEventListener('click', () => setBankSel(D.BANK_MASK));
+  $('#bankAllOff').addEventListener('click', () => setBankSel(0));
+  $('#bankEditorClose').addEventListener('click', () => {
+    const n = state.openBank;
+    state.openBank = null;
+    renderBanks();
+    const btn = n ? $(`#bankGrid button[data-bank-edit="${n}"]`) : null;
+    if (btn) btn.focus();
+  });
+  $('#bankMembers').addEventListener('click', event => {
+    const btn = event.target.closest('button[data-bank-remove]');
+    if (!btn) return;
+    const i = +btn.dataset.bankRemove;
+    const ch = state.channels[i];
+    if (!ch || state.openBank == null) return;
+    const bank = state.openBank;
+    ch.bank = 0;
+    renderChannels();
+    setLocalMessage('#bankMsg', `Removed ${ch.name || 'Channel ' + (i + 1)} from Bank ${bank}.`, 'ok');
+    const next = $('#bankMembers').querySelector('button[data-bank-remove]');
+    const addSel = $('#bankAddSel');
+    if (next) next.focus();
+    else if (addSel && !addSel.disabled) addSel.focus();
+    else { const close = $('#bankEditorClose'); if (close) close.focus(); }
+  });
+  $('#bankAddBtn').addEventListener('click', () => {
+    const sel = $('#bankAddSel');
+    const bank = state.openBank;
+    if (!sel || !bank) return;
+    const i = parseInt(sel.value, 10);
+    const ch = Number.isFinite(i) ? state.channels[i] : null;
+    if (!ch) return;
+    const old = ch.bank;
+    ch.bank = bank;
+    renderChannels();
+    const moved = old && old !== bank ? ` (moved from Bank ${old})` : '';
+    setLocalMessage('#bankMsg', `Added ${ch.name || 'Channel ' + (i + 1)} to Bank ${bank}${moved}.`, 'ok');
+    const addSel2 = $('#bankAddSel');
+    if (addSel2 && !addSel2.disabled) addSel2.focus();
+    else { const close = $('#bankEditorClose'); if (close) close.focus(); }
+  });
 
   $('#chFile').addEventListener('change', async () => {
     const input = $('#chFile');
@@ -577,7 +741,8 @@
       raw = img.subarray(at + 8, at + 8 + count * 28);
     }
     const list = D.decodeChannelRecords(raw, 0, count);
-    return { list, builtin };
+    const bankSel = await link.readBanks();
+    return { list, builtin, bankSel };
   }
   async function doReadChannels() {
     const replacing = state.channels.length > 0;
@@ -596,11 +761,17 @@
     const split = data.builtin ? { list: data.list, extras: null } : D.splitExtras(data.list);
     state.channels = split.list.map(normalizeChannel);
     if (!data.builtin) state.includeExtras = !!split.extras;
+    if (data.bankSel != null) {
+      state.bankSel = normalizeBankSel(data.bankSel);
+      saveBanks();
+    }
     state.listName = 'From my radio';
     state.openRow = -1;
     renderChannels();
     setTab('channels');
-    const text = `${state.channels.length} channel${state.channels.length === 1 ? '' : 's'} read${data.builtin ? " (the radio's built-in list)" : ''}.`;
+    let text = `${state.channels.length} channel${state.channels.length === 1 ? '' : 's'} read${data.builtin ? " (the radio's built-in list)" : ''}.`;
+    if (data.bankSel != null) text += ' Scan banks: ' + bankSelectionText(state.bankSel) + '.';
+    else text += ' The scan bank on/off selection was not read (needs scanner firmware 10.4scan or newer).';
     setLocalMessage('#chMsg', text, 'ok');
     linkUI.say(text, 'ok');
   }
@@ -613,6 +784,8 @@
     if (!list.length) { linkUI.say('Add or import channels first.', 'bad'); return; }
     if (list.length > D.MAX_CHANNELS) { linkUI.say(`Too many channels: remove ${list.length - D.MAX_CHANNELS}.`, 'bad'); return; }
     if (list.some(c => D.channelProblems(c).length)) { linkUI.say('Fix the channels marked in red first.', 'bad'); return; }
+    const bankMask = state.bankSel & D.BANK_MASK;
+    const usesBank = list.some(c => c.bank);
     const uses85 = list.some(c => c.bank || c.mode || c.power);
     const uses90 = list.some(c => c.rxTone === 'Tone' || c.rxTone === 'DTCS' || c.txInv || c.rxInv);
     const usesRxInv = list.some(c => c.rxTone === 'DTCS' && c.rxInv);
@@ -621,15 +794,29 @@
       const v90 = link.ver[0] >= 9;
       const image = D.packChannels(list, { includeExtras: extra, v90 });
       await link.write(R.BASE.CHX, image, prog);
-      return { radio85: link.is85, v90, total: list.length + (extra ? 10 : 0) };
+      if (link.hasBanks) await link.setBanks(bankMask);
+      return { radio85: link.is85, v90, total: list.length + (extra ? 10 : 0), banksSent: link.hasBanks };
     });
     if (!info || info === true) return;
     let msg = `Done: ${info.total} channels are on the radio.`;
     if (uses85 && !info.radio85) msg += ' Scan banks, modes and power need WaveX 8.5; this radio ignored them.';
     if (uses90 && !info.v90) msg += ' Receive tones and DCS polarity need WaveX 9.0; this radio uses only the plain tone fields.';
     if (usesRxInv && info.v90) msg += ' Inverted receive DCS needs WaveX 9.0c.';
+    if (info.banksSent) msg += ' Scan bank on/off: ' + bankSelectionText(bankMask) + '.';
+    else if (info.radio85 && usesBank) msg += ' The scan bank on/off selection was not sent; it needs scanner firmware 10.4scan or newer.';
     if (info.radio85) msg += ' It restarts now.';
     linkUI.say(msg, 'ok');
+  });
+  $('#bankSend').addEventListener('click', async () => {
+    const mask = state.bankSel & D.BANK_MASK;
+    setLocalMessage('#bankMsg', '', '');
+    const info = await runRadio(async link => {
+      await link.setBanks(mask);
+      return { mask };
+    });
+    if (!info || info === true) return;
+    setLocalMessage('#bankMsg', 'Bank on/off selection sent to the radio.', 'ok');
+    linkUI.say('Bank on/off sent: ' + bankSelectionText(info.mask) + '.', 'ok');
   });
 
   /* ---- repeaters ---- */
@@ -911,6 +1098,8 @@
         const made = new Date(st.getUint32(4, true) * 1000);
         out.push(['Satellite passes', `${st.getUint16(8, true)} for ${st.getUint16(10, true)} satellites, worked out ${made.toLocaleDateString()}`]);
       } else out.push(['Satellite passes', 'none']);
+      const bankMaskRead = await link.readBanks();
+      if (bankMaskRead != null) out.push(['Scan banks', bankSelectionText(bankMaskRead)]);
       return out;
     });
     if (!rows || rows === true) return;

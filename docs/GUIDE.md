@@ -98,7 +98,7 @@ The holds of <kbd>&#35;</kbd>, <kbd>Back</kbd>, <kbd>P1</kbd> and <kbd>P2</kbd> 
 
 **Channels.** WaveX starts with a short built-in list (calling frequencies, GMRS, MURS, weather and a few more). Your own list of up to 990 channels goes on from the [channel editor](https://wavexradio.com/channels) or [My radio](https://wavexradio.com/radio) over the cable, from a CHIRP export or a list you make there. It stays through firmware updates.
 
-**Scan banks.** A channel can be in one of 15 scan banks. In Settings \> Banks you turn banks on or off; the scan visits only the selected banks, or all channels when none is selected. The home screen shows the selected banks as numbered badges at the bottom. Settings \> Top knob = Banks steps the knob through single banks.
+**Scan banks.** A channel can be in one of 15 scan banks. In Settings \> Banks you turn banks on or off; the scan visits only the selected banks, or all channels when none is selected. The home screen shows the selected banks as numbered badges at the bottom. Settings \> Top knob = Banks steps the knob through single banks. On the website [My radio](https://wavexradio.com/radio) Channels tab, the **Scan banks** card turns banks on or off, edits which channels are in each bank, and sends or reads the bank selection over the link.
 
 **The VFO** tunes any frequency. Type it with six digits, or step with <kbd>Up</kbd> and <kbd>Down</kbd>. <kbd>Back</kbd> changes the step: 5, 6.25, 12.5, 25 or 100 kHz. Without Wide RX the VFO covers 100 to 600 MHz.
 
@@ -428,7 +428,7 @@ These pages on wavexradio.com talk to the radio. You need the programming cable 
 | [Web flasher](https://wavexradio.com/flash) | Install or update WaveX. See the [install guide](https://wavexradio.com/install). |
 | [Build your radio](https://wavexradio.com/build) | Choose a preset (Full, Listen-only with transmit locked, or Lite), or your own apps, and the transmit range. |
 | [Channel editor](https://wavexradio.com/channels) | Make or import a channel list (CHIRP CSV) and send it to the radio. |
-| [My radio](https://wavexradio.com/radio) | What is on the radio, the channel list read back, the Heard log, a backup of the memory chip. |
+| [My radio](https://wavexradio.com/radio) | Channel, scan bank, repeater and satellite editors; what is on the radio, the channel list read back, the Heard log, a backup of the memory chip. |
 | [Repeaters](https://wavexradio.com/repeaters) | Send a repeater list for REPEAT. |
 | [Satellites](https://wavexradio.com/satellites) | Send satellite passes for SAT. |
 | [Studio](https://wavexradio.com/studio) | Start-up picture, colours, sounds, call sign, side keys. |

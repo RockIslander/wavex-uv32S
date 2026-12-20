@@ -23,6 +23,8 @@
   const POWERS = ["Radio's setting", 'Low', 'Mid', 'High'];
   const MAX_CHANNELS = 990;
   const TOTAL_CHANNELS = 1000;
+  const BANK_COUNT = 15;
+  const BANK_MASK = (1 << BANK_COUNT) - 1;
   const RP_MAX = 4000;
   const SAT_MAX = 16;
   const PASS_MAX = 890;
@@ -837,7 +839,7 @@
   }
 
   root.WXData = {
-    TONES, TONE_LABELS, DCS, MODES, POWERS, MAX_CHANNELS, TOTAL_CHANNELS, RP_MAX, SAT_MAX, PASS_MAX,
+    TONES, TONE_LABELS, DCS, MODES, POWERS, MAX_CHANNELS, TOTAL_CHANNELS, BANK_COUNT, BANK_MASK, RP_MAX, SAT_MAX, PASS_MAX,
     EXTRA_WEATHER, EXTRA_SATS, DEFAULTS,
     parseNum, sanitizeName, blankChannel, defaultChannels, nearTone, standardToneIndex, standardDcs,
     splitCsv, parseChannelCsv, channelProblems, chirpFields, channelCsv, packChannels, decodeChannelRecords, splitExtras,

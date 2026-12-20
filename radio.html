@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>My Radio | WaveX</title>
-<meta name="description" content="Set up channels, repeaters and satellite passes for a Baofeng UV-32 running WaveX over the programming cable or Bluetooth. Runs in your browser.">
+<meta name="description" content="Set up channels, scan banks, repeaters and satellite passes for a Baofeng UV-32 running WaveX over the programming cable or Bluetooth. Runs in your browser.">
 <meta name="theme-color" content="#05070d">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%230a84ff'/%3E%3Cpath d='M32 14l11 10-11 10 11 10-11 10V14z' fill='none' stroke='white' stroke-width='5' stroke-linejoin='round'/%3E%3Cpath d='M20 25l12 9M20 43l12-9' stroke='white' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="assets/radio.css?v=20261220a">
+<link rel="stylesheet" href="assets/radio.css?v=20261220c">
 </head>
 <body>
 <header class="topbar">
@@ -31,7 +31,7 @@
   <section class="hero">
     <p class="eyebrow">Baofeng UV-32 &middot; WaveX 8.5+</p>
     <h1>My Radio</h1>
-    <p class="lede">Set up the channels, repeaters and satellite passes on your radio. Changes are saved in this browser. Send them over the cable or Bluetooth; no reflash needed.</p>
+    <p class="lede">Set up the channels, scan banks, repeaters and satellite passes on your radio. Changes are saved in this browser. Send them over the cable or Bluetooth; no reflash needed.</p>
   </section>
 
   <div class="dock" id="dock">
@@ -61,7 +61,7 @@
     <div class="panel-head">
       <div>
         <h2>Channels</h2>
-        <p>Up to 990 of your own channels, plus 10 built-in weather and satellite channels. Import a CHIRP CSV, edit each channel, then send it to the radio.</p>
+        <p>Up to 990 of your own channels, plus 10 built-in weather and satellite channels. Import a CHIRP CSV, edit each channel, put channels in scan banks, then send it to the radio.</p>
       </div>
       <div class="count" id="chCount">0 of 990 channels</div>
     </div>
@@ -113,10 +113,40 @@
       </div>
     </div>
 
+    <div class="card banks-card" id="banksCard">
+      <div class="banks-head">
+        <div>
+          <h3>Scan banks</h3>
+          <p class="small">Each channel can be in one scan bank (1&ndash;15). Turn banks on to scan only their channels. When no bank is on, the radio scans all channels, including channels with no bank. Use <b>Edit</b> to add or remove channels for a bank. A channel belongs to one bank at a time.</p>
+          <p class="small dim">Bank on/off and channel choices are saved in this browser at once. <b>Send bank on/off</b> sends the ticked banks only; bank membership goes with <b>Send to radio</b> below. Sending bank on/off needs scanner firmware 10.4scan or newer.</p>
+        </div>
+        <div class="toolbar">
+          <button type="button" class="btn" id="bankAllOn">All on</button>
+          <button type="button" class="btn" id="bankAllOff">All off</button>
+          <button type="button" class="btn radio-action" id="bankSend">Send bank on/off</button>
+        </div>
+      </div>
+      <div class="bank-grid" id="bankGrid" aria-label="Scan banks"></div>
+      <p class="small bank-summary" id="bankSummary" role="status" aria-live="polite"></p>
+      <div class="bank-editor" id="bankEditor" hidden>
+        <div class="bank-editor-head">
+          <h4 id="bankEditorTitle">Edit Bank 1</h4>
+          <button type="button" class="btn ghost" id="bankEditorClose">Close</button>
+        </div>
+        <div class="bank-members" id="bankMembers"></div>
+        <div class="bank-add-row">
+          <label class="sr-only" for="bankAddSel">Channel to add</label>
+          <select class="select" id="bankAddSel"></select>
+          <button type="button" class="btn" id="bankAddBtn">Add to bank</button>
+        </div>
+      </div>
+      <p class="local-msg" id="bankMsg" role="status" aria-live="polite"></p>
+    </div>
+
     <div class="card action-card">
       <div class="action-copy">
         <h3>Put the list on the radio</h3>
-        <p>Write your channels to the radio's memory chip. The radio restarts when this is done. The <b>Bank</b> column (1&ndash;15) sets each channel's scan bank; on the radio, <b>Settings &rarr; Banks</b> chooses which banks the scan visits, and the home screen shows the chosen banks as numbered badges. A channel with no bank (—) is scanned only when no bank is selected. The scanner firmware is receive only: the tone column is the tone the channel listens for (Ch squelch or a declared receive tone); power is ignored. Mode and DCS polarity need WaveX 8.5 / 9.0.</p>
+        <p>Write your channels to the radio's memory chip and save the bank on/off selection in the radio. The radio restarts when this is done. The <b>Bank</b> column (1&ndash;15) sets each channel's scan bank; <b>Scan banks</b> above chooses which banks the scan visits. On the radio, <b>Settings &rarr; Banks</b> does the same, and the home screen shows the chosen banks as numbered badges. A channel with no bank (—) is scanned only when no bank is selected. <b>Send bank on/off</b> above sends only which banks are on; <b>Send to radio</b> sends the channels and the bank on/off selection together. The scanner firmware is receive only: the tone column is the tone the channel listens for (Ch squelch or a declared receive tone); power is ignored. Mode and DCS polarity need WaveX 8.5 / 9.0.</p>
       </div>
       <div class="action-btns">
         <button type="button" class="btn radio-action" id="chRead">Read from radio</button>
@@ -342,14 +372,14 @@
 
 <footer class="site-foot">
   <div class="foot-inner">
-    <p><strong>WaveX My Radio</strong> &middot; Channels, repeaters and satellites for the Baofeng UV-32.</p>
+    <p><strong>WaveX My Radio</strong> &middot; Channels, scan banks, repeaters and satellites for the Baofeng UV-32.</p>
     <p>Free software under GPL-3.0. Not affiliated with Baofeng. WaveX Scanner is receive only.</p>
     <p><a href="index.html">Flasher</a> &middot; <a href="link.html">UV-32 Link</a> &middot; <a href="https://github.com/uv32-wavex/wavex-uv32" target="_blank" rel="noopener">Source code</a></p>
   </div>
 </footer>
 
-<script src="assets/radio-link.js?v=20261220a"></script>
-<script src="assets/radio-data.js?v=20261220a"></script>
-<script src="assets/radio-app.js?v=20261220a"></script>
+<script src="assets/radio-link.js?v=20261220c"></script>
+<script src="assets/radio-data.js?v=20261220c"></script>
+<script src="assets/radio-app.js?v=20261220c"></script>
 </body>
 </html>
