@@ -4,7 +4,7 @@
 
 For WaveX 10.3s on the Baofeng UV-32. What each key does, how to switch between channels, the VFO, sides A and B and the FM radio, every app and setting, and what to do when something does not work. Every screen here is the real firmware. You can try the keys in the [emulator](https://wavexradio.com/try) first. This guide is also on the website: [wavexradio.com/guide](https://wavexradio.com/guide).
 
-**Contents:** [The keys](#keys) · [The home screen](#home) · [How do I ...](#howto) · [Channels, zones and the VFO](#channels) · [Scanning](#scan) · [Sides A and B, dual watch](#ab) · [Talking](#talk) · [FM broadcast radio](#fm) · [The apps](#apps) · [Settings](#settings) · [The PC pages](#pc) · [Troubleshooting](#trouble)
+**Contents:** [The keys](#keys) · [The home screen](#home) · [How do I ...](#howto) · [Channels, scan banks and the VFO](#channels) · [Scanning](#scan) · [Sides A and B, dual watch](#ab) · [Talking](#talk) · [FM broadcast radio](#fm) · [The apps](#apps) · [Settings](#settings) · [The PC pages](#pc) · [Troubleshooting](#trouble)
 
 <a id="keys"></a>
 
@@ -19,7 +19,7 @@ The numbers on the photo match the table. "Press" is a short press on the home s
 | Key | Press | Hold |
 |---|---|---||
 | 1 <kbd>PTT</kbd> | Talk while you hold it (only where the radio may transmit, see [Talking](#talk)). | - |
-| 2 Upper side key | Channels and the VFO, one or the other. From the FM radio: back to where you were. | The channel menu: find, save, rename, zone, delete. |
+| 2 Upper side key | Channels and the VFO, one or the other. From the FM radio: back to where you were. | The channel menu: find, save, rename, bank, delete. |
 | 3 Lower side key | The FM broadcast radio on or off. | - |
 | 4 <kbd>OK</kbd> | The apps. | - |
 | 5 <kbd>Back</kbd> | On the VFO: the next tuning step. While typing: deletes. While scanning: leaves this channel out of the scan. | Reverse on or off (listen on the repeater's input). |
@@ -29,7 +29,7 @@ The numbers on the photo match the table. "Press" is a short press on the home s
 | 10 <kbd>0</kbd>-<kbd>9</kbd> | Type a frequency (VFO) or a channel number (channels). | - |
 | 11 <kbd>&&#35;42;</kbd> | Swap sides A and B. | Lock or unlock the keys. |
 | 12 <kbd>&#35;</kbd> | Scan on or off. FM radio: scan for stations. | The repeater offset screen. |
-| 13 Top knob | Turn: the next or previous channel (Settings \> Top knob can make it change zones). In lists it moves like Up and Down. | - |
+| 13 Top knob | Turn: the next or previous channel (Settings \> Top knob can make it change scan banks). In lists it moves like Up and Down. | - |
 | 14 Volume knob | Turns the radio on and off, and sets the volume. | - |
 
 The holds of <kbd>&#35;</kbd>, <kbd>Back</kbd>, <kbd>P1</kbd> and <kbd>P2</kbd> work on the home screen when you are not typing and not in the FM radio. While you hold <kbd>PTT</kbd>, the keys <kbd>0</kbd>-<kbd>9</kbd>, <kbd>&&#35;42;</kbd> and <kbd>&#35;</kbd> send DTMF tones. [Studio](https://wavexradio.com/studio) on the website can give the two side keys other jobs.
@@ -68,7 +68,7 @@ The holds of <kbd>&#35;</kbd>, <kbd>Back</kbd>, <kbd>P1</kbd> and <kbd>P2</kbd> 
 |---|---||
 | Switch between channels and the VFO | Press the upper side key. |
 | Go to the next channel | <kbd>Up</kbd> or <kbd>Down</kbd>, or turn the top knob. |
-| Show another zone | Hold the upper side key, pick **Show zone**, then <kbd>OK</kbd>, <kbd>P1</kbd> or <kbd>P2</kbd> changes it. Or set Settings \> Top knob = Zones and turn the knob. |
+| Choose scan banks | Settings \> Banks: Up/Down picks a bank, <kbd>OK</kbd>, <kbd>P1</kbd> or <kbd>P2</kbd> turns it on or off, <kbd>&#35;</kbd> turns all off (scan all channels). Or set Settings \> Top knob = Banks and turn the knob to step through single banks. |
 | Swap sides A and B | Press <kbd>&&#35;42;</kbd>. On a channel, its settings come with it: tone or code, shift, power and receive mode. |
 | Show one larger VFO (1VFO) | Settings \> Display: 2VFO or 1VFO. |
 | Type a frequency | On the VFO, type six digits: <kbd>1</kbd><kbd>4</kbd><kbd>6</kbd><kbd>5</kbd><kbd>2</kbd><kbd>0</kbd> is 146.520 MHz. |
@@ -90,7 +90,7 @@ The holds of <kbd>&#35;</kbd>, <kbd>Back</kbd>, <kbd>P1</kbd> and <kbd>P2</kbd> 
 
 <a id="channels"></a>
 
-## Channels, zones and the VFO
+## Channels, scan banks and the VFO
 
 <table>
 <tr><td align="center" valign="top" width="220"><img src="guide/chmenu.png" width="200" alt="The channel menu (hold the upper side key)."><br><sub>The channel menu (hold the upper side key).</sub></td><td align="center" valign="top" width="220"><img src="guide/find.png" width="200" alt="Find: 2 then 6 finds every name with &quot;2M&quot; or &quot;CM&quot; in it."><br><sub>Find: 2 then 6 finds every name with &quot;2M&quot; or &quot;CM&quot; in it.</sub></td></tr>
@@ -98,7 +98,7 @@ The holds of <kbd>&#35;</kbd>, <kbd>Back</kbd>, <kbd>P1</kbd> and <kbd>P2</kbd> 
 
 **Channels.** WaveX starts with a short built-in list (calling frequencies, GMRS, MURS, weather and a few more). Your own list of up to 990 channels goes on from the [channel editor](https://wavexradio.com/channels) or [My radio](https://wavexradio.com/radio) over the cable, from a CHIRP export or a list you make there. It stays through firmware updates.
 
-**Zones.** A channel can be in one of 15 zones. The channel menu shows one zone at a time, or all channels.
+**Scan banks.** A channel can be in one of 15 scan banks. In Settings \> Banks you turn banks on or off; the scan visits only the selected banks, or all channels when none is selected. The home screen shows the selected banks as numbered badges at the bottom. Settings \> Top knob = Banks steps the knob through single banks.
 
 **The VFO** tunes any frequency. Type it with six digits, or step with <kbd>Up</kbd> and <kbd>Down</kbd>. <kbd>Back</kbd> changes the step: 5, 6.25, 12.5, 25 or 100 kHz. Without Wide RX the VFO covers 100 to 600 MHz.
 
@@ -108,9 +108,8 @@ Hold the upper side key on the home screen. <kbd>Up</kbd> and <kbd>Down</kbd> pi
 
 - **Find channel**: type the name on the keys, one press per letter, as on a phone keypad (<kbd>2</kbd> = A, B or C). <kbd>Up</kbd> / <kbd>Down</kbd> pick from what is found, <kbd>OK</kbd> goes there, <kbd>&#35;</kbd> deletes a key.
 - **Rename** (on a channel) or **Save as channel** (on the VFO): type the name. <kbd>2</kbd>-<kbd>9</kbd> letters (press again for the next letter), <kbd>0</kbd> a space, <kbd>1</kbd> . , - /, <kbd>&&#35;42;</kbd> switches to digits, <kbd>&#35;</kbd> deletes, <kbd>OK</kbd> saves. With no name the frequency becomes the name. The offset and tone go with it.
-- **Its zone**: the zone of this channel. <kbd>OK</kbd> or <kbd>P2</kbd> next, <kbd>P1</kbd> previous; it is kept when you leave.
+- **Its bank**: the scan bank of this channel (None or Bank 1-15). <kbd>OK</kbd> or <kbd>P2</kbd> next, <kbd>P1</kbd> previous; it is kept when you leave.
 - **Delete**: <kbd>OK</kbd>, then <kbd>OK</kbd> again at "Sure? OK again".
-- **Show zone**: the zone the home screen goes through, or All channels.
 
 <table>
 <tr><td align="center" valign="top" width="220"><img src="guide/savevfo.png" width="200" alt="On the VFO the menu offers Save as channel."><br><sub>On the VFO the menu offers Save as channel.</sub></td><td align="center" valign="top" width="220"><img src="guide/savename.png" width="200" alt="Typing the name of the new channel."><br><sub>Typing the name of the new channel.</sub></td></tr>
@@ -122,7 +121,7 @@ Hold the upper side key on the home screen. <kbd>Up</kbd> and <kbd>Down</kbd> pi
 
 While the scan looks for a signal, the screen shows **SCANNING** in large orange text where the channel name and frequency go. The word stays steady while the scan hops. It is hidden while an app or Settings is open. When a signal stops the scan, the channel name and frequency come back; when the signal ends, SCANNING comes back after three seconds.
 
-<kbd>&#35;</kbd> on the home screen starts the scan, or the SCAN app. On channels it goes through the channels of the zone shown; on the VFO it steps through frequencies. It stops on a signal and goes on three seconds after the signal ends.
+<kbd>&#35;</kbd> on the home screen starts the scan, or the SCAN app. On channels it goes through the channels in the selected scan banks (or all channels when no bank is selected); on the VFO it steps through frequencies. It stops on a signal and goes on three seconds after the signal ends.
 
 - <kbd>Up</kbd> / <kbd>Down</kbd>: on to the next one now.
 - <kbd>Back</kbd>: leave this channel out of scans ("Skipped"). Settings \> Skips shows how many are left out; <kbd>OK</kbd> there puts them all back.
@@ -372,6 +371,7 @@ Open: <kbd>OK</kbd>, <kbd>Down</kbd> to the bottom row, <kbd>P2</kbd> to the gea
 | Light | How long the screen stays lit: 15 s, 30 s, 60 s, Always. |
 | Speak | Read new TEXT messages aloud. |
 | Scan | Which channels a scan visits: All, Ham, GMRS, Air, Other. |
+| Banks | The scan banks the scan visits (their own page; none on = all channels). |
 | Skips | How many channels are left out of scans. <kbd>OK</kbd> puts them all back. |
 | WX alert | Listens now and then for the alert tone on the strongest NOAA weather channel. |
 | Sq | The kind of squelch: Factory (as the stock radio) or Classic (signal strength only). |
@@ -388,7 +388,7 @@ Open: <kbd>OK</kbd>, <kbd>Down</kbd> to the bottom row, <kbd>P2</kbd> to the gea
 | Chip | Only for radios with the older 4819 radio chip: its own set-up or the one of 8.4. |
 | Mic | Microphone level 1 to 5, or Auto. |
 | Sound | Clear (as Baofeng's own firmware) or Classic. |
-| Top knob | The knob changes Channels or Zones. |
+| Top knob | The knob changes Channels or Banks. |
 | Beep | Off, Keys (a beep per key), Talk (a chirp before you transmit), Both. |
 | DCS TX | DCS codes sent Normal or Invert. |
 | Brightness | Its own page: 5 to 100 % with the knob, <kbd>Up</kbd> / <kbd>Down</kbd> or <kbd>P1</kbd> / <kbd>P2</kbd>. |
@@ -511,7 +511,7 @@ Type six digits. Without Wide RX the VFO takes 100 to 600 MHz; Settings \> Wide 
 <details>
 <summary>Scan skips channels</summary>
 
-Channels left out with <kbd>Back</kbd> stay out: Settings \> Skips, <kbd>OK</kbd> puts them back. Also check Settings \> Scan (the group) and the zone shown.
+Channels left out with <kbd>Back</kbd> stay out: Settings \> Skips, <kbd>OK</kbd> puts them back. Also check Settings \> Scan (the group) and the selected scan banks.
 
 </details>
 

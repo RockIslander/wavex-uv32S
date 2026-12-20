@@ -7,7 +7,7 @@
 <meta name="description" content="Set up channels, repeaters and satellite passes for a Baofeng UV-32 running WaveX over the programming cable or Bluetooth. Runs in your browser.">
 <meta name="theme-color" content="#05070d">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%230a84ff'/%3E%3Cpath d='M32 14l11 10-11 10 11 10-11 10V14z' fill='none' stroke='white' stroke-width='5' stroke-linejoin='round'/%3E%3Cpath d='M20 25l12 9M20 43l12-9' stroke='white' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="assets/radio.css?v=20261219f">
+<link rel="stylesheet" href="assets/radio.css?v=20261220a">
 </head>
 <body>
 <header class="topbar">
@@ -100,7 +100,7 @@
               <th>Tone</th>
               <th>Tone value</th>
               <th class="col-scan">Scan</th>
-              <th>Zone</th>
+              <th>Bank</th>
               <th class="col-acts"><span class="sr-only">Actions</span></th>
             </tr>
           </thead>
@@ -113,21 +113,10 @@
       </div>
     </div>
 
-    <details class="card zones-card">
-      <summary>
-        <span class="summary-title"><strong>Zone names</strong> <span class="pill-soft">15 zones</span></span>
-        <span class="summary-right"><span class="summary-hint">WaveX 8.5+</span><span class="chev" aria-hidden="true">&#9662;</span></span>
-      </summary>
-      <div class="zones-body">
-        <p class="small">Name the zones you use, then pick a zone for each channel in the table. On the radio, hold the top side key and choose <b>Show zone</b> to scan and step through one zone only.</p>
-        <div class="zones-grid" id="chZones"></div>
-      </div>
-    </details>
-
     <div class="card action-card">
       <div class="action-copy">
         <h3>Put the list on the radio</h3>
-        <p>Write your channels and zones to the radio's memory chip. The radio restarts when this is done. The scanner firmware is receive only: the tone column is the tone the channel listens for (Ch squelch or a declared receive tone); power is ignored. Mode and DCS polarity need WaveX 8.5 / 9.0.</p>
+        <p>Write your channels to the radio's memory chip. The radio restarts when this is done. The <b>Bank</b> column (1&ndash;15) sets each channel's scan bank; on the radio, <b>Settings &rarr; Banks</b> chooses which banks the scan visits, and the home screen shows the chosen banks as numbered badges. A channel with no bank (—) is scanned only when no bank is selected. The scanner firmware is receive only: the tone column is the tone the channel listens for (Ch squelch or a declared receive tone); power is ignored. Mode and DCS polarity need WaveX 8.5 / 9.0.</p>
       </div>
       <div class="action-btns">
         <button type="button" class="btn radio-action" id="chRead">Read from radio</button>
@@ -359,8 +348,8 @@
   </div>
 </footer>
 
-<script src="assets/radio-link.js?v=20261219f"></script>
-<script src="assets/radio-data.js?v=20261219f"></script>
-<script src="assets/radio-app.js?v=20261219f"></script>
+<script src="assets/radio-link.js?v=20261220a"></script>
+<script src="assets/radio-data.js?v=20261220a"></script>
+<script src="assets/radio-app.js?v=20261220a"></script>
 </body>
 </html>

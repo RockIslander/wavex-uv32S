@@ -32,11 +32,6 @@
   };
 
   /* ---- state ---- */
-  function normalizeZones(raw) {
-    const zones = Array(15).fill('');
-    if (Array.isArray(raw)) for (let i = 0; i < 15; i++) zones[i] = D.sanitizeZoneName(raw[i] == null ? '' : raw[i]);
-    return zones;
-  }
   function normalizeChannel(raw) {
     const ch = D.blankChannel();
     if (!raw || typeof raw !== 'object') return ch;
@@ -47,7 +42,7 @@
     ch.tone = (raw.tone === 'Tone' || raw.tone === 'DTCS') ? raw.tone : '';
     ch.toneVal = ch.tone ? String(raw.toneVal == null ? '' : raw.toneVal) : '';
     ch.skip = raw.skip ? 1 : 0;
-    ch.zone = clamp(Math.trunc(toNum(raw.zone, 0)), 0, 15);
+    ch.bank = clamp(Math.trunc(toNum(raw.bank != null ? raw.bank : raw.zone, 0)), 0, 15);
     ch.mode = clamp(Math.trunc(toNum(raw.mode, 0)), 0, 4);
     ch.power = clamp(Math.trunc(toNum(raw.power, 0)), 0, 3);
     ch.rxTone = (raw.rxTone === 'none' || raw.rxTone === 'Tone' || raw.rxTone === 'DTCS') ? raw.rxTone : '';
@@ -92,14 +87,13 @@
   }
 
   const state = {
-    channels: [], zones: Array(15).fill(''), listName: '', openRow: -1,
+    channels: [], listName: '', openRow: -1,
     repeaters: [], sats: defaultSats(), daysAhead: 14, passes: null,
     loc: null, rev: 0
   };
   const savedChannels = store.get(KEYS.channels, null);
   if (savedChannels && Array.isArray(savedChannels.list)) {
     state.channels = savedChannels.list.map(normalizeChannel);
-    state.zones = normalizeZones(savedChannels.zones);
     state.listName = typeof savedChannels.name === 'string' ? savedChannels.name : '';
     if (typeof savedChannels.extra === 'boolean') state.includeExtras = savedChannels.extra;
   }
@@ -348,7 +342,7 @@
 
   /* ---- channels ---- */
   function saveChannels() {
-    store.set(KEYS.channels, { name: state.listName, list: state.channels, zones: state.zones, extra: state.includeExtras !== false });
+    store.set(KEYS.channels, { name: state.listName, list: state.channels, extra: state.includeExtras !== false });
   }
   function freqText(freq) {
     if (!freq) return '';
@@ -379,7 +373,7 @@
       <td><select class="cell-select" data-field="tone" aria-label="Tone type of channel ${i + 1}">${[['', 'None'], ['Tone', 'CTCSS'], ['DTCS', 'DCS']].map(([v, l]) => `<option value="${v}"${ch.tone === v ? ' selected' : ''}>${l}</option>`).join('')}</select></td>
       <td><select class="cell-select" data-field="toneVal" aria-label="Tone or code of channel ${i + 1}" ${ch.tone ? '' : 'disabled'}>${toneOptionsHtml(ch.tone, ch.toneVal)}</select></td>
       <td><label class="scan-check"><input type="checkbox" data-field="scan" ${ch.skip ? '' : 'checked'} aria-label="Scan channel ${i + 1}"><span class="sr-only">Scan</span></label></td>
-      <td><select class="cell-select" data-field="zone" aria-label="Zone of channel ${i + 1}"><option value="0">—</option>${state.zones.map((z, k) => `<option value="${k + 1}"${ch.zone === k + 1 ? ' selected' : ''}>${esc(z || 'Zone ' + (k + 1))}</option>`).join('')}</select></td>
+      <td><select class="cell-select" data-field="bank" aria-label="Scan bank of channel ${i + 1}"><option value="0">—</option>${Array.from({ length: 15 }, (_, k) => k + 1).map(b => `<option value="${b}"${ch.bank === b ? ' selected' : ''}>Bank ${b}</option>`).join('')}</select></td>
       <td class="acts"><button type="button" class="row-btn${hasExtra ? ' has-extra' : ''}" data-act="more" aria-label="Mode, power and receive tone for channel ${i + 1}" aria-expanded="${isOpen}" title="Mode, power and receive tone">⋯</button><button type="button" class="row-btn" data-act="up" aria-label="Move channel ${i + 1} up" title="Move up"${i === 0 ? ' disabled' : ''}>↑</button><button type="button" class="row-btn" data-act="down" aria-label="Move channel ${i + 1} down" title="Move down"${i === state.channels.length - 1 ? ' disabled' : ''}>↓</button><button type="button" class="row-btn del" data-act="del" aria-label="Delete channel ${i + 1}" title="Delete">×</button></td>
     </tr>`;
     if (isOpen) {
@@ -431,11 +425,6 @@
     const extra = $('#chExtra'); if (extra) extra.checked = state.includeExtras !== false;
     syncChannelsButtons();
     saveChannels();
-  }
-  function renderZones() {
-    $('#chZones').innerHTML = state.zones.map((z, i) =>
-      `<label><span class="zone-num">${String(i + 1).padStart(2, '0')}</span><input class="input" data-zone="${i}" value="${esc(z)}" maxlength="11" placeholder="Zone ${i + 1}" aria-label="Name of zone ${i + 1}" autocomplete="off"></label>`
-    ).join('');
   }
   function clearChannelMessage() { setLocalMessage('#chMsg', '', ''); }
 
@@ -499,12 +488,6 @@
     state.includeExtras = event.target.checked;
     saveChannels();
   });
-  $('#chZones').addEventListener('change', event => {
-    const input = event.target.closest('input[data-zone]');
-    if (!input) return;
-    state.zones[+input.dataset.zone] = D.sanitizeZoneName(input.value);
-    renderChannels();
-  });
   $('#chBody').addEventListener('change', event => {
     const tr = event.target.closest('tr[data-i]');
     if (!tr) return;
@@ -529,7 +512,7 @@
       ch.toneVal = el.value;
       if (ch.tone === 'DTCS' && ch.rxTone === 'DTCS' && ch.rxVal === previous) ch.rxVal = ch.toneVal;
     } else if (field === 'scan') ch.skip = el.checked ? 0 : 1;
-    else if (field === 'zone') ch.zone = clamp(parseInt(el.value, 10) || 0, 0, 15);
+    else if (field === 'bank') ch.bank = clamp(parseInt(el.value, 10) || 0, 0, 15);
     else if (field === 'mode') ch.mode = clamp(parseInt(el.value, 10) || 0, 0, 4);
     else if (field === 'power') ch.power = clamp(parseInt(el.value, 10) || 0, 0, 3);
     else if (field === 'rxTone') {
@@ -594,8 +577,7 @@
       raw = img.subarray(at + 8, at + 8 + count * 28);
     }
     const list = D.decodeChannelRecords(raw, 0, count);
-    const zbytes = await link.read(R.BASE.ZON, 4 + 15 * 12);
-    return { list, zones: D.decodeZones(zbytes), builtin };
+    return { list, builtin };
   }
   async function doReadChannels() {
     const replacing = state.channels.length > 0;
@@ -613,11 +595,9 @@
     }
     const split = data.builtin ? { list: data.list, extras: null } : D.splitExtras(data.list);
     state.channels = split.list.map(normalizeChannel);
-    if (data.zones) state.zones = normalizeZones(data.zones);
     if (!data.builtin) state.includeExtras = !!split.extras;
     state.listName = 'From my radio';
     state.openRow = -1;
-    renderZones();
     renderChannels();
     setTab('channels');
     const text = `${state.channels.length} channel${state.channels.length === 1 ? '' : 's'} read${data.builtin ? " (the radio's built-in list)" : ''}.`;
@@ -629,12 +609,11 @@
 
   $('#chSend').addEventListener('click', async () => {
     const list = state.channels.map(c => Object.assign({}, c));
-    const zones = state.zones.slice();
     const extra = $('#chExtra').checked;
     if (!list.length) { linkUI.say('Add or import channels first.', 'bad'); return; }
     if (list.length > D.MAX_CHANNELS) { linkUI.say(`Too many channels: remove ${list.length - D.MAX_CHANNELS}.`, 'bad'); return; }
     if (list.some(c => D.channelProblems(c).length)) { linkUI.say('Fix the channels marked in red first.', 'bad'); return; }
-    const uses85 = list.some(c => c.zone || c.mode || c.power);
+    const uses85 = list.some(c => c.bank || c.mode || c.power);
     const uses90 = list.some(c => c.rxTone === 'Tone' || c.rxTone === 'DTCS' || c.txInv || c.rxInv);
     const usesRxInv = list.some(c => c.rxTone === 'DTCS' && c.rxInv);
     const info = await runRadio(async (link, prog) => {
@@ -642,12 +621,11 @@
       const v90 = link.ver[0] >= 9;
       const image = D.packChannels(list, { includeExtras: extra, v90 });
       await link.write(R.BASE.CHX, image, prog);
-      if (link.is85) await link.write(R.BASE.ZON, D.packZones(zones));
       return { radio85: link.is85, v90, total: list.length + (extra ? 10 : 0) };
     });
     if (!info || info === true) return;
     let msg = `Done: ${info.total} channels are on the radio.`;
-    if (uses85 && !info.radio85) msg += ' Zones, modes and power need WaveX 8.5; this radio ignored them.';
+    if (uses85 && !info.radio85) msg += ' Scan banks, modes and power need WaveX 8.5; this radio ignored them.';
     if (uses90 && !info.v90) msg += ' Receive tones and DCS polarity need WaveX 9.0; this radio uses only the plain tone fields.';
     if (usesRxInv && info.v90) msg += ' Inverted receive DCS needs WaveX 9.0c.';
     if (info.radio85) msg += ' It restarts now.';
@@ -973,7 +951,6 @@
   /* ---- start ---- */
   const badges = { badgeChannels: 'Channels in this editor', badgeRepeaters: 'Repeaters in the local list', badgeSatellites: 'Satellites ticked for passes' };
   Object.keys(badges).forEach(id => { const el = $('#' + id); if (el) el.title = badges[id]; });
-  renderZones();
   renderChannels();
   renderRepeaters();
   drawSats();

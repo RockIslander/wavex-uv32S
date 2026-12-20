@@ -1,4 +1,4 @@
-/* WaveX My Radio data layer: CSV import/export and the packed channel, zone, repeater,
+/* WaveX My Radio data layer: CSV import/export and the packed channel, repeater,
    satellite and pass records for the radio's memory chip. No DOM access. GPL-3.0. */
 (function (root) {
   'use strict';
@@ -53,12 +53,8 @@
   function sanitizeName(value) {
     return String(value == null ? '' : value).replace(/;/g, ',').replace(/[^\x20-\x7e]/g, '').slice(0, 11);
   }
-  function sanitizeZoneName(value) {
-    return String(value == null ? '' : value).replace(/[^\x20-\x7e]/g, '').slice(0, 11);
-  }
-
   function blankChannel() {
-    return { name: 'NEW', freq: 146.52, duplex: '', offset: 0, tone: '', toneVal: '', skip: 0, zone: 0,
+    return { name: 'NEW', freq: 146.52, duplex: '', offset: 0, tone: '', toneVal: '', skip: 0, bank: 0,
       mode: 0, power: 0, rxTone: '', rxVal: '', txInv: 0, rxInv: 0 };
   }
   function defaultChannels() {
@@ -247,7 +243,7 @@
         else if (/high/.test(pw) || watts >= 4) power = 3;
 
         const skipRaw = get('skip').toUpperCase();
-        const zoneRaw = parseInt(get('zone'), 10);
+        const bankRaw = parseInt(get('bank') || get('zone'), 10);
         ch = {
           name: sanitizeName(get('name')),
           freq: round5(f),
@@ -256,7 +252,7 @@
           tone: tx.tone || '',
           toneVal: tx.value || '',
           skip: (skipRaw === 'S' || skipRaw === 'SKIP') ? 1 : 0,
-          zone: clamp(Number.isFinite(zoneRaw) ? zoneRaw : 0, 0, 15),
+          bank: clamp(Number.isFinite(bankRaw) ? bankRaw : 0, 0, 15),
           mode,
           power,
           rxTone: rx ? (rx.tone || '') : '',
@@ -300,7 +296,7 @@
         ch = {
           name: sanitizeName(c.pick(cells, CH_NAME_KEYS)),
           freq: round5(f), duplex, offset: round5(offset), tone, toneVal,
-          skip: 0, zone: 0, mode: 0, power: 0, rxTone: '', rxVal: '', txInv, rxInv: 0
+          skip: 0, bank: 0, mode: 0, power: 0, rxTone: '', rxVal: '', txInv, rxInv: 0
         };
       }
       out.push(ch);
@@ -372,7 +368,7 @@
   function channelCsv(list) {
     const head = ['Location', 'Name', 'Frequency', 'Duplex', 'Offset', 'Tone', 'rToneFreq', 'cToneFreq',
       'DtcsCode', 'DtcsPolarity', 'RxDtcsCode', 'CrossMode', 'Mode', 'TStep', 'Skip', 'Comment',
-      'URCALL', 'RPT1CALL', 'RPT2CALL', 'Power', 'Zone'];
+      'URCALL', 'RPT1CALL', 'RPT2CALL', 'Power', 'Bank'];
     const lines = [head.join(',')];
     list.forEach((ch, i) => {
       const f = chirpFields(ch);
@@ -380,7 +376,7 @@
       const row = [i + 1, ch.name, Number(ch.freq).toFixed(6), ch.duplex || '',
         (Number(ch.offset) || 0).toFixed(6), f.mode, f.rTone, f.cTone, f.dtcs, f.polarity,
         f.rxDtcs, f.cross, modeText, '5.00', ch.skip ? 'S' : '', '', '', '', '',
-        ch.power ? POWERS[ch.power] : '', ch.zone || ''];
+        ch.power ? POWERS[ch.power] : '', ch.bank || ''];
       lines.push(row.map(csvCell).join(','));
     });
     return lines.join('\r\n') + '\r\n';
@@ -417,16 +413,16 @@
         tone: ch.tone === 'Tone' ? toneIndex(ch.toneVal) : 0,
         flags,
         name: String(ch.name || ''),
-        zone: Number(ch.zone) || 0,
+        bank: Number(ch.bank) || 0,
         mp: (((Number(ch.mode) || 0) & 7) << 2) | ((Number(ch.power) || 0) & 3)
       };
     });
     if (includeExtras) {
       for (const [name, mhz] of EXTRA_WEATHER) {
-        records.push({ num: records.length + 1, freq10: Math.round(mhz * 1e5), shift: 0, dcs: 0, tone: 0, flags: 1, name, zone: 0, mp: 0 });
+        records.push({ num: records.length + 1, freq10: Math.round(mhz * 1e5), shift: 0, dcs: 0, tone: 0, flags: 1, name, bank: 0, mp: 0 });
       }
       for (const [name, mhz] of EXTRA_SATS) {
-        records.push({ num: records.length + 1, freq10: Math.round(mhz * 1e5), shift: 0, dcs: 0, tone: 0, flags: 3, name, zone: 0, mp: 0 });
+        records.push({ num: records.length + 1, freq10: Math.round(mhz * 1e5), shift: 0, dcs: 0, tone: 0, flags: 3, name, bank: 0, mp: 0 });
       }
     }
     if (records.length > TOTAL_CHANNELS) {
@@ -446,36 +442,10 @@
       out[o + 13] = r.flags & 0xFF;
       const nm = r.name.replace(/[;\r\n]/g, ',').replace(/[^\x20-\x7e]/g, '?').slice(0, 11);
       for (let j = 0; j < nm.length; j++) out[o + 14 + j] = nm.charCodeAt(j);
-      out[o + 26] = r.zone & 15;
+      out[o + 26] = r.bank & 15;
       out[o + 27] = r.mp & 0xFF;
     });
     return out;
-  }
-
-  function packZones(zones) {
-    const out = new Uint8Array(4 + 15 * 12);
-    out.set([0x57, 0x58, 0x5A, 0x4E]);
-    for (let i = 0; i < 15; i++) {
-      const name = String((zones && zones[i]) || '').replace(/[^\x20-\x7e]/g, '?').slice(0, 11);
-      for (let j = 0; j < name.length; j++) out[4 + i * 12 + j] = name.charCodeAt(j);
-    }
-    return out;
-  }
-  function decodeZones(bytes) {
-    if (!bytes || bytes.length < 4 + 15 * 12) return null;
-    if (bytes[0] !== 0x57 || bytes[1] !== 0x58 || bytes[2] !== 0x5A || bytes[3] !== 0x4E) return null;
-    const zones = [];
-    for (let i = 0; i < 15; i++) {
-      let name = '';
-      const base = 4 + i * 12;
-      for (let j = 0; j < 11; j++) {
-        const b = bytes[base + j];
-        if (!b) break;
-        name += String.fromCharCode(b);
-      }
-      zones.push(sanitizeZoneName(name));
-    }
-    return zones;
   }
 
   function decodeName(bytes, offset, max) {
@@ -522,7 +492,7 @@
         offset: Math.abs(shift10) / 1e5,
         tone, toneVal,
         skip: flags & 1 ? 1 : 0,
-        zone: bytes[o + 26] & 15,
+        bank: bytes[o + 26] & 15,
         mode: rawMode <= 4 ? rawMode : 0,
         power: bytes[o + 27] & 3,
         rxTone,
@@ -546,7 +516,7 @@
         const ex = EXTRA_SPEC[i];
         return ch && ch.name === ex.name && Math.round(ch.freq * 1e5) === ex.freq10 &&
           ch.skip === 1 && (ch.duplex === '' || ch.duplex === 'off') &&
-          !ch.tone && !ch.toneVal && !ch.rxTone && ch.mode === 0 && ch.power === 0 && ch.zone === 0;
+          !ch.tone && !ch.toneVal && !ch.rxTone && ch.mode === 0 && ch.power === 0 && ch.bank === 0;
       });
       if (ok) return { list: arr.slice(0, arr.length - n), extras: true };
     }
@@ -869,8 +839,8 @@
   root.WXData = {
     TONES, TONE_LABELS, DCS, MODES, POWERS, MAX_CHANNELS, TOTAL_CHANNELS, RP_MAX, SAT_MAX, PASS_MAX,
     EXTRA_WEATHER, EXTRA_SATS, DEFAULTS,
-    parseNum, sanitizeName, sanitizeZoneName, blankChannel, defaultChannels, nearTone, standardToneIndex, standardDcs,
-    splitCsv, parseChannelCsv, channelProblems, chirpFields, channelCsv, packChannels, packZones, decodeZones, decodeChannelRecords, splitExtras,
+    parseNum, sanitizeName, blankChannel, defaultChannels, nearTone, standardToneIndex, standardDcs,
+    splitCsv, parseChannelCsv, channelProblems, chirpFields, channelCsv, packChannels, decodeChannelRecords, splitExtras,
     parseRepeaters, miles, packRepeaters, zipText,
     parseTle, parseTleText, observer, look, findPasses, packSatellites, usableUplink
   };

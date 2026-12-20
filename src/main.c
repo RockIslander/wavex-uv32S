@@ -916,6 +916,7 @@ static inline const ChTab *chtab(void)
    is running), a 16-bit key of each channel's frequency (for "which channel is this frequency") and four
    blocks of 16 channels read from the chip; CH(i) hands back channel i from the build or from a block. */
 #define CHX_BASE 0x1F0000u
+#define CHX_END 0x1F8000u                              /* the channel list may use the chip up to here */
 #define CHX_MAX 1000u
 #define CHX_KEY ((volatile uint16_t *)0x20002000u)    /* 2000 bytes */
 #define CHX_BLK ((Chan *)0x20002800u)                 /* 4 x 16 x 28 = 1792 bytes */
@@ -943,13 +944,12 @@ static uint16_t rp_n;
 static uint16_t st_np;
 static uint8_t ch_mp;                               /* 8.5: the tuned channel's own power (bits 0-1: 1 low, 2 mid, 3 high) and receive mode (bits 2-4, as rxm) */
 #define RXM (ch_mp >> 2 ? (uint32_t)(ch_mp >> 2) : rxm)
-static void zone_step(void);
+static void bank_step(void);
 static void side_act(uint32_t a);
 static void cm_open(void);
 static void cm_key(uint32_t k);
 static uint32_t cp_due;
-static uint8_t knob_zones;                        /* Home memory mode: knob selects zones. */
-static uint8_t zone;                                /* 8.5: the chosen zone, 0 = every channel */
+static uint8_t knob_banks;                        /* Home memory mode: knob selects scan banks. */
 static uint8_t st_ns;
 static uint8_t stu_fl, stu_nj, stu_nc, stu_key[4];
 static void xf_read(uint32_t addr, uint8_t *to, uint32_t n);
@@ -1019,6 +1019,7 @@ static void hw_release(void);
    POS_WORD (four words: latitude + 54000000, longitude + 108000000, high half first; 0xFFFF = none). */
 #define POS_WORD 232u
 #define LOCK_WORD 236u                             /* 8.5e (#21): 1 = keys locked */
+#define BANK_WORD 259u                             /* 10.4scan: 15-bit mask of scan banks chosen */
 static void of_put(uint32_t i, uint32_t v);
 static int32_t pos_lat, pos_lon;
 static uint8_t pos_man;
@@ -1060,6 +1061,9 @@ static uint32_t before_fm, in_menu, menu_i, theme, ab;
 static uint32_t vfo1;                              /* 9.9: Settings > Display: 0 = 2VFO (two sides), 1 = 1VFO (one, larger) */
 /* 7.1 */
 static uint32_t saver_off, ps_idle, ps_sleep, ps_win, ps_skip, ps_looked;     /* battery saver: see ps_step() */
+#define BANK_N 15u
+#define BANK_MASK ((1u << BANK_N) - 1u)
+static uint32_t bank_sel;                          /* scan banks selected for scan: bit 0 = bank 1; 0 = all channels */
 static uint32_t scan_grp, scan_delay, scan_resume, scan_fast, klock, rev;   /* scan group, delay s (0-5), resume (0 Normal, 1 Carrier, 2 Time), speed (0 Normal, 1 Fast), keys locked, reverse */
 static uint32_t am_on;                             /* the factory's AM set-up is in force */
 /* 8.4c: two radio chips. chip_id19 = register 0 read 4819 (the FD6818); cp4819 = this radio is run with that
@@ -1863,6 +1867,7 @@ static uint32_t bt_brr(void)                       /* the divider for the speed 
 static void bt_page_draw(void);
 static void tn_page_draw(void);
 static void tn_sub_key(uint32_t k);
+static void bn_sub_key(uint32_t k);
 static void of_open(void);
 static const uint8_t bt_mark[13] = { 8, 12, 10, 73, 42, 28, 8, 28, 42, 73, 10, 12, 8 };   /* the Bluetooth mark */
 static void bt_rune(uint32_t x, uint32_t y, uint32_t sc, uint32_t color)   /* the Bluetooth mark, 7 x 13 times sc */
@@ -2244,21 +2249,10 @@ static void draw_name_au(void)
     name_put(color);
 }
 
-static const char *zone_name(uint32_t z);
-static uint32_t ch_key(uint32_t i);
-
 static void draw_freq_au(void)
 {
     if (in_menu)
         return;
-    if (theme == THEME_AU_LIGHT && mode == M_CH && !nentry) {
-        uint32_t current_zone = zone ? zone : ch_key(ch) >> 12;
-        if (current_zone) {
-            lcd_rect(14, Y_FREQ, 190, 22, C_TILE);
-            text(&F_MED, 18, Y_FREQ, zone_name(current_zone), C_DIM, C_TILE);
-            return;
-        }
-    }
     uint32_t r, mhz, small = 0, want = mode == M_FM ? (ent_lead >= 8u ? 3u : 4u) : 6u;
     ln_clear(9);
     if (nentry) {
@@ -2769,9 +2763,42 @@ static void draw_other(void)
     text(&F_S8, 18, Y_OTHER + 48u, other.mode == M_CH && CH(other.ch).tone ? "FM  TONE" : "FM", C_DIM, C_TILE);
 }
 
+/* 10.4scan: the selected scan banks, as a strip of small badges at the bottom of the home screen. */
+static void bank_digit(uint32_t x, uint32_t y, uint32_t d, uint32_t fg)
+{
+    static const uint8_t g[10][5] = {
+        { 7, 5, 5, 5, 7 }, { 2, 6, 2, 2, 7 }, { 7, 1, 7, 4, 7 }, { 7, 1, 7, 1, 7 }, { 5, 5, 7, 1, 1 },
+        { 7, 4, 7, 1, 7 }, { 7, 4, 7, 5, 7 }, { 7, 1, 2, 2, 2 }, { 7, 5, 7, 5, 7 }, { 7, 5, 7, 1, 7 }
+    };
+    for (uint32_t r = 0; r < 5u; r++)
+        for (uint32_t c = 0; c < 3u; c++)
+            if (g[d][r] & (4u >> c))
+                lcd_rect(x + c, y + r, 1, 1, fg);
+}
+static void draw_banks(void)
+{
+    uint32_t n = 0, x, fg;
+    if (in_menu || !bank_sel)
+        return;
+    for (uint32_t b = 0; b < BANK_N; b++)
+        n += (bank_sel >> b) & 1u;
+    x = (WIDTH - (n * 13u + (n - 1u) * 2u)) >> 1;
+    fg = theme == THEME_AU_LIGHT ? 0xFFFFu : C_TEXT;
+    for (uint32_t b = 0; b < BANK_N; b++) {
+        if (!((bank_sel >> b) & 1u))
+            continue;
+        uint32_t num = b + 1u;
+        lcd_rect(x, 292, 13, 10, C_BLUE);
+        if (num >= 10u)
+            bank_digit(x + 2u, 295, num / 10u, fg);
+        bank_digit(x + (num >= 10u ? 8u : 5u), 295, num % 10u, fg);
+        x += 15u;
+    }
+}
 static void draw_gps_home(void);
 static void draw_all(void)
 {
+    draw_banks();
     draw_gps_home();
     draw_other();
     draw_name();
@@ -2819,6 +2846,8 @@ static uint32_t scan_pass(uint32_t i)
 {
     const Chan *c = &CH(i);
     uint32_t f = c->f;
+    if (bank_sel && (!c->bank || !((bank_sel >> (c->bank - 1u)) & 1u)))
+        return 1;
     if ((c->flags & CH_SKIP) || sk_get(i) || tsk_get(i))
         return 1;
     if (!scan_grp)                                 /* All: no range test */
@@ -2828,50 +2857,93 @@ static uint32_t scan_pass(uint32_t i)
     return scan_grp == 1u ? !ham : scan_grp == 2u ? !gm : scan_grp == 3u ? !air : scan_grp == 4u ? ham || gm || air : 0;
 }
 
-static uint32_t ch_key(uint32_t i)                  /* 0: an empty place; else the zone is in the top four bits */
+static uint32_t ch_key(uint32_t i)                  /* 0: an empty place */
 {
-    return chx_n ? CHX_KEY[i] : 1u | ((uint32_t)chtab()->c[i].zone << 12);
+    return chx_n ? CHX_KEY[i] : 1u;
 }
-static uint32_t ch_hide(uint32_t i)                 /* 1: an empty place, or a channel outside the chosen zone */
+static uint32_t ch_hide(uint32_t i)                 /* 1: an empty place */
 {
-    uint32_t k = ch_key(i);
-    return !k || (zone && (k >> 12) != zone);
+    return !ch_key(i);
 }
-/* Zones (8.5): every channel can belong to one of 15. With a zone chosen, Up, Down and the scan stay inside it.
-   Their names come from wavexradio.com/channels ("WXZN", then 15 names of 12 bytes, at ZON_BASE). */
-#define ZON_BASE 0x1F8000u
-static const char *zone_name(uint32_t z)
+#define BANK_TXT 16u
+/* Scan banks (10.4scan): every channel can belong to one of 15 banks. Settings > Banks chooses which banks
+   the scan visits; bank_sel = 0 scans all channels. The mask is kept in the offsets page, BANK_WORD. */
+static void scan_list_build(void);
+static void bank_name(char *out, uint32_t b)        /* "None" or "Bank N" */
 {
-    char *t = xr(ZON_BASE, 4, 0);
-    uint32_t named = t[0] == 'W' && t[1] == 'X' && t[2] == 'Z' && t[3] == 'N';
-    if (!z)
-        return "All channels";
-    t = xr(ZON_BASE + 4u + (z - 1u) * 12u, 12, 0);
-    t[11] = 0;
-    if (!named || !t[0] || t[0] == (char)0xFF) {
-        t[0] = 'Z'; t[1] = 'o'; t[2] = 'n'; t[3] = 'e'; t[4] = ' ';
-        t[5] = (char)(z > 9u ? '1' : '0' + z);
-        t[6] = (char)(z > 9u ? '0' + z - 10u : 0);
-        t[7] = 0;
+    uint32_t q, r;
+    if (!b) {
+        out[0] = 'N'; out[1] = 'o'; out[2] = 'n'; out[3] = 'e'; out[4] = 0;
+        return;
     }
-    return t;
+    out[0] = 'B'; out[1] = 'a'; out[2] = 'n'; out[3] = 'k'; out[4] = ' ';
+    q = udiv(b, 10, &r);
+    if (q) {
+        out[5] = (char)('0' + q);
+        out[6] = (char)('0' + r);
+        out[7] = 0;
+    } else {
+        out[5] = (char)('0' + r);
+        out[6] = 0;
+    }
 }
-static void zone_set(uint32_t up)                   /* the next (or the one before) zone that has channels in it */
+static uint32_t bank_count(void)
 {
-    uint32_t z = zone, tries = 16, i;
-    do {
-        z = up ? (z < 15u ? z + 1u : 0) : (z ? z - 1u : 15u);
-        for (i = 0; z && i < NCHAN; i++)
-            if ((ch_key(i) >> 12) == z)
-                break;
-    } while (z && i >= NCHAN && --tries);
-    zone = (uint8_t)z;
+    uint32_t n = 0;
+    for (uint32_t b = 0; b < BANK_N; b++)
+        n += (bank_sel >> b) & 1u;
+    return n;
 }
+static uint32_t bank_first(void)                    /* the lowest bank selected, or 0 */
+{
+    for (uint32_t b = 0; b < BANK_N; b++)
+        if ((bank_sel >> b) & 1u)
+            return b + 1u;
+    return 0;
+}
+static void bank_note(char *out)                    /* "All channels", "Bank N" or "N banks" */
+{
+    uint32_t n = bank_count();
+    if (!bank_sel) {
+        const char *s = "All channels";
+        while ((*out++ = *s++) != 0)
+            ;
+        return;
+    }
+    if (n == 1u) {
+        bank_name(out, bank_first());
+        return;
+    }
+    {
+        uint32_t r = 0, q = udiv(n, 10, &r);
+        if (q) {
+            out[0] = (char)('0' + q);
+            out[1] = (char)('0' + r);
+            out += 2;
+        } else
+            *out++ = (char)('0' + r);
+    }
+    out[0] = ' '; out[1] = 'b'; out[2] = 'a'; out[3] = 'n'; out[4] = 'k'; out[5] = 's'; out[6] = 0;
+}
+static void bank_save(void)
+{
+    of_put(BANK_WORD, bank_sel);
+}
+static void bank_cycle_step(uint32_t up)             /* Home knob: the next single bank, or All */
+{
+    uint32_t b = bank_sel && !(bank_sel & (bank_sel - 1u)) ? bank_first() : 0u;
+    if (up)
+        b = b ? (b < BANK_N ? b + 1u : 0u) : 1u;
+    else
+        b = b ? b - 1u : BANK_N;
+    bank_sel = b ? 1u << (b - 1u) : 0u;
+}
+static void home_draw(void);
 static void on_key(uint32_t k);
 static void apps_launch(uint32_t i);
 static void rev_toggle(void);
 /* What a key can be given to do (8.5, Studio): 1 to 63 an app (as apps_launch numbers them), 40 hex + a key: as if
-   that key were pressed, 80 lock, 81 reverse, 82 offset screen, 83 monitor, 84 next zone,
+   that key were pressed, 80 lock, 81 reverse, 82 offset screen, 83 monitor, 84 next bank,
    87 channels <-> VFO (9.0e). */
 static void set_mode(uint32_t m);
 static void side_act(uint32_t a)
@@ -2893,7 +2965,7 @@ static void side_act(uint32_t a)
         mon ^= 1u;
         draw_status();
     } else if (a == 0x84u)
-        zone_step();
+        bank_step();
     else if (a == 0x87u) {                       /* 9.0e: channels <-> VFO (out of FM broadcast: back to where it was) */
         scanning = 0;
         set_mode(mode == M_FM ? before_fm : mode == M_CH ? M_VFO : M_CH);
@@ -2908,7 +2980,7 @@ static void move(uint32_t up);
 static void scan_list_build(void)
 {
     uint32_t woke = chx_n ? xf_wake() : 0u;        /* keep the memory chip awake for the whole list */
-    for (uint32_t i = 0; i < NCHAN; i++) {         /* empty places and other zones: bump() skips them */
+    for (uint32_t i = 0; i < NCHAN; i++) {         /* empty places, other banks: bump() skips them */
         uint8_t m = (uint8_t)(1u << (i & 7u));
         if (scan_pass(i))
             sc_ok[i >> 3] &= (uint8_t)~m;
@@ -2917,6 +2989,13 @@ static void scan_list_build(void)
     }
     if (woke)
         hw_release();
+}
+static uint32_t scan_list_any(void)
+{
+    for (uint32_t i = 0; i < NCHAN; i++)
+        if (sc_ok[i >> 3] & (1u << (i & 7u)))
+            return 1;
+    return 0;
 }
 /* A plain FM channel needs only the frequency, the band words, the RX path and the squelch registers;
    a channel with its own mode, tone, code or AM needs the whole receive set-up. */
@@ -2942,9 +3021,20 @@ static void scan_tune(void)
 
 static void scan_start(void)                       /* 9.1: a scan from a key or from the apps screen */
 {
-    if (mode == M_CH)
+    if (mode == M_CH) {
         scan_list_build();
-    scanning = 1;
+        if (!scan_list_any()) {
+            note("No channels to scan");
+            return;
+        }
+        scanning = 1;
+        if (!(sc_ok[ch >> 3] & (1u << (ch & 7u)))) {   /* start in the selected banks, not on a channel outside them */
+            bump(1);
+            retune();
+            draw_status();
+        }
+    } else
+        scanning = 1;
     scan_hold = scan_wait = 0;
     scan_sig = 0;
     draw_name();                                   /* 9.2: the screen says SCANNING (scan_word) until a signal */
@@ -2958,7 +3048,7 @@ static void bump(uint32_t up)
         do {
             ch = up ? (ch + 1 < NCHAN ? ch + 1 : 0) : (ch ? ch - 1 : NCHAN - 1);
             if (ch_hide(ch) == 0u && (scanning == 0u || (sc_ok[ch >> 3] & (1u << (ch & 7u)))))
-                break;                         /* a scan follows its list; otherwise over empty places and other zones */
+                break;                         /* a scan follows its list; otherwise over empty places */
         } while (--tries);
     }
     else if (mode == M_VFO) {
@@ -2988,12 +3078,20 @@ static void move(uint32_t up)
     if (mode == M_CH)
         draw_status();
 }
-static void zone_step(void)                         /* 8.5: on to the next zone, and say which */
+static void bank_step(void)                         /* Studio key 84: on to the next bank, and say which */
 {
-    zone_set(1);
-    if (mode == M_CH && ch_hide(ch))
-        move(1);
-    note(zone_name(zone));
+    char b[BANK_TXT];
+    bank_cycle_step(1);
+    bank_save();
+    if (scanning && mode == M_CH) {
+        scan_list_build();
+        if (!scan_list_any())
+            scanning = 0;
+    }
+    bank_note(b);
+    if (!in_menu)
+        home_draw();
+    note(b);
 }
 
 static void set_mode(uint32_t m)
@@ -3045,10 +3143,10 @@ static void set_pack(uint16_t *w)
     w[4] = (uint16_t)((other.ch & 0xFFu) | (at_off << 13) | (wide_rx << 14) | ((rxm >> 2) << 15));
     w[5] = (uint16_t)(fm | ((vrx & 31u) << 11));   /* 7.5e: the receive code rides in the spare bits */
     w[6] = (uint16_t)freq;
-    w[7] = (uint16_t)((freq >> 16) | ((uint32_t)zone << 12));
+    w[7] = (uint16_t)(freq >> 16);
     w[8] = (uint16_t)other.freq;
     w[9] = (uint16_t)((other.freq >> 16) | ((other.ch >> 8) << 12) | ((prio >> 8) << 14));
-    w[10] = (uint16_t)(tz12 | ((fmw_off ^ 1u) << 5) | ((rxm & 3u) << 6) | ((saver_off ^ 1u) << 8) | (scan_grp << 9) | (wx_on << 12) | (sq_fac << 13) | ((uint32_t)knob_zones << 14));
+    w[10] = (uint16_t)(tz12 | ((fmw_off ^ 1u) << 5) | ((rxm & 3u) << 6) | ((saver_off ^ 1u) << 8) | (scan_grp << 9) | (wx_on << 12) | (sq_fac << 13) | ((uint32_t)knob_banks << 14));
     w[11] = (uint16_t)((prio & 0xFFu) | (set_saved[11] & 0xFF00u));   /* old APRS SSID and interval bits kept */
     w[13] = set_saved[13];                         /* old APRS callsign words kept */
     w[14] = set_saved[14];
@@ -3097,7 +3195,6 @@ static void set_load(void)
         return;
     f = w[6] | ((uint32_t)(w[7] & 0xFFFu) << 16);
     of = w[8] | ((uint32_t)(w[9] & 0xFFFu) << 16);
-    zone = (uint8_t)(w[7] >> 12);
     if ((w[1] & 15u) <= 9u) sql = w[1] & 15u;
     if (((w[1] >> 4) & 15u) < NSTEPS) step_i = (w[1] >> 4) & 15u;
     uint32_t saved_theme = (w[1] >> 8) & 15u;
@@ -3105,7 +3202,7 @@ static void set_load(void)
         theme = saved_theme;
     ab = (w[1] >> 12) & 1u;
     cid = (w[2] >> 8) & 1u;
-    knob_zones = (uint8_t)((w[10] >> 14) & 1u);
+    knob_banks = (uint8_t)((w[10] >> 14) & 1u);
     dual = (w[2] >> 9) & 1u;
     big_text = (w[2] >> 12) & 1u;
     gps_keep = (w[2] >> 13) & 1u;
@@ -3427,14 +3524,14 @@ static void tool_key(uint32_t k, uint32_t back, uint32_t ok, uint32_t up, uint32
 }
 
 /* ---- menu ------------------------------------------------------------------------------------ */
-enum { MI_BT, MI_MODE, MI_DISP, MI_OFFS, MI_SQL, MI_STEP, MI_DEMOD, MI_FMW, MI_MON, MI_SIZE, MI_COLOR, MI_GPS, MI_TZ, MI_SAVER, MI_CLOSE, MI_CTCSS, MI_DCS, MI_BL, MI_SCAN, MI_DELAY, MI_RESUME, MI_SPEED, MI_SKIPS, MI_WX, MI_SQT, MI_CID, MI_WIDE, MI_AUDIO, MI_CHIP, MI_SOUND, MI_KNOB, MI_BEEP, MI_DCSI, MI_BRI, MI_SMTR, MI_BOOT, MI_COUNT };
+enum { MI_BT, MI_MODE, MI_DISP, MI_OFFS, MI_SQL, MI_STEP, MI_DEMOD, MI_FMW, MI_MON, MI_SIZE, MI_COLOR, MI_GPS, MI_TZ, MI_SAVER, MI_CLOSE, MI_CTCSS, MI_DCS, MI_BL, MI_SCAN, MI_BANKS, MI_DELAY, MI_RESUME, MI_SPEED, MI_SKIPS, MI_WX, MI_SQT, MI_CID, MI_WIDE, MI_AUDIO, MI_CHIP, MI_SOUND, MI_KNOB, MI_BEEP, MI_DCSI, MI_BRI, MI_SMTR, MI_BOOT, MI_COUNT };
 #define MI_N ((stu_fl & 0x7Fu) ? (uint32_t)MI_COUNT : (uint32_t)MI_BOOT)   /* 8.5e: Start-up shows only while there is a Studio screen to remove */
 #define MENU_ROWS 5u
 #define MENU_Y 56u
 #define MENU_H 48u
 static void draw_icon(uint32_t i, uint32_t x, uint32_t y, uint32_t fg, uint32_t bg);
 static void set_mode(uint32_t m);
-static uint32_t bt_sub, bt_si;                     /* the Bluetooth page of Settings is up; its row */
+static uint32_t bt_sub, bt_si, bn_top;             /* a Settings subpage (1 Bluetooth, 2/3 CTCSS/DCS, 4 Banks) is up; its row */
 
 /* a row's value, right-aligned to `right`, never over the label (which ends before `left`): smaller, then cut */
 static void row_val(uint32_t left, uint32_t right, uint32_t y, const char *v, uint32_t fg, uint32_t bg)
@@ -3497,10 +3594,10 @@ static void menu_paint(uint32_t g, uint32_t ic, uint32_t my, uint32_t lx1, uint3
 
 static void menu_row(uint32_t i)
 {
-    static const char *const label[MI_COUNT] = { "Bluetooth", "Mode", "Display", "Offset", "Squelch", "Step", "Modulation", "FM watch", "Monitor", "Size", "Colour", "GPS", "Zone", "Saver", "Prio", "CTCSS", "DCS", "Light", "Scan", "Delay", "Resume", "Speed", "Skips", "WX alert", "Sq", "Caller ID", "Wide RX", "Audio", "Chip", "Sound", "Top knob", "Beep", "DCS inv", "Brightness", "S-meter", "Start-up" };
+    static const char *const label[MI_COUNT] = { "Bluetooth", "Mode", "Display", "Offset", "Squelch", "Step", "Modulation", "FM watch", "Monitor", "Size", "Colour", "GPS", "Zone", "Saver", "Prio", "CTCSS", "DCS", "Light", "Scan", "Banks", "Delay", "Resume", "Speed", "Skips", "WX alert", "Sq", "Caller ID", "Wide RX", "Audio", "Chip", "Sound", "Top knob", "Beep", "DCS inv", "Brightness", "S-meter", "Start-up" };
     static const char *const color[] = { "Cyan", "Green", "Yellow", "White", "Blue", "Studio", "AU Light" };
-    static const uint16_t ico[MI_COUNT] = { C_BLUE, C_BLUE, C_CYAN, C_ORNG, C_BLUE, C_GREEN, C_RED, C_BLUE, C_DIM, C_PURP, C_ORNG, C_BLUE, C_GREEN, C_GREEN, C_RED, C_PURP, C_PURP, C_PURP, C_GREEN, C_GREEN, C_GREEN, C_CYAN, C_DIM, C_RED, C_BLUE, C_ORNG, C_CYAN, C_RED, C_CYAN, C_GREEN, C_BLUE, C_GREEN, C_PURP, C_YEL, C_YEL, C_PURP };
-    static const uint8_t glyph[MI_COUNT] = { 0, 0, 5, 5, 1, 5, 6, 6, 3, 5, 14, 7, 2, 13, 10, 12, 12, 13, 5, 5, 5, 5, 10, 6, 1, 0, 6, 0, 6, 11, 5, 11, 12, 13, 5, 0 };   /* 9.2: the four game marks are gone from the icon set */
+    static const uint16_t ico[MI_COUNT] = { C_BLUE, C_BLUE, C_CYAN, C_ORNG, C_BLUE, C_GREEN, C_RED, C_BLUE, C_DIM, C_PURP, C_ORNG, C_BLUE, C_GREEN, C_GREEN, C_RED, C_PURP, C_PURP, C_PURP, C_GREEN, C_CYAN, C_GREEN, C_GREEN, C_CYAN, C_DIM, C_RED, C_BLUE, C_ORNG, C_CYAN, C_RED, C_CYAN, C_GREEN, C_BLUE, C_GREEN, C_PURP, C_YEL, C_YEL, C_PURP };
+    static const uint8_t glyph[MI_COUNT] = { 0, 0, 5, 5, 1, 5, 6, 6, 3, 5, 14, 7, 2, 13, 10, 12, 12, 13, 5, 5, 5, 5, 5, 10, 6, 1, 0, 6, 0, 6, 11, 5, 11, 12, 13, 5, 0 };   /* 9.2: the four game marks are gone from the icon set */
     uint32_t sel = i == menu_i, bg = sel ? C_SELR : C_TILE, n = 0;
     const char *v = "";
     char num[10] = { 0 };
@@ -3556,6 +3653,20 @@ static void menu_row(uint32_t i)
     }
     case MI_SAVER: v = saver_off ? "Off" : "On"; break;
     case MI_SCAN: { static const char *const gn[5] = { "All", "Ham", "GMRS", "Air", "Other" }; v = gn[scan_grp]; break; }
+    case MI_BANKS:
+        if (!bank_sel)
+            v = "All";
+        else if (bank_count() == 1u) {
+            bank_name(num, bank_first());
+            v = num;
+        } else {
+            uint32_t n = bank_count(), r = 0, q = udiv(n, 10, &r);
+            num[0] = (char)('0' + q);
+            num[1] = (char)('0' + r);
+            num[2] = ' '; num[3] = 'b'; num[4] = 'a'; num[5] = 'n'; num[6] = 'k'; num[7] = 's'; num[8] = 0;
+            v = q ? num : num + 1;
+        }
+        break;
     case MI_DELAY: { static const char *const dn[6] = { "Off", "1 s", "2 s", "3 s", "4 s", "5 s" }; v = dn[scan_delay]; break; }
     case MI_RESUME: { static const char *const rn[3] = { "Normal", "Carrier", "Time" }; v = rn[scan_resume]; break; }
     case MI_SPEED: v = scan_fast ? "Fast" : "Normal"; break;
@@ -3580,7 +3691,7 @@ static void menu_row(uint32_t i)
     case MI_DCSI:  v = dcs_inv ? "Invert" : "Normal"; break;   /* 9.0b: both ways (receive too) */
     case MI_WIDE:  v = wide_rx ? "On" : "Off"; break;
     case MI_CHIP:  v = !chip_id19 ? "Auto 4829" : chip_set ? "As in 8.4" : "Auto 4819"; break;
-    case MI_KNOB: v = knob_zones ? "Zones" : "Channels"; break;
+    case MI_KNOB: v = knob_banks ? "Banks" : "Channels"; break;
     case MI_BRI:   { uint32_t r, p = BRI_PCT, t = udiv(p, 10, &r), k = 0;
                      if (p >= 100u) { v = "100%"; break; }
                      if (t) num[k++] = (char)('0' + t);
@@ -3729,6 +3840,36 @@ static void tn_page_draw(void)
     text_c(&F_S8, 290, mode == M_CH ? "VFO only" : "back: Settings", C_DIM, C_BG);
 }
 
+/* Settings > Banks (10.4scan): choose the banks the scan visits. Up/Down picks a bank, OK/P1/P2 turns it
+   on or off, # turns all off (scan all channels). The mask is kept in the offsets page, BANK_WORD. */
+#define BN_ROWS 5u
+static void bn_prow(uint32_t i)
+{
+    uint32_t b = bn_top + i, sel = i == bt_si, bg = sel ? C_SELR : C_TILE, y = 46u + i * 40u;
+    char nm[10];
+    bank_name(nm, b + 1u);
+    rcard(20, y, 200, 36, bg);
+    if (i + 1u < BN_ROWS && bn_top + i + 1u < BANK_N)
+        lcd_rect(30, y + 39u, 180, 1, C_SEG);
+    text(&F_MED, 32, y + 7u, nm, C_TEXT, bg);
+    row_val(112, 198, y + 7u, (bank_sel >> b) & 1u ? "On" : "Off", C_TEXT, bg);
+    if (sel)
+        text(&F_MED, 202, y + 7u, ">", C_DIM, bg);
+}
+static void bn_page_draw(void)
+{
+    char st[BANK_TXT];
+    lcd_clear();
+    status_top(0);
+    text_c(&F_MED, 26, "Scan banks", C_TEXT, C_BG);
+    for (uint32_t i = 0; i < BN_ROWS && bn_top + i < BANK_N; i++)
+        bn_prow(i);
+    bank_note(st);
+    text_c(&F_S8, 252, "OK/P1/P2: on/off  #: all off", C_DIM, C_BG);
+    text_c(&F_S8, 269, "Up/Down: pick a bank", C_DIM, C_BG);
+    text_c(&F_S8, 286, "back: Settings", C_DIM, C_BG);
+    text_c(&F_S8, 303, st, bank_sel ? C_GREEN : C_DIM, C_BG);
+}
 /* The bottom line of Settings: the version, or a note while the Caller ID row is selected and on.
    Caller ID uses the radio chip's FSK modem, so DTMF digits are not decoded while it is on. */
 static void menu_foot(void)                        /* the line is painted around its text, not under it (no flicker) */
@@ -3748,7 +3889,9 @@ static void menu_draw(void)
     if (menu_i >= MI_N)                            /* 8.5e: a row that is not shown now */
         menu_i = MI_N - 1u;
     if (bt_sub) {
-        if (bt_sub > 1u)
+        if (bt_sub == 4u)
+            bn_page_draw();
+        else if (bt_sub > 1u)
             tn_page_draw();
         else
             bt_page_draw();
@@ -3882,6 +4025,11 @@ static void menu_change(uint32_t more)
     case MI_SCAN:
         scan_grp = more ? (scan_grp < 4u ? scan_grp + 1u : 0) : (scan_grp ? scan_grp - 1u : 4u);
         break;
+    case MI_BANKS:                                 /* its own page */
+        bt_sub = 4u;
+        bt_si = bn_top = 0;
+        bn_page_draw();
+        return;
     case MI_DELAY:
         scan_delay = more ? (scan_delay < 5u ? scan_delay + 1u : 0) : (scan_delay ? scan_delay - 1u : 5u);
         break;
@@ -3926,7 +4074,7 @@ static void menu_change(uint32_t more)
             freq = 14652000u;                      /* back inside the normal range: 146.520 */
         break;
     case MI_KNOB:
-        knob_zones ^= 1u;
+        knob_banks ^= 1u;
         break;
     case MI_BOOT:                                  /* 8.5e: back to the WaveX start-up screen: Studio's block on the
                                                       memory chip is wiped (picture flag, call sign line, colours,
@@ -5150,7 +5298,10 @@ static void draw_gps_home(void)
         ln_str(22, b);
     }
     ln[big_text ? 21 : 28] = 0;
-    text(&F_SML, 4, 296, ln, C_DIM, C_BG);
+    if (bank_sel)
+        text(&F_S8, 4, 303, ln, C_DIM, C_BG);
+    else
+        text(&F_SML, 4, 296, ln, C_DIM, C_BG);
 }
 
 /* Compass view: a dial with north at the top and an arrow along the direction of travel. A GPS
@@ -7454,6 +7605,39 @@ static void tn_type(uint32_t *p, uint32_t k, uint32_t dcs)
     } else if (tt_n >= (dcs ? 3u : 4u))
         tt_v = tt_n = 0;
 }
+static void bn_sub_key(uint32_t k)
+{
+    if (k == K_UP || k == K_DOWN) {
+        bt_si = k == K_DOWN ? (bt_si + 1u < BANK_N ? bt_si + 1u : 0u) : (bt_si ? bt_si - 1u : BANK_N - 1u);
+        if (bt_si < bn_top)
+            bn_top = bt_si;
+        else if (bt_si >= bn_top + BN_ROWS)
+            bn_top = bt_si - (BN_ROWS - 1u);
+        bn_page_draw();
+        return;
+    }
+    if (k == K_BACK) {
+        bt_sub = 0;
+        menu_draw();
+        return;
+    }
+    if (k == K_HASH) {
+        if (!bank_sel)
+            return;
+        bank_sel = 0;
+    } else if (k == K_OK || k == K_P1 || k == K_P2) {
+        bank_sel ^= 1u << bt_si;
+        bank_sel &= BANK_MASK;
+    } else
+        return;
+    bank_save();
+    if (scanning && mode == M_CH) {
+        scan_list_build();
+        if (!scan_list_any())
+            scanning = 0;
+    }
+    bn_page_draw();
+}
 static void tn_sub_key(uint32_t k)
 {
     uint32_t old = bt_si, dcs = bt_sub == 3u, *p = &vrx;
@@ -8244,12 +8428,12 @@ static uint32_t xf_wake(void)                       /* 1 if this call woke the m
 
 /* 8.4: the channel list in the memory chip (see CHX_BASE) */
 static void xw_copy(uint32_t to);
-static uint32_t ch_mkkey(const Chan *c)             /* 12 bits of the frequency, the zone above them; 0: an empty place */
+static uint32_t ch_mkkey(const Chan *c)             /* 12 bits of the frequency; 0: an empty place */
 {
     uint32_t r, k;
     if (!c->f || c->f == 0xFFFFFFFFu)
         return 0;
-    k = (udiv(c->f, 125, &r) & 0xFFFu) | ((c->zone & 15u) << 12);
+    k = udiv(c->f, 125, &r) & 0xFFFu;
     return k ? k : 1u;
 }
 static void chx_init(void)
@@ -8662,7 +8846,7 @@ static void xw_copy(uint32_t to)                    /* the spare sector into its
 static void xw(uint32_t addr, const uint8_t *d, uint32_t n)   /* n bytes at addr; they may run on into the next sector */
 {
     uint32_t woke;
-    if (addr < CHX_BASE || addr + n > ZON_BASE)    /* only ever the channel list */
+    if (addr < CHX_BASE || addr + n > CHX_END)     /* only ever the channel list */
         return;
     woke = xf_wake();
     while (n) {
@@ -8714,8 +8898,8 @@ static void ch_edit(uint32_t i, uint32_t off, const void *d, uint32_t n)
 }
 
 /* The channel menu: hold the top side key (9.0e; the lower one before). Find a channel by typing its name on the keys (2 = A, B or C, as on
-   a telephone), save the VFO as a new channel, rename, put the channel in a zone, delete it, choose the zone shown. */
-static uint8_t cm_i, cm_st, cm_n, cm_tap, cm_sure, cm_z, cm_hits, cm_sel, cm_123;
+   a telephone), save the VFO as a new channel, rename, put the channel in a scan bank, delete it. */
+static uint8_t cm_i, cm_st, cm_n, cm_tap, cm_sure, cm_bank, cm_hits, cm_sel, cm_123;
 static uint32_t cm_at;
 #define CM_T ((char *)0x20003300u)                  /* the name being typed, or the keys of a search */
 #define CM_HIT ((uint16_t *)0x20003310u)            /* up to 6 channels found */
@@ -8751,15 +8935,18 @@ static void cm_find(void)
 }
 static void cm_draw(void)
 {
-    static const char *const nm[5] = { "Find channel", "Rename", "Its zone", "Delete", "Show zone" };
+    static const char *const nm[4] = { "Find channel", "Rename", "Its bank", "Delete" };
     tool_bar(cm_st == 3u ? "FIND" : cm_st ? "NAME" : "CHANNELS");
     if (!cm_st) {
-        for (uint32_t i = 0; i < 5u; i++) {
-            uint32_t y = 36u + i * 54u, bg = i == cm_i ? C_BLUE : C_TILE, live = mode == M_CH || !(i == 2u || i == 3u);
+        for (uint32_t i = 0; i < 4u; i++) {
+            uint32_t y = 48u + i * 62u, bg = i == cm_i ? C_BLUE : C_TILE, live = mode == M_CH || i != 3u;
+            char b[12];
             rcard(16, y, 208, 48, bg);
             text(&F_MED, 26, y + 3u, i == 1u && mode != M_CH ? "Save as channel" : i == 3u && cm_sure ? "Sure? OK again" : nm[i], live ? C_TEXT : C_DIM, bg);
-            if (i == 4u || (i == 2u && live))
-                text(&F_S8, 26, y + 27u, zone_name(i == 2u ? cm_z : zone), C_TEXT, bg);
+            if (i == 2u && live) {
+                bank_name(b, cm_bank);
+                text(&F_S8, 26, y + 27u, b, C_TEXT, bg);
+            }
         }
         return;
     }
@@ -8796,7 +8983,7 @@ static void cm_open(void)
         return;
     in_menu = SCR_CHM;
     cm_i = cm_st = cm_sure = 0;
-    cm_z = (uint8_t)(mode == M_CH ? ch_key(ch) >> 12 : 0);
+    cm_bank = mode == M_CH ? CH(ch).bank : (uint8_t)bank_first();
     cm_draw();
 }
 static void cm_name(void)                           /* straight to the name of a new channel (after copying a radio) */
@@ -8835,7 +9022,7 @@ static void cm_save(void)                           /* the name is typed: a new 
             c.flags |= CH_XT | CH_RXD, c.dcs = (uint16_t)rd;
     }
     c.num = (uint16_t)(i < NCHAN ? CH(i).num : i ? CH(i - 1u).num + 1u : 1u);
-    c.zone = zone;
+    c.bank = cm_bank;
     c.mp = 0;
     if (!cm_n) {                                   /* no name typed: the frequency */
         ln_clear(8);
@@ -8857,12 +9044,12 @@ static void cm_key(uint32_t k)
     uint32_t d = k < 20u ? digit_of[k] : 0xFFu;
     if (!cm_st) {
         if (k == K_BACK) {
-            if (mode == M_CH && cm_z != (ch_key(ch) >> 12))
-                ch_edit(ch, 26, &cm_z, 1);
+            if (mode == M_CH && cm_bank != CH(ch).bank)
+                ch_edit(ch, 26, &cm_bank, 1);
         } else if (k == K_UP || k == K_DOWN) {
             do
-                cm_i = (uint8_t)(k == K_DOWN ? (cm_i < 4u ? cm_i + 1u : 0) : (cm_i ? cm_i - 1u : 4u));
-            while (mode != M_CH && (cm_i == 2u || cm_i == 3u));
+                cm_i = (uint8_t)(k == K_DOWN ? (cm_i < 3u ? cm_i + 1u : 0) : (cm_i ? cm_i - 1u : 3u));
+            while (mode != M_CH && cm_i == 3u);
             cm_sure = 0;
             cm_draw();
             return;
@@ -8878,9 +9065,7 @@ static void cm_key(uint32_t k)
                         CM_T[cm_n] = q[cm_n];
                 cm_tap = 0xFF;
             } else if (cm_i == 2u)
-                cm_z = (uint8_t)(k == K_P1 ? (cm_z ? cm_z - 1u : 15u) : (cm_z < 15u ? cm_z + 1u : 0));
-            else if (cm_i == 4u)
-                zone_set(k != K_P1);
+                cm_bank = (uint8_t)(k == K_P1 ? (cm_bank ? cm_bank - 1u : BANK_N) : (cm_bank < BANK_N ? cm_bank + 1u : 0));
             else if (!cm_sure)
                 cm_sure = 1;
             else {
@@ -8918,8 +9103,6 @@ static void cm_key(uint32_t k)
         else if (k == K_OK && cm_hits) {
             ch = CM_HIT[cm_sel];
             mode = M_CH;
-            if (ch_hide(ch))
-                zone = 0;                          /* found outside the zone shown: show them all */
             k = K_BACK;
         }
         if (k != K_BACK) {
@@ -8927,6 +9110,8 @@ static void cm_key(uint32_t k)
             return;
         }
     } else if (k == K_OK) {
+        if (cm_st == 1u && mode == M_CH && cm_bank != CH(ch).bank)
+            ch_edit(ch, 26, &cm_bank, 1);
         cm_save();
     } else if (k == K_STAR) {                      /* letters or digits */
         cm_123 ^= 1u;
@@ -8951,7 +9136,7 @@ static void cm_key(uint32_t k)
         return;
     } else
         return;
-    if (ch_hide(ch))                               /* deleted, or moved out of the zone shown */
+    if (ch_hide(ch))                               /* the current channel was deleted */
         bump(1);
     in_menu = SCR_HOME;
     retune();
@@ -9065,6 +9250,10 @@ static void on_key(uint32_t k)
         return;
     }
     if (in_menu) {
+        if (bt_sub == 4u) {
+            bn_sub_key(k);
+            return;
+        }
         if (bt_sub > 1u) {
             tn_sub_key(k);
             return;
@@ -9705,6 +9894,8 @@ void main_c(void)
             snd_pref = (uint8_t)pg[SND_WORD];
         if (pg[511] == OF_MAGIC && pg[LOCK_WORD] == 1u)
             klock = 1;
+        if (pg[511] == OF_MAGIC && pg[BANK_WORD] != 0xFFFFu)
+            bank_sel = pg[BANK_WORD] & BANK_MASK;
         if (pg[511] != OF_MAGIC || pg[SQT_WORD] != 1u) {   /* 9.0: once per radio: the Factory squelch (Settings > Sq), as a
                                                       new radio starts; 8.5 to 8.5f came up on Classic, where plain noise
                                                       reads S7 and can hold the squelch open at level 3 */
@@ -9797,22 +9988,30 @@ void main_c(void)
             else if (in_menu > SCR_MENU)
                 on_key(n > 0 ? K_UP : K_DOWN);
             else if (in_menu) {
-                for (; n > 0; n--)
-                    menu_move(1);
-                for (; n < 0; n++)
-                    menu_move(0);
+                if (bt_sub) {
+                    for (int32_t k = n; k; k += k > 0 ? -1 : 1)
+                        on_key(k > 0 ? K_UP : K_DOWN);
+                } else {
+                    for (; n > 0; n--)
+                        menu_move(1);
+                    for (; n < 0; n++)
+                        menu_move(0);
+                }
             } else {
-                uint32_t kz = knob_zones && mode == M_CH, z0 = zone;
+                uint32_t kb = knob_banks && mode == M_CH;
                 scanning = 0;
-                for (int32_t k = kz ? n : 0; k; k += k > 0 ? -1 : 1)
-                    zone_set(k > 0);
-                if (kz && (zone | z0)) {           /* a zone is, or was, chosen: zones are in use */
-                    if (ch_hide(ch))
+                if (kb) {
+                    char b[BANK_TXT];
+                    for (int32_t k = n; k; k += k > 0 ? -1 : 1)
+                        bank_cycle_step(k > 0);
+                    bank_save();
+                    if (mode == M_CH && ch_hide(ch))
                         move(1);
                     else
                         draw_status();
-                    note(zone_name(zone));
-                } else {                           /* 9.0: "Top knob: Zones" with no zone in use changes channels */
+                    bank_note(b);
+                    note(b);
+                } else {
                     for (; n > 1; n--)
                         bump(1);
                     for (; n < -1; n++)

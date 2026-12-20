@@ -32,7 +32,7 @@ scanner features (from Uniden, Whistler/GRE and others) that fit this radio.
   COMPASS, RANGE, COUNTER, CLOSE (Close Call), CLOCK, TOOLS, plus PAGER when
   built with `WX_PAGER=1`. The old TEXT, DTMF, HUNT, APRS, SMETER and WAYPT
   slots are empty.
-- Channels (up to 1000 with zones), VFO, sides A and B, dual watch, priority
+- Channels (up to 1000 with 15 scan banks), VFO, sides A and B, dual watch, priority
   channel, skip list, scan groups (All, Ham, GMRS, Air, Other), scan delay
   (Off, 1-5 s; default 3 s), scan resume (Normal, Carrier, Time), temporary
   lockout during a channel scan (P1; RAM only, cleared at power off or by
@@ -114,7 +114,8 @@ scanner features (from Uniden, Whistler/GRE and others) that fit this radio.
     Settings > Skips OK (which also clears the permanent skip marks). Back
     still marks a channel permanently. Settings > Skips counts both kinds; the
     info line shows `skip` or `lock`. The priority channel is sampled only if
-    it is in the scan list (not skipped, locked out or outside the group).
+    it is in the scan list (not skipped, locked out, outside the group or
+    outside the selected scan banks).
     Old save records load with Delay 3 s and Resume Normal.
 11. **Close Call app (CLOSE).** New grid app that reuses the COUNTER code and
     the chip's own frequency scan (`0x32` on/off, `0x0D`/`0x0E` in 10 Hz steps,
@@ -197,6 +198,35 @@ scanner features (from Uniden, Whistler/GRE and others) that fit this radio.
     at the new look rate. A visit in Fast lasts half as long, so a weak signal
     that appears late in the visit has less time; Normal stays the safe
     default.
+15. **Scan banks replace zones (10.4scan).** Each channel can be in one of 15
+    scan banks, kept in the same channel byte as the old zone (offset 26), so
+    old zones 1-15 map straight to banks 1-15. Zone names and the zone write
+    on the website are removed; the time zone setting (`Settings > Zone`)
+    stays. **Settings > Banks** opens a page with the 15 banks: Up/Down picks
+    a bank, OK/P1/P2 turns it on or off, `#` turns all off (scan every
+    channel), Back returns to Settings. The 15-bit mask (`bank_sel`, 0 = all
+    channels) is saved in offsets page word 259 (`BANK_WORD`) and read at
+    start-up. `scan_pass` skips channels with no bank or outside the selected
+    mask; Up/Down still step through all non-empty channels.     The home screen
+    shows the selected banks as a bottom strip of small numbered badges
+    (10 px high, above the GPS line, which moves to y=303 in the small font
+    when a bank is selected). Pressing scan when no allowed channel is in the
+    selected banks shows `No channels to scan` and stays off; otherwise the
+    scan starts on a channel inside the selected banks; a Studio bank change
+    rebuilds a running scan list and stops a scan with no channels. The channel menu has **Its bank** (None or
+    Bank 1-15; P1 previous, P2 next, saved when you leave) in place of Its
+    zone and Show zone; a new saved channel starts in the lowest selected
+    bank, or None. Settings > Top knob > Channels/Banks steps the knob
+    through single banks (All, 1..15; old saved bit loads as Banks); Studio
+    action `0x84` selects the next bank. Old save-record zone bits in `w[7]`
+    are ignored (and written as 0); Settings > Banks adds one row after Scan
+    (`MI_BANKS`, 37 rows total). Website `radio.html` has a Bank column (1-15,
+    blank for none), accepts an old `Zone` column in CHIRP CSV, exports `Bank`
+    and no longer writes zone names to `ZON_BASE`. The flasher page reads a
+    `Bank` or `Zone` column from its CHIRP CSV into the same channel byte.
+    No radio hardware test yet: check the Banks page, persisted mask across
+    power off, home badges, top-knob cycling, Its bank, and scanning with one,
+    several and no banks selected.
 
 ### Known limits and remaining findings (not changed)
 
@@ -228,8 +258,8 @@ scanner features (from Uniden, Whistler/GRE and others) that fit this radio.
 - **No hardware verification yet.** The scanner image compiles and the
   flasher page embeds it (CRC-16 checked), but it has not been run on a
   radio. The receive path is inherited from the main firmware.
-- **Flash headroom:** single image 98,708 bytes (24,172 free of the 120 KB
-  limit); with `WX_PAGER=1` 102,568 bytes (20,312 free). Space exists for one
+- **Flash headroom:** single image 100,056 bytes (22,824 free of the 120 KB
+  limit); with `WX_PAGER=1` 104,252 bytes (18,628 free). Space exists for one
   or two small scan features, not for large tables.
 
 ### Efficiency notes for a scanner
@@ -275,7 +305,7 @@ scanner features (from Uniden, Whistler/GRE and others) that fit this radio.
 | **Priority scan / priority watch** | Sample a priority channel while scanning or listening. | Good: dual watch and a `prio` setting already exist. While scanning, insert the priority channel every N steps; optionally use the second side as a priority receiver. |
 | **Scan delay / resume modes** | Wait 2 s after a signal drops; resume on carrier, tone or search. | **Added (10.4scan):** Settings > Delay (Off, 1-5 s; default 3 s) and Settings > Resume (Normal, Carrier, Time). Small code, uses existing squelch/tone checks. |
 | **Temporary lockout** | Skip a channel during this scan session only; it returns on power cycle. | **Added (10.4scan):** P1 during a channel scan locks the channel out until power off (RAM bitmask, all 1000 channels in 125 bytes); Settings > Skips counts and clears lockouts with the permanent skips. Back stays permanent. |
-| **Scan lists / banks** | Select named lists or banks (e.g. Bank 1..10) to scan instead of one category. | Good: zones already exist. Add bank membership or "scan only this zone/list" with a quick bank toggle screen; website can set the list. |
+| **Scan lists / banks** | Select named lists or banks (e.g. Bank 1..10) to scan instead of one category. | **Added (10.4scan):** scan banks replace zones. Each channel has one of 15 banks; Settings > Banks turns banks on/off (persisted 15-bit mask in offsets word 259, 0 = all channels), the scan visits only selected banks, the home screen shows the selected banks as numbered badges, Top knob > Banks cycles single banks, and the website editor/flasher use a Bank column. Old zones map to banks 1-15; zone names are removed. |
 | **Per-channel delay / beep alert** | Channel alert beep and flash when a channel opens. | Good: 1 flag bit + a short beep (`beep_m`) and screen flash. Useful for priority/emergency channels. |
 | **Alert / tone-out** | Detect two-tone, DTMF or long tones (fire/EMS paging) and alarm. | Partial: DTMF decoding exists (Caller ID mode off). Add a simple DTMF sequence match for one stored alert code; two-tone detection needs timer/ADC work on the audio path. |
 | **CTCSS/DCS code search** | Show the tone or code found on a signal; store it to the channel. | Mostly there: auto tone / auto DCS readout and the COUNTER app copy a tone. Add "store tone/code into this channel" and a persistent search mode while scanning. |
