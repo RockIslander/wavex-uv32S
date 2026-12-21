@@ -4216,15 +4216,13 @@ static void menu_change(uint32_t more)
         break;
     case MI_SPEED:
         scan_fast ^= 1u;
-        if (scanning) {                            /* keep a running Delay and carrier/tone wait in seconds */
+        if (scanning) {                            /* keep a running Delay, carrier/tone wait and post-hop settle in seconds */
             if (scan_fast) {
                 scan_hold *= 2u;
-                if (scan_car)
-                    scan_wait *= 2u;
+                scan_wait *= 2u;
             } else {
                 scan_hold >>= 1u;
-                if (scan_car)
-                    scan_wait >>= 1u;
+                scan_wait = (scan_wait + 1u) >> 1;
             }
         }
         break;
@@ -9979,7 +9977,7 @@ static void __attribute__((noinline)) listen(void)   /* 9.1: not inlined into th
             } else
                 bump(1);
             scan_tune();                           /* 9.1: frequency only when nothing else changed */
-            scan_wait = sq_fac ? 3u : 1u;          /* 9.1: the chip's own squelch needs a little longer to decide (same looks in Fast, 4 ms each) */
+            scan_wait = sq_fac ? (scan_fast ? 6u : 3u) : (scan_fast ? 2u : 1u);   /* 9.1: the chip's own squelch needs a little longer to decide. 10.4scan: the same settle time in Fast (6 looks of 4 ms, 2 with Classic): the half-time Fast visit (3 looks) missed signals on air */
         }
     }
 }

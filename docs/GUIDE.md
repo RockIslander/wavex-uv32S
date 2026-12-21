@@ -149,8 +149,8 @@ While the scan looks for a signal, the screen shows **SCANNING** in large orange
 - Settings \> Prio: the channel you are on becomes the priority channel; the scan looks at it often, but only when it is in the scan list (in the selected banks, allowed by Settings \> Scan, not skipped or locked out). Press it again to turn it off.
 - Settings \> Delay: Off, 1, 2, 3, 4 or 5 seconds (default 3 s). In Resume Normal and Carrier it is how long the scan stays after a signal drops. In Resume Time it is how long the scan stays on a signal before it moves on.
 - Settings \> Resume: **Normal** stops only when the squelch opens on its own terms (a tone or code channel stops only on a match); **Carrier** stops on any carrier, even when a tone or code does not match (the audio still follows the squelch); **Time** stays for the Delay and then moves on even if the signal goes on (with Delay Off it never holds).
-- Settings \> Speed: **Normal** is the default and keeps the 8 ms look. **Fast** looks every 4 ms, keeps the same number of looks per channel, and scans about twice as fast; real-time waits such as Delay and tone waits keep their seconds, but a weak signal that shows up late in a visit has less time.
-- TOOLS \> Diagnostics shows **HOP** (scan hops a second) and **PASS** (average main-loop pass time). Start a scan, open TOOLS \> Diagnostics, and compare runs taken with the same settings. With Fast, HOP is about double and PASS stays near the same.
+- Settings \> Speed: **Normal** is the default and keeps the 8 ms look. **Fast** looks every 4 ms and gives the chip the same squelch settle time as Normal (6 looks of 4 ms instead of 3 of 8 ms with Factory squelch, 2 instead of 1 with Classic; the carrier wait, hang, Delay and tone waits also keep their seconds). The move-on look comes one look earlier, so channels without a signal are passed a little faster (an empty Factory channel takes about 29 ms instead of 32 ms, about 1/7 more hops a second; Classic about 12.5 ms instead of 16 ms, 1/3 more), and the squelch opens sooner once a signal is there.
+- TOOLS \> Diagnostics shows **HOP** (scan hops a second) and **PASS** (average main-loop pass time). Start a scan, open TOOLS \> Diagnostics, and compare runs taken with the same settings. With Fast, HOP is a little higher and PASS stays near the same.
 
 <a id="ab"></a>
 
@@ -327,7 +327,7 @@ TOOLS \> Diagnostics opens a live, read-only page for fault reports. It refreshe
 | `6A:xxxx 51:xxxx 52:xxxx` | Detected DCS code word (`6A`, low 12 bits), tone/DCS set-up (`51`) and tone/DCS filter word (`52`: from the tone table, `0049` for DCS, `828F` for the 134.4 Hz tail). |
 | `67:xxxx 65:xxxx 63:xxxx` | Radio chip's raw reading, noise and glitch registers. |
 | `00:xxxx 10:xxxx 78:xxxx` | Chip ID (`00`), set-up check (`10`: `007A` for the 4819 Auto set-up, `0318` for 4829 or 4819 8.4; another value means the chip was reset) and squelch threshold word (`78`). |
-| `HOP 62.4/s PASS 2.08ms` | Scan hops a second (including the priority-channel look and return) and the average main-loop pass time. Measured over about one second. Green while a scan runs. With Settings \> Speed = Fast, HOP is about double and PASS stays near the same. Shows dashes if the clock timer was not found. |
+| `HOP 62.4/s PASS 2.08ms` | Scan hops a second (including the priority-channel look and return) and the average main-loop pass time. Measured over about one second. Green while a scan runs. With Settings \> Speed = Fast, HOP is a little higher (about 1/7 with Factory squelch, 1/3 with Classic) and PASS stays near the same. Shows dashes if the clock timer was not found. |
 
 <a id="settings"></a>
 
@@ -359,7 +359,7 @@ Open: <kbd>OK</kbd>, then go down to the dock at the bottom, pick SETUP (the gea
 | Banks | The scan banks the scan visits, with their names (their own page; <kbd>*</kbd> renames the bank; none on = all channels; a channel in no bank is scanned only when no bank is selected). |
 | Delay | Off, 1, 2, 3, 4 or 5 seconds (default 3 s). In Resume Normal and Carrier: how long the scan stays after a signal drops. In Resume Time: how long it stays on a signal before moving on. |
 | Resume | Normal, Carrier or Time (see [Scanning](#scan)). |
-| Speed | Normal (default; 8 ms look) or Fast (4 ms look, about twice the hop rate; weak late signals have less time). |
+| Speed | Normal (default; 8 ms look) or Fast (4 ms look; same squelch settle time as Normal, about 29 ms per empty channel instead of 32 ms). |
 | Skips | How many channels are skipped (Back) or locked out (P1). <kbd>OK</kbd> puts them all back and clears the temporary lockouts. |
 | WX alert | On: listens now and then for the 1050 Hz alert tone on the strongest NOAA weather channel. When it hears the tone, it chimes, shows WEATHER ALERT, opens the squelch and goes there; any key returns to what you were tuned to. |
 | Sq | The kind of squelch: Factory (as the stock radio) or Classic (signal strength only). |
@@ -449,7 +449,7 @@ Channels left out with <kbd>Back</kbd> stay out, and channels locked out with <k
 <details>
 <summary>The scan does not stop on a channel</summary>
 
-Check Settings \> Resume and Settings \> Delay. With Resume Normal, the scan stops only when the squelch opens on its own terms, and a tone or code channel stops only on a match: check the channel's tone or code, Settings \> CTCSS \> Ch squelch and Settings \> DCS \> Ch squelch. Resume Carrier stops on any carrier. Resume Time moves on after the Delay; with Delay Off it never holds. With Resume Normal or Time, a channel that is not held waits a little while it checks the squelch and tone. Settings \> Speed = Fast gives a weak signal less time; Normal is the safe default.
+Check Settings \> Resume and Settings \> Delay. With Resume Normal, the scan stops only when the squelch opens on its own terms, and a tone or code channel stops only on a match: check the channel's tone or code, Settings \> CTCSS \> Ch squelch and Settings \> DCS \> Ch squelch. Resume Carrier stops on any carrier. Resume Time moves on after the Delay; with Delay Off it never holds. With Resume Normal or Time, a channel that is not held waits a little while it checks the squelch and tone. Settings \> Speed Fast gives the squelch the same settle time as Normal; it only passes empty channels a little faster.
 
 </details>
 

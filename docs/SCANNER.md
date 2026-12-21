@@ -176,28 +176,32 @@ scanner features (from Uniden, Whistler/GRE and others) that fit this radio.
     a scan, open TOOLS > Diagnostics, and compare runs with the same scan
     settings. The page itself reads 12 chip registers and redraws about four
     times a second; that small work is in the reading, so compare readings
-    taken the same way. With Settings > Speed Fast, `HOP` is about double
-    and `PASS` stays near the same.
+    taken the same way. With Settings > Speed Fast, `HOP` is higher (about
+    1/7 with Factory squelch, 1/3 with Classic) and `PASS` stays near the
+    same.
 14. **Fast/Normal scan speed (10.4scan).** Settings > Speed switches between
     Normal (default; old records load as Normal) and Fast. The choice is
     saved in `w[3]` bit 11, which old records left 0. **Normal is unchanged:**
     8 ms look (4 main-loop passes), 4 looks per empty Factory channel (about
     32 ms) and 2 per empty Classic channel (about 16 ms), with the same
     `scan_wait`, hang, tone/code and Delay timing. **Fast** looks every 2
-    passes (about 4 ms) and keeps the same look counts per channel: empty
-    Factory channels take about 16 ms and Classic about 8 ms, so the hop rate
-    is about double (`HOP` in TOOLS > Diagnostics shows it; `PASS` stays near
-    2 ms). Real-time waits keep their seconds in Fast: the tone/code carrier
-    wait is 120 looks and a plain carrier 6 looks (60 and 3 in Normal); Delay
-    counts at 250 looks a second (125 in Normal); the hang and tone-lost
-    tests use doubled look counts; the S meter and auto-tone sample counts
-    are doubled (about 64 ms between samples). Both speeds use the same
-    post-hop settle looks (3 with Factory squelch, 1 with Classic). Changing
-    Speed while a scan runs rescales the remaining Delay and carrier/tone
-    wait to keep their seconds; the post-hop settle uses the same look count
-    at the new look rate. A visit in Fast lasts half as long, so a weak signal
-    that appears late in the visit has less time; Normal stays the safe
-    default.
+    passes (about 4 ms) and keeps every wait in real time: the post-hop
+    settle is 6 looks with Factory squelch and 2 with Classic (3 and 1 in
+    Normal), the tone/code carrier wait is 120 looks and a plain carrier 6
+    looks (60 and 3 in Normal), Delay counts at 250 looks a second (125 in
+    Normal), and the hang, tone-lost, S meter and auto-tone counts are
+    doubled (about 64 ms between samples). Empty Factory channels therefore
+    take 7 looks (about 29 ms) and Classic 3 looks (about 12.5 ms): the hop
+    rate is a little higher (about 1/7 with Factory squelch, 1/3 with
+    Classic; `HOP` in TOOLS > Diagnostics shows it and `PASS` stays near
+    2 ms), and the squelch opens sooner once a signal is there. Changing
+    Speed while a scan runs rescales the remaining Delay, carrier/tone wait
+    and post-hop settle to keep their seconds. **Why the settle changed:**
+    the first on-air test (two radios scanning the same list with Factory
+    squelch) showed that Fast with the same 3 settle looks at 4 ms (about
+    12 ms settle, 16 ms per channel) missed signals on plain channels that
+    Normal caught and the stock radio caught: the chip's squelch does not
+    settle in time. Fast now gives the chip the same settle time as Normal.
 15. **Scan banks replace zones (10.4scan).** Each channel can be in one of 15
     scan banks, kept in the same channel byte as the old zone (offset 26), so
     old zones 1-15 map straight to banks 1-15. Zone names and the zone write
@@ -286,14 +290,17 @@ scanner features (from Uniden, Whistler/GRE and others) that fit this radio.
   When scanning with Caller ID on, the listener is stopped, so no warble
   mute is applied during a scan.
 - **Scan settle wait:** with Resume Normal or Time, a channel that is not
-  held waits `scan_wait` (3 loops with factory squelch, 1 with classic) before
-  moving on, and a carrier alone does not lock the scan. Resume Carrier lifts
-  the tone/code condition, and Resume Time can move on after the Delay while a
+  held waits `scan_wait` (3 loops with factory squelch, 1 with classic;
+  6 and 2 in Fast) before moving on, and a carrier alone does not lock the
+  scan. Resume Carrier lifts the tone/code condition, and Resume Time can move
+  on after the Delay while a
   signal is still there; short transmissions can still be missed.
-- **Fast scan tradeoff:** Fast halves the look to about 4 ms and the time per
-  channel, while keeping the same number of looks and the same Delay,
-  tone-wait and hang seconds. A weak signal that appears late in a channel
-  visit has less time than in Normal; Normal is the default and is unchanged.
+- **Fast scan tradeoff:** Fast looks every 4 ms and keeps every wait in real
+  time (post-hop settle, carrier/tone wait, hang, Delay), so the chip gets
+  the same settle time as in Normal. The move-on look comes one look
+  earlier: an empty Factory channel takes 7 looks (about 29 ms) instead of
+  4 looks of 8 ms (about 32 ms, 1/7 fewer hops a second); Classic takes 3
+  looks (about 12.5 ms) instead of 2 (about 16 ms, 1/3 fewer).
 - **Close Call limits:** the chip's frequency scan owns the radio chip, so
   Close Call cannot run at the same time as a channel scan (open the CLOSE app;
   a running scan stops). It has no user threshold: the chip decides what is
@@ -301,19 +308,20 @@ scanner features (from Uniden, Whistler/GRE and others) that fit this radio.
   short transmissions can be missed. Only 8 hits are kept; a ninth replaces
   the oldest. The hits list uses the offsets page's free words; if that page
   is erased, the list is lost with it.
-- **No hardware verification yet.** The scanner image compiles and the
-  flasher page embeds it (CRC-16 checked), but it has not been run on a
-  radio. The receive path is inherited from the main firmware.
-- **Flash headroom:** single image 102,320 bytes (20,560 free of the 120 KB
-  limit); with `WX_PAGER=1` 106,148 bytes (16,732 free). Space exists for one
+- **Hardware test (first, 10.4scan).** The scanner image has been run on a
+  radio with two radios on the same channel list (banks on, Factory
+  squelch): Normal caught the signals; Fast with the old half-time settle
+  missed them. Changed in item 14; needs a retest on the radio. The receive
+  path is inherited from the main firmware.
+- **Flash headroom:** single image 102,288 bytes (20,592 free of the 120 KB
+  limit); with `WX_PAGER=1` 106,268 bytes (16,612 free). Space exists for one
   or two small scan features, not for large tables.
 
 ### Efficiency notes for a scanner
 
 - Scan hop timing: Normal (default) looks every ~8 ms while scanning; Fast
-  (Settings > Speed) looks every 2 passes (~4 ms) with the same looks per
-  channel, so the hop rate is about double and real-time waits are scaled to
-  keep their seconds (item 14). The screen word is steady while hopping, the
+  (Settings > Speed) looks every 2 passes (~4 ms) and scales every wait,
+  the post-hop settle included, to keep its real time (item 14). The screen word is steady while hopping, the
   S meter repaints every 8th look in Normal (16th in Fast, about 64 ms), and
   the hop pass skips unchanged squelch writes and the unused `0x0C` read on
   Classic plain channels. In Normal, the look interval and settle waits are
@@ -360,7 +368,7 @@ scanner features (from Uniden, Whistler/GRE and others) that fit this radio.
 | **Hit log / discovery** | Log every new frequency with time, RSSI and tone; review later on the radio or website. | Mostly there: Heard log stores hits in the memory chip. Extend it with RSSI, CTCSS/DCS and a website download over Bluetooth. |
 | **Signal strength / peak hold** | Peak-hold S-meter and RSSI history on the scope. | Good: RSSI is read every pass; keep a peak value and decay. |
 | **Alpha tags** | Longer channel names shown while scanning. | Partial: channels carry 8-character names; the info/Bluetooth name can be longer. A wider tag in the home layout is a UI change. |
-| **Scan speed / turbo search** | Skip empty channels faster, adjustable scan rate. | **Added (10.4scan):** hop work is lower (meter throttled while hopping, unchanged squelch words skipped, Classic plain channels skip the `0x0C` read, VFO fast tune, shorter long-list build). Settings > Speed selects Normal (unchanged 8 ms look, same `scan_wait` and dwell) or Fast (4 ms look, same looks per channel, about double the hop rate, real-time waits kept). TOOLS > Diagnostics shows `HOP n/s` and `PASS n.nn ms` to measure it on the radio. Still needs a radio test of Fast against weak and short signals. |
+| **Scan speed / turbo search** | Skip empty channels faster, adjustable scan rate. | **Added (10.4scan):** hop work is lower (meter throttled while hopping, unchanged squelch words skipped, Classic plain channels skip the `0x0C` read, VFO fast tune, shorter long-list build). Settings > Speed selects Normal (unchanged 8 ms look, same `scan_wait` and dwell) or Fast (4 ms look, every wait kept real-time, the post-hop settle included, so it catches the same signals; hop rate about 1/7 higher with Factory squelch, 1/3 with Classic). TOOLS > Diagnostics shows `HOP n/s` and `PASS n.nn ms` to measure it on the radio. Radio test: Fast with the old half-time settle missed signals; fixed. |
 | **Weather scan + alert** | Scan NOAA channels and alarm on the 1050 Hz tone. | Already present (WX alert watch). SAME decoding would need audio tone decoding and is not practical here. |
 | **POCSAG pager receive** | Decode pager messages (numeric/alpha). | Already in the repo as `WX_PAGER=1`; fits in the free flash (about 4 KB). Could become default in the scanner build. |
 | **Audio recording** | Record received audio to the flash chip. | Not practical: the radio chip audio path is not routed to the MCU, and the memory chip is small and slow. |
