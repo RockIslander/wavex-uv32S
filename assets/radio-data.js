@@ -25,6 +25,7 @@
   const TOTAL_CHANNELS = 1000;
   const BANK_COUNT = 15;
   const BANK_MASK = (1 << BANK_COUNT) - 1;
+  const BANK_NAME_MAX = 8;
   const RP_MAX = 4000;
   const SAT_MAX = 16;
   const PASS_MAX = 890;
@@ -54,6 +55,12 @@
 
   function sanitizeName(value) {
     return String(value == null ? '' : value).replace(/;/g, ',').replace(/[^\x20-\x7e]/g, '').slice(0, 11);
+  }
+  function cleanBankName(value) {
+    return String(value == null ? '' : value).replace(/[^\x20-\x7e]/g, '').slice(0, BANK_NAME_MAX);
+  }
+  function sanitizeBankName(value) {
+    return cleanBankName(value).trim();
   }
   function blankChannel() {
     return { name: 'NEW', freq: 146.52, duplex: '', offset: 0, tone: '', toneVal: '', skip: 0, bank: 0,
@@ -839,9 +846,9 @@
   }
 
   root.WXData = {
-    TONES, TONE_LABELS, DCS, MODES, POWERS, MAX_CHANNELS, TOTAL_CHANNELS, BANK_COUNT, BANK_MASK, RP_MAX, SAT_MAX, PASS_MAX,
+    TONES, TONE_LABELS, DCS, MODES, POWERS, MAX_CHANNELS, TOTAL_CHANNELS, BANK_COUNT, BANK_MASK, BANK_NAME_MAX, RP_MAX, SAT_MAX, PASS_MAX,
     EXTRA_WEATHER, EXTRA_SATS, DEFAULTS,
-    parseNum, sanitizeName, blankChannel, defaultChannels, nearTone, standardToneIndex, standardDcs,
+    parseNum, sanitizeName, cleanBankName, sanitizeBankName, blankChannel, defaultChannels, nearTone, standardToneIndex, standardDcs,
     splitCsv, parseChannelCsv, channelProblems, chirpFields, channelCsv, packChannels, decodeChannelRecords, splitExtras,
     parseRepeaters, miles, packRepeaters, zipText,
     parseTle, parseTleText, observer, look, findPasses, packSatellites, usableUplink

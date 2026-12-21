@@ -235,23 +235,30 @@ scanner features (from Uniden, Whistler/GRE and others) that fit this radio.
     and no longer writes zone names to `ZON_BASE`. The flasher page reads a
     `Bank` or `Zone` column from its CHIRP CSV into the same channel byte.
     The Channels tab on `radio.html` has a **Scan banks** card: 15 tiles with
-    an on/off checkbox each (kept in the browser), **All on** / **All off**,
-    and **Edit** for a bank to list its channels with **Remove** and an
-    **Add to bank** list (a channel moves from its old bank; each channel is
-    in one bank at a time). **Send bank on/off** sends only which banks
-    are on; **Send to radio** sends the channel list and bank on/off
-    selection together; **Read from radio** reads both; **Radio tools >
+    an on/off checkbox each (kept in the browser), a bank name field (up to 8
+    characters, kept in the browser), **All on** / **All off**, and **Edit**
+    for a bank to list its channels with **Remove** and an **Add to bank**
+    list (a channel moves from its old bank; each channel is in one bank at a
+    time). **Send bank on/off** sends only which banks are on; **Send bank
+    names** sends only the names; **Send to radio** sends the channel list,
+    bank on/off selection and bank names together; **Read from radio** reads
+    all three; **Read bank names** reads only the names; **Radio tools >
     Connect and look** shows the bank on/off selection. Link protocol: `V`
-    capability bit 2 (caps 7) marks bank support; `B` takes 2 bytes low first
+    capability bit 2 marks bank on/off support and bit 3 marks bank names
+    support (the scanner build answers caps 15); `B` takes 2 bytes low first
     (bit 0 = bank 1), sets `bank_sel`, saves `BANK_WORD` and rebuilds or stops
     a running scan with no allowed channels; `R` at `81F606` with count 2
     reads the same word, and word 511 at `81F7FE` must be `OF_MAGIC` (`0x4F46`)
-    or the page reads as no banks on. Older firmware still gets channels but
-    no bank on/off selection, and the message says so.
+    or the page reads as no banks on. `N` takes 120 bytes: 15 names of 8
+    printable characters, zero padded, bank 1 first; the radio trims spaces
+    and saves words 260-319 in one page write. `R` at `81F608` with count 60
+    reads the names back when the page magic is present (otherwise the page
+    has no names). Older firmware still gets channels but no bank on/off
+    selection (no caps bit 2) or names (no caps bit 3); the message says so.
     No radio hardware test yet: check the Banks page, name entry and saved
     names across power off, persisted mask across power off, home badges with
     names and numbers, top-knob cycling, Its bank, scanning with one, several
-    and no banks selected, and the website B command and read-back.
+    and no banks selected, and the website B/N commands and read-back.
 16. **Current coordinates on the home screen (10.4scan).** While the GPS runs,
     the bottom of the home screen has two lines: speed, heading and local time
     on the first, and the current latitude and longitude in decimal degrees

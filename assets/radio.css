@@ -263,6 +263,11 @@ body.busy .radio-action { opacity: .5; pointer-events: none; }
 .bank-on input { width: 17px; height: 17px; margin: 0; accent-color: var(--blue); cursor: pointer; flex: none; }
 .bank-tile-count { color: var(--dim); font-size: 11.8px; white-space: nowrap; }
 .bank-tile.is-on .bank-tile-count { color: #b9dcff; }
+.bank-name-field { display: block; }
+.bank-name-input { width: 100%; height: 30px; border-radius: 9px; border: 1px solid var(--line); background: rgba(255, 255, 255, .05); color: var(--text); padding: 0 8px; font: 12.5px/1.2 var(--sans); outline: none; transition: border-color .15s, background .15s, box-shadow .15s; }
+.bank-name-input::placeholder { color: var(--dim2); }
+.bank-name-input:hover { background-color: rgba(255, 255, 255, .08); }
+.bank-name-input:focus { border-color: var(--blue-2); background-color: rgba(5, 8, 14, .7); box-shadow: 0 0 0 3px rgba(10, 132, 255, .16); }
 .bank-tile-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .bank-state { white-space: nowrap; }
 .bank-tile.is-on .bank-state { color: #8fd0ff !important; }

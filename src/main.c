@@ -2978,26 +2978,47 @@ static uint32_t bank_tag(char *out, uint32_t b)    /* the name, or the number: t
     out[1] = 0;
     return 1;
 }
-static void bank_name_save(uint32_t b, const char *s, uint32_t n)
+static void bank_name_words(const char *s, uint32_t n, uint32_t *val)   /* 4 half-words, low byte first;
+    printable only, no leading or trailing spaces (all spaces clears the name) */
 {
-    uint32_t idx[4], val[4], st = 0;
-    if (!b || b > BANK_N)
-        return;
+    uint32_t st = 0, m = 0;
     if (n > BANK_NLEN)
         n = BANK_NLEN;
-    while (st < n && s[st] == ' ')              /* no leading or trailing spaces; all spaces clears the name */
+    while (m < n && (uint8_t)s[m] >= 0x20u && (uint8_t)s[m] <= 0x7Eu)
+        m++;
+    n = m;
+    while (st < n && s[st] == ' ')
         st++;
     while (n > st && s[n - 1u] == ' ')
         n--;
     s += st;
-    n -= st;
+    m = n - st;
     for (uint32_t k = 0; k < 4u; k++) {
-        uint32_t lo = 2u * k < n ? (uint8_t)s[2u * k] : 0u;
-        uint32_t hi = 2u * k + 1u < n ? (uint8_t)s[2u * k + 1u] : 0u;
-        idx[k] = BANK_NAME_WORD + (b - 1u) * 4u + k;
+        uint32_t lo = 2u * k < m ? (uint8_t)s[2u * k] : 0u;
+        uint32_t hi = 2u * k + 1u < m ? (uint8_t)s[2u * k + 1u] : 0u;
         val[k] = lo | (hi << 8);
     }
+}
+static void bank_name_save(uint32_t b, const char *s, uint32_t n)
+{
+    uint32_t idx[4], val[4];
+    if (!b || b > BANK_N)
+        return;
+    bank_name_words(s, n, val);
+    for (uint32_t k = 0; k < 4u; k++)
+        idx[k] = BANK_NAME_WORD + (b - 1u) * 4u + k;
     of_write(idx, val, 4u);
+}
+static void bank_names_set(const uint8_t *d)        /* N command: 15 names, 8 characters each, bank 1 first; one page write */
+{
+    uint32_t idx[BANK_N * 4u], val[BANK_N * 4u], k = 0;
+    for (uint32_t b = 0; b < BANK_N; b++) {
+        bank_name_words((const char *)(d + b * BANK_NLEN), BANK_NLEN, &val[k]);
+        for (uint32_t j = 0; j < 4u; j++)
+            idx[k + j] = BANK_NAME_WORD + b * 4u + j;
+        k += 4u;
+    }
+    of_write(idx, val, k);
 }
 static void bank_name(char *out, uint32_t b)        /* "None", its own name or "Bank N" */
 {
@@ -6407,6 +6428,8 @@ static int32_t ser_get(uint32_t ms)
      E  erase the 4 KB sector at the address      W  write up to 256 bytes within one page, read back and compared
      T  choose the colour theme (data: 0 to 5)    Q  finish: the radio restarts if anything was changed
      B  scan banks chosen (10.4scan): 2 bytes, low first (bit 0 = bank 1; 0 = all channels); kept in BANK_WORD
+     N  scan bank names (10.4scan): 120 bytes, 15 names of 8 characters, bank 1 first, zero padded; kept in
+        BANK_NAME_WORD (words 260 to 319)
    Only 180000 to 1FFFFF can be erased or written: the lists, Studio and the boot picture. Never the factory's
    calibration, never the heard log, never the program. */
 #define SCR_SEC 0x1EE000u
@@ -6515,8 +6538,9 @@ static uint32_t lk_run(uint32_t how)                /* 0: from Tools, by cable; 
         }
         if (cmd == 'V') {
             /* 9.0: the website sends receive tones to 9.0 and later only. caps bit 0 read, bit 1 Studio,
-               10.4scan: bit 2 scan banks over the link (B command, BANK_WORD at flash word 259). */
-            static const uint8_t v[5] = { 0x06, 9, 0, 7, 0 };
+               10.4scan: bit 2 scan banks over the link (B command, BANK_WORD at flash word 259),
+               bit 3 scan bank names over the link (N command, BANK_NAME_WORD at flash words 260 to 319). */
+            static const uint8_t v[5] = { 0x06, 9, 0, 15, 0 };
             for (r = 0; r < 4u; r++)
                 put(v[r]);
             put(NCHAN); put(NCHAN >> 8); put(0); put(0);
@@ -6552,6 +6576,12 @@ static uint32_t lk_run(uint32_t how)                /* 0: from Tools, by cable; 
                     if (!scan_list_any())
                         scanning = 0;
                 }
+                ok = 1;
+            } else
+                why = 'A';
+        } else if (cmd == 'N') {                       /* 10.4scan: scan bank names, 15 x 8 characters, bank 1 first */
+            if (len == BANK_N * BANK_NLEN) {
+                bank_names_set(buf + 6);
                 ok = 1;
             } else
                 why = 'A';

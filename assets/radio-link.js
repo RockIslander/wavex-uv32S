@@ -292,7 +292,7 @@
       return null;
     }
 
-    const link = { via: io.bt ? 'bt' : 'cable', bt: !!io.bt, ver: [8, 4], caps: 0, nchan: 0, chip: 0, BASE, hasBanks: false };
+    const link = { via: io.bt ? 'bt' : 'cable', bt: !!io.bt, ver: [8, 4], caps: 0, nchan: 0, chip: 0, BASE, hasBanks: false, hasBankNames: false };
     say(io.bt ? 'Opening the link…' : 'Looking for the radio…');
     let hello = null;
     const attempts = io.bt ? 4 : 24;
@@ -336,9 +336,11 @@
       if (!link.is85) throw friendly(what + ' needs WaveX 8.5 on the radio. This one runs ' + link.ver.join('.') + '.');
     };
     link.hasBanks = !!(link.caps & 4);            // 10.4scan: B command and scan bank mask
+    link.hasBankNames = !!(link.caps & 8);        // 10.4scan update: N command and scan bank names
 
-    // Scan bank selection: offsets page word 259 (0x0801F400 + 2 * 259 = 0x0801F606; R address 0x81F606),
-    // valid only when the page magic word 511 (0x0801F7FE, OF_MAGIC 0x4F46) is present. The firmware then loads it; otherwise it scans all.
+    // Scan bank selection and names: offsets page at 0x0801F400 (R address 0x81F400). The page is valid only when
+    // word 511 (0x0801F7FE, OF_MAGIC 0x4F46) is present; otherwise the radio scans all channels and has no names.
+    // Word 259 (0x81F606) holds the 15-bit mask; words 260-319 (0x81F608, 60 bytes) hold the 15 names, 8 characters each.
     link.readBanks = async () => {
       if (!link.hasBanks) return null;
       const h = await link.read(0x81F7FE, 2);
@@ -353,6 +355,40 @@
       const m = mask & 0x7FFF;
       const reply = await frame('B', 0, new Uint8Array([m & 255, (m >> 8) & 255]), 2000);
       if (!reply) throw friendly('The radio stopped answering while saving the bank on/off selection. Try again.');
+    };
+    const D = root.WXData;                        // bank count, name length and name cleaning (radio-data.js)
+    link.needBankNames = what => {
+      link.need85(what);
+      if (!link.hasBankNames) {
+        throw friendly(what + ' over the link needs the latest scanner firmware (10.4scan with bank names). Update the radio first. This radio reports WaveX ' + link.ver.join('.') + '.');
+      }
+    };
+    link.readBankNames = async () => {
+      if (!link.hasBankNames) return null;
+      const h = await link.read(0x81F7FE, 2);
+      if ((h[0] | (h[1] << 8)) !== 0x4F46) return new Array(D.BANK_COUNT).fill('');
+      const raw = await link.read(0x81F608, D.BANK_COUNT * D.BANK_NAME_MAX);
+      const names = [];
+      for (let b = 0; b < D.BANK_COUNT; b++) {
+        let s = '';
+        for (let i = 0; i < D.BANK_NAME_MAX; i++) {
+          const c = raw[b * D.BANK_NAME_MAX + i];
+          if (c < 0x20 || c > 0x7e) break;
+          s += String.fromCharCode(c);
+        }
+        names.push(D.sanitizeBankName(s));
+      }
+      return names;
+    };
+    link.setBankNames = async names => {
+      link.needBankNames('Saving scan bank names');
+      const data = new Uint8Array(D.BANK_COUNT * D.BANK_NAME_MAX);
+      for (let b = 0; b < D.BANK_COUNT; b++) {
+        const s = D.sanitizeBankName(names && names[b]);
+        for (let i = 0; i < s.length; i++) data[b * D.BANK_NAME_MAX + i] = s.charCodeAt(i);
+      }
+      const reply = await frame('N', 0, data, 2500);
+      if (!reply) throw friendly('The radio stopped answering while saving the bank names. Try again.');
     };
 
     link.erase = async addr => {
