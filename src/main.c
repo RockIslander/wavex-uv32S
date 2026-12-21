@@ -4734,14 +4734,14 @@ static void of_write(const uint32_t *idx, const uint32_t *val, uint32_t n)   /* 
             FL_CR &= ~2u;
         }
     }
-    for (uint32_t j = 0, k = 0; ok && (blank ? k < n : j < 512u); ) {
+    for (uint32_t j = 0, k = 0; ok && (blank ? k < n : j < 512u); j++) {
         uint32_t w;
         if (blank) {
             j = idx[k];
             w = val[k];
             k++;
         } else
-            w = buf[j++];
+            w = buf[j];
         if (w == 0xFFFFu)
             continue;
         ok = fl_wait();

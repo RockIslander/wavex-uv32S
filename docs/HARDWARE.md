@@ -15,7 +15,7 @@ What WaveX knows about the radio, found by reading what the factory program does
 | `0x08000000`–`0x08000FFF` | Factory update loader. **Never written by WaveX.** |
 | `0x08001000`–`0x0801EFFF` | Program (120 KB max) |
 | `0x0801F400` | WaveX: typed repeater offsets |
-| `0x0801F800` | WaveX: GPS waypoints |
+| `0x0801F800` | WaveX: GPS waypoints (not used by the scanner build; offsets page writes from older 10.4scan test builds could leave `4F46` in its first half-word) |
 | `0x0801FC00` | WaveX: settings (32 records of 16 half-words, wear-levelled) |
 
 | RAM | Use |
@@ -73,7 +73,7 @@ Everything WaveX writes is in `0x170000`–`0x1FFFFF`, which was empty on the ra
 - `R` read (8.5): the data is the count (2 bytes, high byte first, 1 to 256). An address below `200000` reads the memory chip; `801000`–`81FFFF` reads the program and its saved pages. Answer: `06`, the bytes, their CRC-16 (high byte first).
 - `E` erases the 4 KB sector at the address. `W` writes up to 256 bytes inside one 256-byte page; the radio reads them back and compares.
 - `B` scan banks (10.4scan): data 2 bytes, low byte first; bit 0 = Bank 1, 0 = all channels. Sets the scan bank mask at once and saves it in the offsets page word 259 (`0x0801F606`); `R` at `81F606` with count 2 reads it back when word 511 at `81F7FE` holds the page magic `4F46` (otherwise the radio scans all channels). The 15 bank names (up to 8 characters each, zero padded) are in words 260-319 (4 words a bank, low byte first).
-- `N` scan bank names (latest 10.4scan): data 120 bytes, 15 names of 8 characters, Bank 1 first, zero padded printable ASCII. Each name loses leading and trailing spaces; one page write saves words 260-319. `R` at `81F608` with count 60 reads them back when the page magic at `81F7FE` holds `4F46` (otherwise there are no names). The names are also edited on the radio in Settings > Banks and read straight from flash.
+- `N` scan bank names (latest 10.4scan): data 120 bytes, 15 names of 8 characters, Bank 1 first, zero padded printable ASCII. Each name loses leading and trailing spaces; one page write saves words 260-319. `R` at `81F608` with count 120 (bytes, 60 half-words) reads them back when the page magic at `81F7FE` holds `4F46` (otherwise there are no names). The names are also edited on the radio in Settings > Banks and read straight from flash.
 - `T` (8.5): choose the colour theme, data one byte 0 to 5 (5 = Studio).
 - `Q` finishes. The radio restarts if anything was changed (8.4: it takes up the new list and leaves the loader).
 - Answers: `06` done, or `15` and a reason: `C` bad CRC, `A` address not allowed, `T` the chip did not finish in time, `V` the read-back differs, `F` unknown command.

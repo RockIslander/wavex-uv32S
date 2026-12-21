@@ -340,7 +340,7 @@
 
     // Scan bank selection and names: offsets page at 0x0801F400 (R address 0x81F400). The page is valid only when
     // word 511 (0x0801F7FE, OF_MAGIC 0x4F46) is present; otherwise the radio scans all channels and has no names.
-    // Word 259 (0x81F606) holds the 15-bit mask; words 260-319 (0x81F608, 60 bytes) hold the 15 names, 8 characters each.
+    // Word 259 (0x81F606) holds the 15-bit mask; words 260-319 (0x81F608, 120 bytes) hold the 15 names, 8 characters each.
     link.readBanks = async () => {
       if (!link.hasBanks) return null;
       const h = await link.read(0x81F7FE, 2);

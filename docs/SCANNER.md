@@ -256,8 +256,8 @@ scanner features (from Uniden, Whistler/GRE and others) that fit this radio.
     reads the same word, and word 511 at `81F7FE` must be `OF_MAGIC` (`0x4F46`)
     or the page reads as no banks on. `N` takes 120 bytes: 15 names of 8
     printable characters, zero padded, bank 1 first; the radio trims spaces
-    and saves words 260-319 in one page write. `R` at `81F608` with count 60
-    reads the names back when the page magic is present (otherwise the page
+    and saves words 260-319 in one page write. `R` at `81F608` with count 120
+    bytes (60 half-words) reads the names back when the page magic is present (otherwise the page
     has no names). Older firmware still gets channels but no bank on/off
     selection (no caps bit 2) or names (no caps bit 3); the message says so.
     No radio hardware test yet: check the Banks page, name entry and saved
@@ -307,6 +307,26 @@ scanner features (from Uniden, Whistler/GRE and others) that fit this radio.
     strip in 2VFO and 1VFO with named and unnamed banks, one bank and several
     banks, that it comes and goes with the word, and that it changes after
     Settings > Banks.
+19. **Offsets page write fixed (10.4scan).** The multi-word page write
+    `of_write()` (added with the Close Call list, item 11) shifted every word
+    up by one in its erase-and-rewrite path: it took `buf[j++]` and then
+    stored at `pg[j]`. The page magic (`OF_MAGIC`, word 511) landed in word
+    512 (the first half-word of the unused waypoint page at `0x0801F800`)
+    and word 511 stayed `0xFFFF`, so the offsets page never became valid.
+    Typed repeater offsets, skips, key lock, meter offset, brightness,
+    position, Close Call hits, the bank mask and bank names therefore did
+    not stay; bank names saved on the radio or sent with the `N` command
+    never showed, and the badges and Settings showed the bank number or
+    `Bank N`. The write loop now reads `buf[j]` and stores at `pg[j]`.
+    Checked with a host model of the page write: bank mask first, `N` names,
+    radio rename, mask change (full rewrite), name clear and an old garbage
+    page all read back with the magic in word 511 and no write failures.
+    On the first start after the update, the boot code finds no magic and
+    rewrites the offsets page clean with the once-per-radio squelch word
+    (`SQT_WORD`), so an old shifted page heals by itself. No radio hardware
+    test yet: check that bank names saved in Settings > Banks or sent from
+    My Radio show on the badges and stay after power off, and that a typed
+    repeater offset, a Back skip and a Close Call hit stay after power off.
 
 ### Known limits and remaining findings (not changed)
 
@@ -343,8 +363,8 @@ scanner features (from Uniden, Whistler/GRE and others) that fit this radio.
   squelch): Normal caught the signals; Fast with the old half-time settle
   missed them. Changed in item 14; needs a retest on the radio. The receive
   path is inherited from the main firmware.
-- **Flash headroom:** single image 102,368 bytes (20,512 free of the 120 KB
-  limit); with `WX_PAGER=1` 106,356 bytes (16,524 free). Space exists for one
+- **Flash headroom:** single image 102,364 bytes (20,516 free of the 120 KB
+  limit); with `WX_PAGER=1` 106,352 bytes (16,528 free). Space exists for one
   or two small scan features, not for large tables.
 
 ### Efficiency notes for a scanner
