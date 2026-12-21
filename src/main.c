@@ -946,6 +946,7 @@ static uint8_t ch_mp;                               /* 8.5: the tuned channel's 
 #define RXM (ch_mp >> 2 ? (uint32_t)(ch_mp >> 2) : rxm)
 static void bank_step(void);
 static uint32_t bank_tag(char *out, uint32_t b);
+static void bank_strip(uint32_t x0, uint32_t aw, uint32_t y);
 static void side_act(uint32_t a);
 static void cm_open(void);
 static void cm_key(uint32_t k);
@@ -2051,8 +2052,10 @@ static void scan_clear(void)
 {
     if (vfo1)
         lcd_rect(6, 39, 228, 101, C_TILE);
-    else
+    else {
         lcd_rect(14, 38, 214, 64, C_TILE);         /* the name card and the frequency card, one after the other */
+        lcd_rect(6, 39, 228, 63, C_TILE);          /* 10.4scan: the full card width, for the bank strip under the word */
+    }
 }
 
 static void scan_leave(void)
@@ -2070,6 +2073,11 @@ static void scan_show(void)
         return;
     scan_clear();
     text2(&F_MED, (WIDTH - 8u * F_MED.w * 2u) >> 1, vfo1 ? 67u : 48u, "SCANNING", C_ORNG, C_TILE);
+    /* 10.4scan: the banks this channel scan visits, under the word. The word's ink ends at row y + 35
+       (the medium font has blank rows top and bottom): rows 83 in 2VFO and 102 in 1VFO. The strip is
+       rows 90-96 or 109-115: 6 blank rows under the ink, inside the card (x 6-233, 228 px wide). */
+    if (mode == M_CH && bank_sel)
+        bank_strip(6u, 228u, vfo1 ? 109u : 90u);
     scan_shown = 1;
 }
 
@@ -2539,10 +2547,11 @@ static uint32_t fm_level(void)                    /* 8.2: FM radio bars from the
    audio detector; it is read while receive audio is open. The scale is not calibrated on this radio: 40 dB
    at the left end and 100 dB at the right (the compander thresholds in 0x28/0x29 are 56 and 86 dB). The FM
    broadcast chip has no audio-level register, so the overlay is hidden in FM radio. 10.4scan: the bar is
-   orange and sits in the middle of the full-height signal bar. */
+   red and sits in the middle of the full-height signal bar. */
 #define AUD_DB_LO   40u
 #define AUD_DB_SPAN 60u
 #define AUD_FALL    3u                             /* pixels a look: fast attack, smooth release */
+#define AUD_FG      C_RED                          /* 10.4scan: the voice audio bar colour */
 static uint32_t aud_px;                            /* shown voice level: audio bar width in pixels */
 static uint32_t mtr_x(uint32_t v)                  /* corrected reading to screen x */
 {
@@ -2578,12 +2587,12 @@ static void aud_paint(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint32_t n
 {
     lcd_rect(x, y, w, h, C_GROUP);
     if (now)
-        lcd_rect(x, y, now, h, C_ORNG);
+        lcd_rect(x, y, now, h, AUD_FG);
 }
 static void aud_change(uint32_t x, uint32_t y, uint32_t h, uint32_t old, uint32_t now)
 {
     if (now > old)
-        lcd_rect(x + old, y, now - old, h, C_ORNG);
+        lcd_rect(x + old, y, now - old, h, AUD_FG);
     else if (old > now)
         lcd_rect(x + now, y, old - now, h, C_GROUP);
 }
@@ -2771,9 +2780,9 @@ static void draw_other(void)
     text(&F_S8, 18, Y_OTHER + 46u, other.mode == M_CH && CH(other.ch).tone ? "FM  TONE" : "FM", C_DIM, C_TILE);
 }
 
-/* 10.4scan: the selected scan banks, as a strip of small badges at the top of the home screen: rows 23-29,
-   below the status bar and its clock cell (rows 0-22) and above the main card (from row 30). Each badge
-   shows the bank's name, or its number if it has no name. */
+/* 10.4scan: the selected scan banks, as a strip of small badges: at the top of the home screen (rows 23-29,
+   below the status bar and its clock cell (rows 0-22) and above the main card (from row 30)), and under the
+   SCANNING word while a channel scan runs. Each badge shows the bank's name, or its number if it has no name. */
 static const uint8_t bank_glyphs[][5] = {
     /* 0-9 */
     { 7, 5, 5, 5, 7 }, { 2, 6, 2, 2, 7 }, { 7, 1, 7, 4, 7 }, { 7, 1, 7, 1, 7 }, { 5, 5, 7, 1, 1 },
@@ -2813,11 +2822,12 @@ static void bank_char(uint32_t x, uint32_t y, char c, uint32_t fg)
             if (g[r] & (4u >> k))
                 lcd_rect(x + k, y + r, 1, 1, fg);
 }
-static void draw_banks(void)
+static void bank_strip(uint32_t x0, uint32_t aw, uint32_t y)   /* the selected banks, as badges centred in the
+   x0..x0+aw strip at row y; names shrink, or the badges narrow, to fit */
 {
     char tag[BANK_NLEN + 1];
     uint32_t n = 0, total, k, x, w, l, fg;
-    if (in_menu || !bank_sel)
+    if (!bank_sel)
         return;
     for (uint32_t b = 0; b < BANK_N; b++)
         n += (bank_sel >> b) & 1u;
@@ -2832,7 +2842,7 @@ static void draw_banks(void)
             w = l * 4u + 3u;
             total += w > 13u ? w : 13u;
         }
-        if (total <= WIDTH)
+        if (total <= aw)
             break;
     }
     total = (n - 1u) * 2u;
@@ -2845,7 +2855,7 @@ static void draw_banks(void)
         w = l * 4u + 3u;
         total += w > 13u ? w : 13u;
     }
-    x = (WIDTH - total) >> 1;
+    x = x0 + ((aw - total) >> 1);
     fg = theme == THEME_AU_LIGHT ? 0xFFFFu : C_TEXT;
     for (uint32_t b = 0; b < BANK_N; b++) {
         if (!((bank_sel >> b) & 1u))
@@ -2856,17 +2866,23 @@ static void draw_banks(void)
         w = l * 4u + 3u;
         if (w < 13u)
             w = 13u;
-        lcd_rect(x, 23, w, 7, C_BLUE);
+        lcd_rect(x, y, w, 7, C_BLUE);
         if (l == 2u && tag[0] >= '0' && tag[0] <= '9' && tag[1] >= '0' && tag[1] <= '9') {
-            bank_char(x + 2u, 24u, tag[0], fg);   /* the old two-digit badge spacing */
-            bank_char(x + 8u, 24u, tag[1], fg);
+            bank_char(x + 2u, y + 1u, tag[0], fg);   /* the old two-digit badge spacing */
+            bank_char(x + 8u, y + 1u, tag[1], fg);
         } else {
             uint32_t tx = x + ((w - (l * 4u - 1u)) >> 1);
             for (uint32_t i = 0; i < l; i++)
-                bank_char(tx + i * 4u, 24u, tag[i], fg);
+                bank_char(tx + i * 4u, y + 1u, tag[i], fg);
         }
         x += w + 2u;
     }
+}
+static void draw_banks(void)
+{
+    if (in_menu)
+        return;
+    bank_strip(0, WIDTH, 23);
 }
 static void draw_gps_home(void);
 static void draw_all(void)
