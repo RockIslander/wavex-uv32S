@@ -87,7 +87,7 @@ cc -Wall -Wextra -Werror tests/test_pocsag_rx.c -o /tmp/test-pocsag && /tmp/test
 
 ## Status
 
-- Receive-only firmware. The scanner firmware has not been tested on a real radio yet; the main WaveX receive path it is built from has been.
+- Receive-only firmware. The scanner firmware has had a first radio test (bank scanning with Normal and Fast; the receive path is inherited from the main WaveX firmware). The remaining on-radio checks are in the checklist in [docs/SCANNER.md](docs/SCANNER.md) (latest 10.4scan build).
 - The scanner branch drops the main firmware's transmit, TEXT, DTMF app, TTS, VOX and related settings. Older settings records load safely (removed fields are ignored).
 
 ## Legal and safety

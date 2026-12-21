@@ -945,6 +945,7 @@ static uint16_t st_np;
 static uint8_t ch_mp;                               /* 8.5: the tuned channel's own power (bits 0-1: 1 low, 2 mid, 3 high) and receive mode (bits 2-4, as rxm) */
 #define RXM (ch_mp >> 2 ? (uint32_t)(ch_mp >> 2) : rxm)
 static void bank_step(void);
+static uint32_t bank_cname(char *out, uint32_t b);
 static uint32_t bank_tag(char *out, uint32_t b);
 static void bank_strip(uint32_t x0, uint32_t aw, uint32_t y);
 static void side_act(uint32_t a);
@@ -2074,10 +2075,11 @@ static void scan_show(void)
     scan_clear();
     text2(&F_MED, (WIDTH - 8u * F_MED.w * 2u) >> 1, vfo1 ? 67u : 48u, "SCANNING", C_ORNG, C_TILE);
     /* 10.4scan: the banks this channel scan visits, under the word. The word's ink ends at row y + 35
-       (the medium font has blank rows top and bottom): rows 83 in 2VFO and 102 in 1VFO. The strip is
-       rows 90-96 or 109-115: 6 blank rows under the ink, inside the card (x 6-233, 228 px wide). */
+       (the medium font has blank rows top and bottom): rows 83 in 2VFO and 102 in 1VFO. The 14 px
+       badges are rows 86-99 or 108-121: 2 blank rows under the ink in 2VFO (2 above the tile end at
+       row 101), 5 in 1VFO, inside the card (x 6-233, 228 px wide). */
     if (mode == M_CH && bank_sel)
-        bank_strip(6u, 228u, vfo1 ? 109u : 90u);
+        bank_strip(6u, 228u, vfo1 ? 108u : 86u);
     scan_shown = 1;
 }
 
@@ -2780,9 +2782,10 @@ static void draw_other(void)
     text(&F_S8, 18, Y_OTHER + 46u, other.mode == M_CH && CH(other.ch).tone ? "FM  TONE" : "FM", C_DIM, C_TILE);
 }
 
-/* 10.4scan: the selected scan banks, as a strip of small badges: at the top of the home screen (rows 23-29,
-   below the status bar and its clock cell (rows 0-22) and above the main card (from row 30)), and under the
-   SCANNING word while a channel scan runs. Each badge shows the bank's name, or its number if it has no name. */
+/* 10.4scan: the selected scan banks, as a strip of 14 px badges: at the top of the home screen (rows 23-36,
+   below the status bar and its clock cell (rows 0-22) and over the blank top rows of the main card; the
+   name text starts at row 38 in 2VFO and row 39 in 1VFO), and under the SCANNING word while a channel scan
+   runs. Each badge shows the bank's name, or its number if it has no name. */
 static const uint8_t bank_glyphs[][5] = {
     /* 0-9 */
     { 7, 5, 5, 5, 7 }, { 2, 6, 2, 2, 7 }, { 7, 1, 7, 4, 7 }, { 7, 1, 7, 1, 7 }, { 5, 5, 7, 1, 1 },
@@ -2814,16 +2817,27 @@ static uint32_t bank_glyph(char c)
     if (c == '!') return 42u;
     return 36u;
 }
-static void bank_char(uint32_t x, uint32_t y, char c, uint32_t fg)
+static void bank_char(uint32_t x, uint32_t y, char c, uint32_t fg)   /* one 3x5 glyph at twice size: 6x10 px */
 {
     const uint8_t *g = bank_glyphs[bank_glyph(c)];
     for (uint32_t r = 0; r < 5u; r++)
         for (uint32_t k = 0; k < 3u; k++)
             if (g[r] & (4u >> k))
-                lcd_rect(x + k, y + r, 1, 1, fg);
+                lcd_rect(x + k * 2u, y + r * 2u, 2, 2, fg);
 }
-static void bank_strip(uint32_t x0, uint32_t aw, uint32_t y)   /* the selected banks, as badges centred in the
-   x0..x0+aw strip at row y; names shrink, or the badges narrow, to fit */
+static uint32_t bank_fit(char *out, uint32_t b, uint32_t k)   /* badge text cut to k letters (a number keeps
+   both digits) and its width: 2 px at each side, 6 px letters with 2 px between */
+{
+    uint32_t n = bank_cname(out, b);
+    if (!n)
+        n = bank_tag(out, b);
+    else if (n > k)
+        n = k;
+    out[n] = 0;
+    return n * 8u + 2u;
+}
+static void bank_strip(uint32_t x0, uint32_t aw, uint32_t y)   /* the selected banks, as 14 px badges centred in
+   the x0..x0+aw strip at row y; long names shrink, or the badges narrow, to fit */
 {
     char tag[BANK_NLEN + 1];
     uint32_t n = 0, total, k, x, w, l, fg;
@@ -2831,50 +2845,26 @@ static void bank_strip(uint32_t x0, uint32_t aw, uint32_t y)   /* the selected b
         return;
     for (uint32_t b = 0; b < BANK_N; b++)
         n += (bank_sel >> b) & 1u;
-    for (k = BANK_NLEN; k > 2u; k--) {             /* shrink long names, or many badges, to fit the strip */
+    for (k = BANK_NLEN; k; k--) {                  /* shrink long names, or many badges, to fit the strip */
         total = (n - 1u) * 2u;
         for (uint32_t b = 0; b < BANK_N; b++) {
             if (!((bank_sel >> b) & 1u))
                 continue;
-            l = bank_tag(tag, b + 1u);
-            if (l > k)
-                l = k;
-            w = l * 4u + 3u;
-            total += w > 13u ? w : 13u;
+            total += bank_fit(tag, b + 1u, k);
         }
-        if (total <= aw)
+        if (total <= aw || k == 1u)
             break;
     }
-    total = (n - 1u) * 2u;
-    for (uint32_t b = 0; b < BANK_N; b++) {
-        if (!((bank_sel >> b) & 1u))
-            continue;
-        l = bank_tag(tag, b + 1u);
-        if (l > k)
-            l = k;
-        w = l * 4u + 3u;
-        total += w > 13u ? w : 13u;
-    }
-    x = x0 + ((aw - total) >> 1);
+    x = x0 + (total < aw ? ((aw - total) >> 1) : 0u);
     fg = theme == THEME_AU_LIGHT ? 0xFFFFu : C_TEXT;
     for (uint32_t b = 0; b < BANK_N; b++) {
         if (!((bank_sel >> b) & 1u))
             continue;
-        l = bank_tag(tag, b + 1u);
-        if (l > k)
-            l = k;
-        w = l * 4u + 3u;
-        if (w < 13u)
-            w = 13u;
-        lcd_rect(x, y, w, 7, C_BLUE);
-        if (l == 2u && tag[0] >= '0' && tag[0] <= '9' && tag[1] >= '0' && tag[1] <= '9') {
-            bank_char(x + 2u, y + 1u, tag[0], fg);   /* the old two-digit badge spacing */
-            bank_char(x + 8u, y + 1u, tag[1], fg);
-        } else {
-            uint32_t tx = x + ((w - (l * 4u - 1u)) >> 1);
-            for (uint32_t i = 0; i < l; i++)
-                bank_char(tx + i * 4u, y + 1u, tag[i], fg);
-        }
+        w = bank_fit(tag, b + 1u, k);
+        l = (w - 2u) >> 3;
+        lcd_rect(x, y, w, 14, C_BLUE);
+        for (uint32_t i = 0; i < l; i++)
+            bank_char(x + 2u + i * 8u, y + 2u, tag[i], fg);
         x += w + 2u;
     }
 }

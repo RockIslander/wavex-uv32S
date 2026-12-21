@@ -219,12 +219,18 @@ scanner features (from Uniden, Whistler/GRE and others) that fit this radio.
     259 (`BANK_WORD`) and read at start-up. `scan_pass` skips channels with
     no bank or outside the selected mask; Up/Down still step through all
     non-empty channels. The home screen shows the selected banks as a top
-    strip of small badges (7 px high, rows 23-29: below the status bar and
-    clock cell and above the main card; the GPS lines stay at the bottom).
-    A named bank's badge shows its name (3x5 uppercase mini font); an
-    unnamed bank shows its number. Long names, or many selected banks, are
-    shortened to fit the screen width. While a channel scan shows the SCANNING
-    word, the same badges show again under the word (item 18).
+    strip of larger blue badges (14 px high, rows 23-36: below the status
+    bar and clock cell, over the blank top rows of the main card; the name
+    text starts at row 38 in 2VFO and row 39 in 1VFO, and the GPS lines
+    stay at the bottom). A named bank's badge shows its name in the 3x5
+    mini font at twice size (6x10 pixels a letter); an unnamed bank shows
+    its number (10 px wide for one digit, 18 px for two). A badge has 2 px
+    at each side of its text and each letter starts 8 px after the one
+    before. Long names are cut to fit, down to one letter, while a
+    two-digit number keeps both digits. With many selected banks each name
+    is cut shorter so all the badges fit the 240 px strip (up to 15
+    numbered banks fit). While a channel scan shows the SCANNING word, the
+    same badges show again under the word (item 18).
     Pressing scan when no allowed channel is in the
     selected banks shows `No channels to scan` and stays off; otherwise the
     scan starts on a channel inside the selected banks; a Studio bank change
@@ -291,11 +297,13 @@ scanner features (from Uniden, Whistler/GRE and others) that fit this radio.
 18. **Bank names under SCANNING (10.4scan).** While a channel scan shows the
     SCANNING word, the selected scan banks show again as a row of badges
     under the word: the same names (or numbers for unnamed banks) and the
-    same blue badges as the top strip. The row is centred in the card: 2VFO
-    row 90, 1VFO row 109 (6 blank rows under the word's ink; the medium font
-    has blank rows top and bottom). Names and badges shrink to fit the 228 px
-    card width with the same rule as the 240 px top strip, so up to 15 banks
-    fit; with many long names, one more letter can be cut than at the top.
+    same 14 px blue badges as the top strip. The row is centred in the
+    card: 2VFO rows 86-99 (2 blank rows under the word's ink and 2 above the
+    tile's end at row 101), 1VFO rows 108-121 (5 blank rows under the word's
+    ink; the medium font has blank rows top and bottom). Names and badges
+    shrink to fit the 228 px card width with the same rule as the 240 px top
+    strip; with many long names they cut shorter than at the top. Up to 15
+    numbered banks fit.
     The strip is hidden while the scan holds a signal (the channel readout is
     back), in apps and Settings, on a VFO scan, and when no bank is selected
     (the scan then visits all channels). When the scan leaves, the cleared
@@ -326,7 +334,22 @@ scanner features (from Uniden, Whistler/GRE and others) that fit this radio.
     (`SQT_WORD`), so an old shifted page heals by itself. No radio hardware
     test yet: check that bank names saved in Settings > Banks or sent from
     My Radio show on the badges and stay after power off, and that a typed
-    repeater offset, a Back skip and a Close Call hit stay after power off.
+    repeater offset, a Back skip, key lock and a Close Call hit stay after
+    power off. The full on-radio test checklist is under Known limits.
+20. **Larger bank badges (10.4scan).** The badges were too small to read on
+    a radio (3x5 letters in 7 px high badges). The same 3x5 mini font is
+    now drawn at twice size: each letter is 6x10 pixels in a 14 px high
+    blue badge, with 2 px padding top and bottom. The top strip is rows
+    23-36 and covers only the blank top rows of the main card; the name
+    text starts at row 38 in 2VFO and row 39 in 1VFO. Under SCANNING the
+    row is rows 86-99 in 2VFO and 108-121 in 1VFO. Each letter starts 8 px
+    after the one before; a badge has 2 px at each side. One-digit badges
+    are 10 px wide and two-digit numbers 18 px wide; long names are cut to
+    fit, down to one letter, while two-digit bank numbers keep both digits.
+    Up to 15 numbered banks still fit the 228 px card width. No radio
+    hardware test yet: check that the badge names are easy to read on the
+    radio at home and under SCANNING, in 2VFO and 1VFO, with named and
+    unnamed banks, one bank and several banks, and with 15 banks selected.
 
 ### Known limits and remaining findings (not changed)
 
@@ -363,8 +386,28 @@ scanner features (from Uniden, Whistler/GRE and others) that fit this radio.
   squelch): Normal caught the signals; Fast with the old half-time settle
   missed them. Changed in item 14; needs a retest on the radio. The receive
   path is inherited from the main firmware.
-- **Flash headroom:** single image 102,364 bytes (20,516 free of the 120 KB
-  limit); with `WX_PAGER=1` 106,352 bytes (16,528 free). Space exists for one
+- **On-radio test checklist (latest 10.4scan build, in this order).**
+    1. Bank names on the larger badges (home and under SCANNING, 2VFO and
+       1VFO, named and unnamed banks, one bank and several banks): check
+       that the names are easy to read; and names and chosen banks staying
+       after power off: type names in Settings > Banks; send and read names
+       from My Radio.
+    2. A typed repeater offset, a Back skip, key lock (hold `*`) and Close
+       Call hits staying after power off.
+    3. The other unchecked 10.4scan items: bank on/off, names and channels
+       sent and read from My Radio; Settings > Banks (OK/P1/P2 on/off, `*`
+       name entry, # all off); the SCANNING word (steady, hidden in apps and
+       Settings) and the bank badges under it; channel menu > Its bank; Top
+       knob > Banks; scanning with one, several and no banks selected;
+       Settings > Delay, Resume and Speed; Fast scan catching signals like
+       Normal in the two-radio test; P1 lockout during a scan; Settings >
+       Skips OK; the CLOSE hit screen and hits list; the HOP/PASS line in
+       TOOLS > Diagnostics during a scan at Normal and Fast; home GPS
+       coordinates with a fix and without one; the red voice audio bar in
+       the middle of the S-meter (2VFO and 1VFO, whole when the signal bars
+       move); FM broadcast signal meter filling its full height.
+- **Flash headroom:** single image 102,224 bytes (20,656 free of the 120 KB
+  limit); with `WX_PAGER=1` 106,212 bytes (16,668 free). Space exists for one
   or two small scan features, not for large tables.
 
 ### Efficiency notes for a scanner
