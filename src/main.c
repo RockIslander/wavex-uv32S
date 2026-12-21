@@ -2868,10 +2868,14 @@ static void bank_strip(uint32_t x0, uint32_t aw, uint32_t y)   /* the selected b
         x += w + 2u;
     }
 }
-static void draw_banks(void)
+static void draw_banks(void)                         /* top badges, redrawn in place: put back the wall and the
+   card's rounded top rows under rows 23-36, then the badges (or nothing for All) */
 {
     if (in_menu)
         return;
+    lcd_rect(0, 23, WIDTH, 14, C_WALL);
+    for (uint32_t i = 0; i < 7u; i++)
+        lcd_rect(6u + cut12[i], 30u + i, 228u - 2u * cut12[i], 1, C_TILE);
     bank_strip(0, WIDTH, 23);
 }
 static void draw_gps_home(void);
@@ -10303,6 +10307,7 @@ void main_c(void)
                     for (int32_t k = n; k; k += k > 0 ? -1 : 1)
                         bank_cycle_step(k > 0);
                     bank_save();
+                    draw_banks();
                     if (mode == M_CH && ch_hide(ch))
                         move(1);
                     else

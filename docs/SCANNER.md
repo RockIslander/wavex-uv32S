@@ -350,6 +350,14 @@ scanner features (from Uniden, Whistler/GRE and others) that fit this radio.
     hardware test yet: check that the badge names are easy to read on the
     radio at home and under SCANNING, in 2VFO and 1VFO, with named and
     unnamed banks, one bank and several banks, and with 15 banks selected.
+21. **Top badges redraw with the top knob (10.4scan).** Turning the top knob
+    with Settings > Top knob = Banks on the home screen now redraws the top
+    bank badge strip at once. It puts back the wall and the rounded top rows
+    of the main card over rows 23-36 (14 px high), then draws the new badges,
+    or leaves the strip empty when the knob moves to All (no bank selected).
+    It does not clear or redraw the rest of the screen. No radio hardware
+    test yet: check that each knob step changes or clears the top badges at
+    once in 2VFO and 1VFO, and that the rest of the screen stays as it was.
 
 ### Known limits and remaining findings (not changed)
 
@@ -389,9 +397,10 @@ scanner features (from Uniden, Whistler/GRE and others) that fit this radio.
 - **On-radio test checklist (latest 10.4scan build, in this order).**
     1. Bank names on the larger badges (home and under SCANNING, 2VFO and
        1VFO, named and unnamed banks, one bank and several banks): check
-       that the names are easy to read; and names and chosen banks staying
-       after power off: type names in Settings > Banks; send and read names
-       from My Radio.
+       that the names are easy to read; top knob cycling redraws the top
+       badges at once (and clears them on All) without a full screen
+       refresh; and names and chosen banks staying after power off: type
+       names in Settings > Banks; send and read names from My Radio.
     2. A typed repeater offset, a Back skip, key lock (hold `*`) and Close
        Call hits staying after power off.
     3. The other unchecked 10.4scan items: bank on/off, names and channels
@@ -406,8 +415,8 @@ scanner features (from Uniden, Whistler/GRE and others) that fit this radio.
        coordinates with a fix and without one; the red voice audio bar in
        the middle of the S-meter (2VFO and 1VFO, whole when the signal bars
        move); FM broadcast signal meter filling its full height.
-- **Flash headroom:** single image 102,224 bytes (20,656 free of the 120 KB
-  limit); with `WX_PAGER=1` 106,212 bytes (16,668 free). Space exists for one
+- **Flash headroom:** single image 102,300 bytes (20,580 free of the 120 KB
+  limit); with `WX_PAGER=1` 106,288 bytes (16,592 free). Space exists for one
   or two small scan features, not for large tables.
 
 ### Efficiency notes for a scanner
