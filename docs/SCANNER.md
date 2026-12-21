@@ -277,6 +277,16 @@ scanner features (from Uniden, Whistler/GRE and others) that fit this radio.
     is unchanged). No radio hardware test yet: check the coordinate line with
     a fix, that it follows movement, that it clears without a fix, and both
     2VFO and 1VFO layouts in Normal and Large text.
+17. **Orange audio bar through the middle of the S-meter (10.4scan).** The
+    voice audio bar is now orange (`C_ORNG`) and sits in the middle of the
+    S-meter in 2VFO and 1VFO (3 px tall in the 14 px meter, 4 px in the 22 px
+    1VFO meter). The signal segments fill the full meter height again, in FM
+    broadcast too (that mode has no audio bar). When the signal level changes,
+    the bar is painted again over the redrawn segments so it stays unbroken;
+    its scale, reading and decay are unchanged. No radio hardware test yet:
+    check the bar in 2VFO and 1VFO, that it is orange and centred, that it
+    stays whole when the signal segments change, and that the FM broadcast
+    meter fills its full height.
 
 ### Known limits and remaining findings (not changed)
 
@@ -313,8 +323,8 @@ scanner features (from Uniden, Whistler/GRE and others) that fit this radio.
   squelch): Normal caught the signals; Fast with the old half-time settle
   missed them. Changed in item 14; needs a retest on the radio. The receive
   path is inherited from the main firmware.
-- **Flash headroom:** single image 102,288 bytes (20,592 free of the 120 KB
-  limit); with `WX_PAGER=1` 106,268 bytes (16,612 free). Space exists for one
+- **Flash headroom:** single image 102,280 bytes (20,600 free of the 120 KB
+  limit); with `WX_PAGER=1` 106,264 bytes (16,616 free). Space exists for one
   or two small scan features, not for large tables.
 
 ### Efficiency notes for a scanner

@@ -2525,8 +2525,8 @@ static uint32_t fm_level(void)                    /* 8.2: FM radio bars from the
 #define MTR_X   32u
 #define MTR_W   178u
 #define MTR_BW  179u                               /* 10.3s: bar pixels across (36 segments at 5 px pitch) */
-#define MTR_SH  11u                                /* 10.3s: signal part above the voice audio overlay */
-#define MTR_AH  3u                                 /* 10.3s: voice audio overlay height */
+#define MTR_H   14u                                /* 10.4scan: full meter height (the audio bar is drawn over it) */
+#define MTR_AH  3u                                 /* 10.4scan: voice audio overlay height (centred in the meter) */
 #define MTR_S1  38u                                /* corrected reading: S1, -141 dBm */
 #define MTR_S9  134u                               /* corrected reading: S9, -93 dBm */
 #define MTR_V1  214u                               /* corrected reading: S9+40, -53 dBm */
@@ -2534,13 +2534,12 @@ static uint32_t fm_level(void)                    /* 8.2: FM radio bars from the
 #define MTR1_W  215u
 #define MTR1_Y  209u
 #define MTR1_H  22u
-#define MTR1_SH 18u                                /* 10.3s: signal part above the voice audio overlay */
-#define MTR1_AH 4u                                 /* 10.3s: voice audio overlay height */
+#define MTR1_AH 4u                                 /* 10.4scan: voice audio overlay height (centred in the meter) */
 /* 10.3s: voice audio overlay. Register 0x6F bits 6:0 (AF Tx/Rx Input Amplitude, dB) is the radio chip's
    audio detector; it is read while receive audio is open. The scale is not calibrated on this radio: 40 dB
    at the left end and 100 dB at the right (the compander thresholds in 0x28/0x29 are 56 and 86 dB). The FM
-   broadcast chip has no audio-level register, so the overlay is hidden in FM radio and the signal bar keeps
-   its full height. */
+   broadcast chip has no audio-level register, so the overlay is hidden in FM radio. 10.4scan: the bar is
+   orange and sits in the middle of the full-height signal bar. */
 #define AUD_DB_LO   40u
 #define AUD_DB_SPAN 60u
 #define AUD_FALL    3u                             /* pixels a look: fast attack, smooth release */
@@ -2571,20 +2570,20 @@ static void mtr_seg(uint32_t i, uint32_t segs)
 {
     uint32_t c = i >= segs ? C_SEG : i < 20u ? C_GREEN : i < 32u ? C_ORNG : C_RED;
     if (vfo1)
-        lcd_rect(MTR1_X + i * 6u, MTR1_Y, 5, MTR1_SH, c);
+        lcd_rect(MTR1_X + i * 6u, MTR1_Y, 5, MTR1_H, c);
     else
-        lcd_rect(MTR_X + i * 5u, Y_METER, 4, MTR_SH, c);
+        lcd_rect(MTR_X + i * 5u, Y_METER, 4, MTR_H, c);
 }
 static void aud_paint(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint32_t now)
 {
     lcd_rect(x, y, w, h, C_GROUP);
     if (now)
-        lcd_rect(x, y, now, h, C_CYAN);
+        lcd_rect(x, y, now, h, C_ORNG);
 }
 static void aud_change(uint32_t x, uint32_t y, uint32_t h, uint32_t old, uint32_t now)
 {
     if (now > old)
-        lcd_rect(x + old, y, now - old, h, C_CYAN);
+        lcd_rect(x + old, y, now - old, h, C_ORNG);
     else if (old > now)
         lcd_rect(x + now, y, old - now, h, C_GROUP);
 }
@@ -2594,7 +2593,7 @@ static void draw_meter_scale(uint32_t numbers)     /* S values on top, dBm value
     char s[4] = { 'S', '1', 0, 0 };
     uint32_t i, x, yslab = vfo1 ? Y_SLAB1 : Y_SLAB, ydlab = vfo1 ? Y_DLAB1 : Y_DLAB;
     uint32_t x0 = vfo1 ? 6u : 14u, cw = vfo1 ? 228u : 214u;
-    uint32_t ym = vfo1 ? MTR1_Y : Y_METER, mh = vfo1 ? MTR1_H : 14u;
+    uint32_t ym = vfo1 ? MTR1_Y : Y_METER, mh = vfo1 ? MTR1_H : MTR_H;
     lcd_rect(x0, yslab, cw, 17, C_TILE);
     lcd_rect(x0, ydlab, cw, 17, C_TILE);
     if (!numbers) {                                /* FM chip reading is not in S units or dBm */
@@ -2635,8 +2634,8 @@ static void draw_meter(uint32_t force)
 {
     uint32_t level, segs, old, aold, aud = 0, fmchip = mode == M_FM && !fmw_open;
     uint32_t mx = vfo1 ? MTR1_X : MTR_X, my = vfo1 ? MTR1_Y : Y_METER;
-    uint32_t mw = vfo1 ? MTR1_W : MTR_BW, mh = vfo1 ? MTR1_H : 14u;
-    uint32_t sh = vfo1 ? MTR1_SH : MTR_SH, ah = vfo1 ? MTR1_AH : MTR_AH;
+    uint32_t mw = vfo1 ? MTR1_W : MTR_BW, mh = vfo1 ? MTR1_H : MTR_H;
+    uint32_t ah = vfo1 ? MTR1_AH : MTR_AH, ay = (mh - ah) >> 1;   /* 10.4scan: the audio bar is centred in the meter */
     if (in_menu)
         return;
     if (fmchip) {
@@ -2681,11 +2680,11 @@ static void draw_meter(uint32_t force)
             mtr_seg(i, segs);
     }
     meter_segs = segs;
-    if (!fmchip) {
-        if (force)
-            aud_paint(mx, my + sh, mw, ah, aud_px);
+    if (!fmchip) {                                 /* 10.4scan: the bar crosses the signal segments: repaint it after them */
+        if (force || segs != old)
+            aud_paint(mx, my + ay, mw, ah, aud_px);
         else if (aud_px != aold)
-            aud_change(mx, my + sh, ah, aold, aud_px);
+            aud_change(mx, my + ay, ah, aold, aud_px);
     }
 }
 

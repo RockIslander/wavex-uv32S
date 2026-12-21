@@ -54,7 +54,7 @@ The holds of <kbd>*</kbd>, <kbd>#</kbd>, <kbd>Back</kbd>, <kbd>P1</kbd> and <kbd
 8. **CH 002**, **VFO** or **FM RADIO** (blue).
 9. **SQ 2**: the squelch level, 0 to 9, or **MON** while the squelch is held open (orange).
 10. **A** or **B**: the side in use. In its place: **LOCK** (red) when the keys are locked, **REV** in reverse, **DUAL** with dual watch on.
-11. **S-meter**: a bar with a scale: S values above it (S1, S3, S5, S7, S9, +20 and +40) and dBm values below it (-140 to -60). In FM broadcast the bar follows the FM chip's reading and shows "FM SIGNAL" instead of numbers; while FM watch plays the other side's voice, it is the usual S-meter and voice audio bar for that voice. While voice audio is heard, a slim cyan bar along the bottom of the S-meter shows the voice audio level; it is empty when the squelch is shut and is not shown in FM broadcast (except FM watch).
+11. **S-meter**: a bar with a scale: S values above it (S1, S3, S5, S7, S9, +20 and +40) and dBm values below it (-140 to -60). In FM broadcast the bar follows the FM chip's reading and shows "FM SIGNAL" instead of numbers; while FM watch plays the other side's voice, it is the usual S-meter and voice audio bar for that voice. While voice audio is heard, a slim orange bar through the middle of the S-meter shows the voice audio level; it is empty when the squelch is shut and is not shown in FM broadcast (except FM watch).
 12. **S reading**: S0 to S9, then S9+10 and up.
 13. **Detail line**: the mode (FM, NFM, AM, USB), the repeater offset (+0.6, -5.0), the tone: T100.0 is a tone you set, A and a tone is the tone measured from the repeater, D023 a DCS code. TSQ: the squelch waits for a tone or code. "skip" or "lock" (left out of scans) on a channel without an offset, or VHF / UHF on the VFO.
 14. **The other side**: what side B (or A) is on. <kbd>*</kbd> swaps.
@@ -164,7 +164,7 @@ The radio has two sides, A and B. Each keeps its own channel or VFO frequency. W
 
 **Dual watch** (hold <kbd>P1</kbd>, or the DUAL app) listens to the other side between looks at yours. When a signal comes on the other side, that side becomes the one in use. It needs a squelch above 0, and the two sides on different frequencies. It works in both displays: 2VFO and 1VFO.
 
-**FM watch** (Settings \> FM watch): while the FM radio plays, the radio keeps listening on your other side. When someone talks there, the music stops and you hear them; it comes back about 2.5 seconds after they stop. While FM watch plays the other side's voice, the voice audio bar under the S-meter shows its level.
+**FM watch** (Settings \> FM watch): while the FM radio plays, the radio keeps listening on your other side. When someone talks there, the music stops and you hear them; it comes back about 2.5 seconds after they stop. While FM watch plays the other side's voice, the orange voice audio bar in the middle of the S-meter shows its level.
 
 <a id="fm"></a>
 
