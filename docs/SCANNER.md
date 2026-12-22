@@ -219,10 +219,10 @@ scanner features (from Uniden, Whistler/GRE and others) that fit this radio.
     259 (`BANK_WORD`) and read at start-up. `scan_pass` skips channels with
     no bank or outside the selected mask; Up/Down still step through all
     non-empty channels. The home screen shows the selected banks as a top
-    strip of larger blue badges (14 px high, rows 23-36: below the status
-    bar and clock cell, over the blank top rows of the main card; the name
-    text starts at row 38 in 2VFO and row 39 in 1VFO, and the GPS lines
-    stay at the bottom). A named bank's badge shows its name in the 3x5
+    strip of larger blue badges (14 px high with rounded corners, rows
+    23-36: below the status bar and clock cell, over the blank top rows of
+    the main card; the name text starts at row 38 in 2VFO and row 39 in
+    1VFO, and the GPS lines stay at the bottom). A named bank's badge shows its name in the 3x5
     mini font at twice size (6x10 pixels a letter); an unnamed bank shows
     its number (10 px wide for one digit, 18 px for two). A badge has 2 px
     at each side of its text and each letter starts 8 px after the one
@@ -297,10 +297,11 @@ scanner features (from Uniden, Whistler/GRE and others) that fit this radio.
 18. **Bank names under SCANNING (10.4scan).** While a channel scan shows the
     SCANNING word, the selected scan banks show again as a row of badges
     under the word: the same names (or numbers for unnamed banks) and the
-    same 14 px blue badges as the top strip. The row is centred in the
-    card: 2VFO rows 86-99 (2 blank rows under the word's ink and 2 above the
-    tile's end at row 101), 1VFO rows 108-121 (5 blank rows under the word's
-    ink; the medium font has blank rows top and bottom). Names and badges
+    same 14 px blue badges with rounded corners as the top strip. The row
+    is centred in the card: 2VFO rows 86-99 (2 blank rows under the word's
+    ink and 2 above the tile's end at row 101), 1VFO rows 108-121 (5 blank
+    rows under the word's ink; the medium font has blank rows top and
+    bottom). Names and badges
     shrink to fit the 228 px card width with the same rule as the 240 px top
     strip; with many long names they cut shorter than at the top. Up to 15
     numbered banks fit.
@@ -339,17 +340,23 @@ scanner features (from Uniden, Whistler/GRE and others) that fit this radio.
 20. **Larger bank badges (10.4scan).** The badges were too small to read on
     a radio (3x5 letters in 7 px high badges). The same 3x5 mini font is
     now drawn at twice size: each letter is 6x10 pixels in a 14 px high
-    blue badge, with 2 px padding top and bottom. The top strip is rows
-    23-36 and covers only the blank top rows of the main card; the name
-    text starts at row 38 in 2VFO and row 39 in 1VFO. Under SCANNING the
-    row is rows 86-99 in 2VFO and 108-121 in 1VFO. Each letter starts 8 px
-    after the one before; a badge has 2 px at each side. One-digit badges
+    blue badge, with 2 px padding top and bottom. Each badge has 4 px
+    rounded corners like the CH / VFO pill (the corner pixels are left
+    clear, so the wall, card or tile behind shows through); the curves
+    stay outside the letters and leave 1 px between the curve and the
+    letter pixels. The top strip is rows 23-36 and covers only the blank
+    top rows of the main card; the name text starts at row 38 in 2VFO and
+    row 39 in 1VFO. Under SCANNING the row is rows 86-99 in 2VFO and
+    108-121 in 1VFO. Each letter starts 8 px after the one before; a badge
+    has 2 px at each side. One-digit badges
     are 10 px wide and two-digit numbers 18 px wide; long names are cut to
     fit, down to one letter, while two-digit bank numbers keep both digits.
     Up to 15 numbered banks still fit the 228 px card width. No radio
     hardware test yet: check that the badge names are easy to read on the
     radio at home and under SCANNING, in 2VFO and 1VFO, with named and
-    unnamed banks, one bank and several banks, and with 15 banks selected.
+    unnamed banks, one bank and several banks, with 15 banks selected, and
+    that the rounded corners show the background cleanly at the top strip
+    (over the wall and the card's top edge) and under SCANNING.
 21. **Top badges redraw with the top knob (10.4scan).** Turning the top knob
     with Settings > Top knob = Banks on the home screen now redraws the top
     bank badge strip at once. It puts back the wall and the rounded top rows
@@ -415,8 +422,8 @@ scanner features (from Uniden, Whistler/GRE and others) that fit this radio.
        coordinates with a fix and without one; the red voice audio bar in
        the middle of the S-meter (2VFO and 1VFO, whole when the signal bars
        move); FM broadcast signal meter filling its full height.
-- **Flash headroom:** single image 102,300 bytes (20,580 free of the 120 KB
-  limit); with `WX_PAGER=1` 106,288 bytes (16,592 free). Space exists for one
+- **Flash headroom:** single image 102,552 bytes (20,328 free of the 120 KB
+  limit); with `WX_PAGER=1` 106,536 bytes (16,344 free). Space exists for one
   or two small scan features, not for large tables.
 
 ### Efficiency notes for a scanner

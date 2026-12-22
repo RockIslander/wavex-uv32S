@@ -2782,7 +2782,7 @@ static void draw_other(void)
     text(&F_S8, 18, Y_OTHER + 46u, other.mode == M_CH && CH(other.ch).tone ? "FM  TONE" : "FM", C_DIM, C_TILE);
 }
 
-/* 10.4scan: the selected scan banks, as a strip of 14 px badges: at the top of the home screen (rows 23-36,
+/* 10.4scan: the selected scan banks, as a strip of 14 px rounded badges: at the top of the home screen (rows 23-36,
    below the status bar and its clock cell (rows 0-22) and over the blank top rows of the main card; the
    name text starts at row 38 in 2VFO and row 39 in 1VFO), and under the SCANNING word while a channel scan
    runs. Each badge shows the bank's name, or its number if it has no name. */
@@ -2836,7 +2836,8 @@ static uint32_t bank_fit(char *out, uint32_t b, uint32_t k)   /* badge text cut 
     out[n] = 0;
     return n * 8u + 2u;
 }
-static void bank_strip(uint32_t x0, uint32_t aw, uint32_t y)   /* the selected banks, as 14 px badges centred in
+static const uint8_t bank_cut[4] = { 4, 2, 1, 1 };   /* rounded corners like the CH / VFO pill, scaled to 14 px */
+static void bank_strip(uint32_t x0, uint32_t aw, uint32_t y)   /* the selected banks, as 14 px rounded badges centred in
    the x0..x0+aw strip at row y; long names shrink, or the badges narrow, to fit */
 {
     char tag[BANK_NLEN + 1];
@@ -2862,7 +2863,7 @@ static void bank_strip(uint32_t x0, uint32_t aw, uint32_t y)   /* the selected b
             continue;
         w = bank_fit(tag, b + 1u, k);
         l = (w - 2u) >> 3;
-        lcd_rect(x, y, w, 14, C_BLUE);
+        rr(x, y, w, 14, C_BLUE, bank_cut, 4);
         for (uint32_t i = 0; i < l; i++)
             bank_char(x + 2u + i * 8u, y + 2u, tag[i], fg);
         x += w + 2u;
