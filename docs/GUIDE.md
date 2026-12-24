@@ -205,7 +205,7 @@ These apps are in the default build. A build made with `WX_PAGER=1` also adds th
 <tr><td align="center" valign="top" width="220"><img src="guide/scope.png" width="200" alt="SCOPE around 146.520 MHz."><br><sub>SCOPE around 146.520 MHz.</sub></td></tr>
 </table>
 
-The band around the frequency you are on, as bars and a waterfall.
+The band around the frequency you are on, as bars and a waterfall. The bars use the same S-meter scale as the home screen: the noise floor is a low band near the bottom, signals rise with strength, and the bars turn red from about S9. The waterfall is dark blue for quiet and yellow to red for strong signals.
 
 - <kbd>Up</kbd> / <kbd>Down</kbd>: move a quarter of the width.
 - <kbd>P1</kbd> / <kbd>P2</kbd>: narrower or wider (kHz per bar).

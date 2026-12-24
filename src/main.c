@@ -3603,17 +3603,18 @@ static void spec_open(uint32_t sonde)
 /* Called every 2 ms: one bar every 8 ms, 110 bars a sweep. */
 static void spec_step(void)
 {
-    uint32_t r, h;
+    uint32_t r, h, d;
     if (++sp_wait < 4u)
         return;
     sp_wait = 0;
-    r = s_meter_value(rf_read(0x67) & 0x1FFu);
-    h = r > 50u ? (r - 50u) >> 2 : 0;
+    r = s_meter_value(rf_read(0x67) & 0x1FFu);     /* 10.4scan: corrected S-meter scale: S1 = 38, S9 = 134, S9+40 = 214 */
+    d = r > 38u ? r - 38u : 0;                     /* 10.4scan: bars start at the S1 floor: S9 at half height, S9+40 near the top */
+    h = (d * 3u) >> 3;
     if (h > SP_H) h = SP_H;
     lcd_rect(SP_X + sp_i * 2u, SP_TOP, 2, SP_H - h, C_BG);
     lcd_rect(SP_X + sp_i * 2u, SP_TOP + SP_H - h, 2, h, h > 36u ? C_RED : C_ACCENT);
     {                                              /* the waterfall (8.1): one row a sweep, dark blue to red */
-        uint32_t v = r > 60u ? r - 60u : 0, c;
+        uint32_t v = (d * 3u) >> 2, c;
         if (v > 127u) v = 127u;
         c = v < 32u ? v : v < 64u ? (((v - 32u) * 2u) << 5) | 31u : v < 96u ? ((v - 64u) << 11) | (63u << 5) | (31u - (v - 64u))
           : (31u << 11) | ((63u - (v - 96u) * 2u) << 5);

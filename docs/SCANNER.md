@@ -365,6 +365,21 @@ scanner features (from Uniden, Whistler/GRE and others) that fit this radio.
     It does not clear or redraw the rest of the screen. No radio hardware
     test yet: check that each knob step changes or clears the top badges at
     once in 2VFO and 1VFO, and that the rest of the screen stays as it was.
+22. **SCOPE bars and waterfall on the S-meter scale (10.4scan).** The 9.5
+    S-meter calibration made `spec_step()` subtract the meter offset from
+    the radio reading, but the bar and waterfall thresholds still came from
+    the raw scale. The calibrated noise floor (about S3-S5, reading 62-98)
+    sat just above the old thresholds (50 for bars, 60 for the waterfall), so
+    it drew only 3-12 px bars of 72 and a waterfall from black to dark blue;
+    below those thresholds a bin had no bar and a black waterfall. The bar
+    scale now starts at the S1 floor (38) and maps S9 (134) to half height
+    and S9+40 (214) to 66 of 72 px; the bars turn red just above S9. The
+    waterfall also starts at the S1 floor and spans the blue-to-red range,
+    full red at about S9+30. Both use the same corrected reading as the home
+    S-meter and the strongest dBm line. No radio hardware test yet: check
+    that an empty channel shows a low blue band of bars and waterfall,
+    signals rise and turn red near S9, and Settings > S-meter offset changes
+    the scope in the same way as the home meter.
 
 ### Known limits and remaining findings (not changed)
 
@@ -418,12 +433,13 @@ scanner features (from Uniden, Whistler/GRE and others) that fit this radio.
        Settings > Delay, Resume and Speed; Fast scan catching signals like
        Normal in the two-radio test; P1 lockout during a scan; Settings >
        Skips OK; the CLOSE hit screen and hits list; the HOP/PASS line in
-       TOOLS > Diagnostics during a scan at Normal and Fast; home GPS
-       coordinates with a fix and without one; the red voice audio bar in
-       the middle of the S-meter (2VFO and 1VFO, whole when the signal bars
-       move); FM broadcast signal meter filling its full height.
-- **Flash headroom:** single image 102,552 bytes (20,328 free of the 120 KB
-  limit); with `WX_PAGER=1` 106,536 bytes (16,344 free). Space exists for one
+       TOOLS > Diagnostics during a scan at Normal and Fast; the SCOPE bars
+       and waterfall on the calibrated scale (noise floor visible, red near
+       S9); home GPS coordinates with a fix and without one; the red voice
+       audio bar in the middle of the S-meter (2VFO and 1VFO, whole when the
+       signal bars move); FM broadcast signal meter filling its full height.
+- **Flash headroom:** single image 102,556 bytes (20,324 free of the 120 KB
+  limit); with `WX_PAGER=1` 106,540 bytes (16,340 free). Space exists for one
   or two small scan features, not for large tables.
 
 ### Efficiency notes for a scanner
