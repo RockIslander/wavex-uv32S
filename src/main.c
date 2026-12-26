@@ -946,7 +946,7 @@ static uint8_t ch_mp;                               /* 8.5: the tuned channel's 
 #define RXM (ch_mp >> 2 ? (uint32_t)(ch_mp >> 2) : rxm)
 static void bank_step(void);
 static uint32_t bank_cname(char *out, uint32_t b);
-static uint32_t bank_tag(char *out, uint32_t b);
+static uint32_t bank_num(char *out, uint32_t b);
 static void bank_strip(uint32_t x0, uint32_t aw, uint32_t y);
 static void side_act(uint32_t a);
 static void cm_open(void);
@@ -2836,7 +2836,7 @@ static uint32_t bank_fit(char *out, uint32_t b, uint32_t k)   /* the bank's name
 {
     uint32_t n = bank_cname(out, b);
     if (!n)
-        n = bank_tag(out, b);
+        n = bank_num(out, b);
     else if (n > k)
         n = k;
     out[n] = 0;
@@ -2871,13 +2871,13 @@ static void bank_strip(uint32_t x0, uint32_t aw, uint32_t y)   /* the banks on f
         x += w + 6u;
     }
 }
-static void bank_top(void)                           /* all 15 bank numbers in the top band: white when the bank is on
-   for scan, dim when off (all dim for All channels) */
+static void bank_top(void)                           /* all 15 bank numbers in the top band (always the numbers, never
+   the names): white when the bank is on for scan, dim when off (all dim for All channels) */
 {
     char tag[3];
     uint32_t x = 9u;                               /* 9 single-digit and 6 two-digit numbers with 6 px gaps: 222 px */
     for (uint32_t b = 1u; b <= BANK_N; b++) {
-        uint32_t n = bank_tag(tag, b), on = (bank_sel >> (b - 1u)) & 1u;
+        uint32_t n = bank_num(tag, b), on = (bank_sel >> (b - 1u)) & 1u;
         bank_run(x, 25u, tag, n, on ? C_TEXT : C_DIM);
         x += n * 8u + 4u;
     }
@@ -2986,11 +2986,9 @@ static uint32_t bank_cname(char *out, uint32_t b)   /* the bank's own name, 0 if
     out[n] = 0;
     return n;
 }
-static uint32_t bank_tag(char *out, uint32_t b)    /* the name, or the number: the home badge text */
+static uint32_t bank_num(char *out, uint32_t b)    /* the bank number as text, 1 or 2 digits (never the name) */
 {
-    uint32_t n = bank_cname(out, b), r;
-    if (n)
-        return n;
+    uint32_t r;
     if (b >= 10u) {
         out[0] = (char)('0' + udiv(b, 10u, &r));
         out[1] = (char)('0' + r);

@@ -386,7 +386,9 @@ scanner features (from Uniden, Whistler/GRE and others) that fit this radio.
     colour is behind the app launcher, so that band is black too. The top
     strip no longer shows coloured badges. It now always shows all 15 bank
     numbers as plain text in the same 3x5 mini font at twice size (6x10 px a
-    digit, rows 25-34, centred: 9 px at each side, 6 px between numbers). A
+    digit, rows 25-34, centred: 9 px at each side, 6 px between numbers).
+    These are always the numbers 1-15, also when a bank has a name; a bank
+    name shows only under SCANNING. A
     bank on for scan is white (`C_TEXT`); a bank off is dim (`C_DIM`); for
     All channels (mask 0) all 15 numbers are dim. When the top knob steps
     through banks or a bank is changed in Settings > Banks, the top strip
@@ -396,9 +398,10 @@ scanner features (from Uniden, Whistler/GRE and others) that fit this radio.
     rounded badge behind the text is gone. This replaces the blue badges of
     items 15, 18, 20 and 21; bank names still appear in Settings > Banks and
     the My Radio Scan banks card. No radio hardware test yet: check that the
-    top band is black, all 15 numbers show and change between dim and white
-    as banks are turned on and off (and with the top knob), and that the
-    names under SCANNING are white without a badge in 2VFO and 1VFO.
+    top band is black, all 15 numbers show (also when banks have names; names
+    show only under SCANNING) and change between dim and white as banks are
+    turned on and off (and with the top knob), and that the names under
+    SCANNING are white without a badge in 2VFO and 1VFO.
 
 ### Known limits and remaining findings (not changed)
 
@@ -437,8 +440,9 @@ scanner features (from Uniden, Whistler/GRE and others) that fit this radio.
   path is inherited from the main firmware.
 - **On-radio test checklist (latest 10.4scan build, in this order).**
     1. Top bank strip (home, 2VFO and 1VFO): the top band is black; all 15
-       bank numbers show, white when on for scan and dim when off (all dim
-       for All channels); top knob cycling redraws the strip at once without
+       bank numbers show (also for named banks; names show only under
+       SCANNING), white when on for scan and dim when off (all dim for All
+       channels); top knob cycling redraws the strip at once without
        a full screen refresh; the bank names under SCANNING are white with
        no badge (named and unnamed banks, one bank and several banks); and
        names and chosen banks stay after power off: type names in Settings >
@@ -458,8 +462,8 @@ scanner features (from Uniden, Whistler/GRE and others) that fit this radio.
        S9); home GPS coordinates with a fix and without one; the red voice
        audio bar in the middle of the S-meter (2VFO and 1VFO, whole when the
        signal bars move); FM broadcast signal meter filling its full height.
-- **Flash headroom:** single image 102,332 bytes (20,548 free of the 120 KB
-  limit); with `WX_PAGER=1` 106,320 bytes (16,560 free). Space exists for one
+- **Flash headroom:** single image 102,324 bytes (20,556 free of the 120 KB
+  limit); with `WX_PAGER=1` 106,312 bytes (16,568 free). Space exists for one
   or two small scan features, not for large tables.
 
 ### Efficiency notes for a scanner
