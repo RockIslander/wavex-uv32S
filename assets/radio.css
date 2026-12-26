@@ -273,6 +273,15 @@ body.busy .radio-action { opacity: .5; pointer-events: none; }
 .bank-tile.is-on .bank-state { color: #8fd0ff !important; }
 .bank-edit-btn { min-height: 30px; padding: 0 10px; font-size: 12px; border-radius: 9px; }
 .bank-edit-btn[aria-expanded="true"] { border-color: rgba(100, 180, 255, .5); background: rgba(10, 132, 255, .18); color: #fff; }
+
+/* ---- FM radio station editor ---- */
+.fm-table { min-width: 640px; }
+.fm-table th.col-acts, .fm-table td:nth-child(5) { width: 132px; }
+.fm-table td:nth-child(2) { width: auto; }
+.fm-table td:nth-child(3) { width: 150px; }
+.fm-table td:nth-child(4) { width: 180px; }
+.fm-table .check-inline { display: inline-flex; align-items: center; gap: 8px; color: var(--dim); font-size: 12.8px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.fm-table .check-inline input { width: 16px; height: 16px; accent-color: var(--blue); cursor: pointer; }
 .bank-summary { margin-top: 12px; color: var(--dim); }
 .bank-editor { margin-top: 14px; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: rgba(4, 7, 12, .32); }
 .bank-editor-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }

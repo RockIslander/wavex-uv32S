@@ -256,7 +256,7 @@ scanner features (from Uniden, Whistler/GRE and others) that fit this radio.
     all three; **Read bank names** reads only the names; **Radio tools >
     Connect and look** shows the bank on/off selection. Link protocol: `V`
     capability bit 2 marks bank on/off support and bit 3 marks bank names
-    support (the scanner build answers caps 15); `B` takes 2 bytes low first
+    support (the scanner build answers caps 31: bits 2, 3 and 4; bit 4 is the FM station list, item 24); `B` takes 2 bytes low first
     (bit 0 = bank 1), sets `bank_sel`, saves `BANK_WORD` and rebuilds or stops
     a running scan with no allowed channels; `R` at `81F606` with count 2
     reads the same word, and word 511 at `81F7FE` must be `OF_MAGIC` (`0x4F46`)
@@ -288,7 +288,9 @@ scanner features (from Uniden, Whistler/GRE and others) that fit this radio.
     voice audio bar is now red (`C_RED`) and sits in the middle of the
     S-meter in 2VFO and 1VFO (3 px tall in the 14 px meter, 4 px in the 22 px
     1VFO meter). The signal segments fill the full meter height again, in FM
-    broadcast too (that mode has no audio bar). When the signal level changes,
+    broadcast too (item 24 later adds a red audio bar to FM, following the FM
+    signal level because that chip has no audio meter; in this item's own
+    change FM had no bar). When the signal level changes,
     the bar is painted again over the redrawn segments so it stays unbroken;
     its scale, reading and decay are unchanged. No radio hardware test yet:
     check the bar in 2VFO and 1VFO, that it is red and centred, that it
@@ -402,6 +404,35 @@ scanner features (from Uniden, Whistler/GRE and others) that fit this radio.
     show only under SCANNING) and change between dim and white as banks are
     turned on and off (and with the top knob), and that the names under
     SCANNING are white without a badge in 2VFO and 1VFO.
+24. **Broadcast FM stations and a fuller FM screen (10.4scan).** The My Radio
+    page has a new **FM Radio** tab: add, edit, sort and remove up to 64
+    broadcast FM stations (87.5-108.0 MHz in 0.1 MHz steps) with a name up to
+    12 characters and "Force mono". The list is saved in the browser and sent
+    to the memory chip at `0x1C8000` (head `FMXB`, count, 8 spare; 16-byte
+    records: 16-bit frequency in 100 kHz steps, flags bit 0 = mono, 1 spare,
+    12-byte name, printable ASCII, zero padded) with the existing link
+    `R`/`E`/`W` commands. The `V` reply now has caps bit 4, so caps is 31; the
+    page needs that bit to send or read the list. The radio restarts after a
+    write and reads the list into RAM at start (64 records = 1024 bytes in
+    the variables region; the pager build's spare-memory state is not used). The FM screen now
+    shows the saved station's name in the name line, and the pills beside
+    FM RADIO show the preset number (`P3`, `P12`; list order) and live stereo
+    (`ST`) or `MONO` from FM chip register `0x0A` bit 10. A station marked
+    Force mono sets register `0x02` bit 13 (`0x2000`) and shows `MONO`. RDS
+    moved below the signal meter: station name (PS) and programme type (PTY,
+    block B bits 9:5) on the first line under the meter, radio text below
+    that; the name line no longer repeats RDS PS. In FM radio the red audio
+    bar is now drawn through the middle of the full-height signal meter too.
+    The FM chip has no audio-level register, so this bar follows the FM signal
+    level (it is not a sound reading). The FM watch voice bar is unchanged.
+    Old saves and radios with no FMX block load safely (no presets). Flash:
+    see headroom below. Not yet checked on a radio: check the My Radio FM
+    Radio tab (add/edit/sort/clear, range and duplicate errors, send, read,
+    remove), that the list stays after power off, that a saved station shows
+    its name, preset number and ST/MONO pill when tuned, that Force mono takes
+    effect, that RDS PS/PTY and radio text sit below the meter without
+    covering the scale, and that the red audio bar moves with the FM signal
+    in 2VFO and 1VFO.
 
 ### Known limits and remaining findings (not changed)
 
@@ -462,8 +493,15 @@ scanner features (from Uniden, Whistler/GRE and others) that fit this radio.
        S9); home GPS coordinates with a fix and without one; the red voice
        audio bar in the middle of the S-meter (2VFO and 1VFO, whole when the
        signal bars move); FM broadcast signal meter filling its full height.
-- **Flash headroom:** single image 102,324 bytes (20,556 free of the 120 KB
-  limit); with `WX_PAGER=1` 106,312 bytes (16,568 free). Space exists for one
+    4. Broadcast FM (item 24): My Radio FM Radio tab (add, edit, sort, clear,
+       range and duplicate errors, send, read, remove); the list stays after
+       power off; a saved station shows its name, preset number (P3/P12) and
+       ST or MONO pill when tuned; Force mono takes effect; RDS PS and PTY
+       show below the signal meter with radio text below, and the FM signal
+       scale is not covered; the red audio bar moves with the FM signal in
+       2VFO and 1VFO.
+- **Flash headroom:** single image 103,620 bytes (19,260 free of the 120 KB
+  limit); with `WX_PAGER=1` 107,596 bytes (15,284 free). Space exists for one
   or two small scan features, not for large tables.
 
 ### Efficiency notes for a scanner
@@ -521,6 +559,7 @@ scanner features (from Uniden, Whistler/GRE and others) that fit this radio.
 | **Weather scan + alert** | Scan NOAA channels and alarm on the 1050 Hz tone. | Already present (WX alert watch). SAME decoding would need audio tone decoding and is not practical here. |
 | **POCSAG pager receive** | Decode pager messages (numeric/alpha). | Already in the repo as `WX_PAGER=1`; fits in the free flash (about 4 KB). Could become default in the scanner build. |
 | **Audio recording** | Record received audio to the flash chip. | Not practical: the radio chip audio path is not routed to the MCU, and the memory chip is small and slow. |
+| **Broadcast FM stations and display** | Save and name broadcast FM stations; show station details and RDS on the FM screen; add an audio bar to the FM meter. | **Added (10.4scan):** My Radio **FM Radio** tab edits up to 64 stations (name up to 12 characters, 87.5-108.0 MHz in 0.1 MHz steps, Force mono), saved in the browser and sent to memory chip `0x1C8000` (`FMXB`, 16-byte records) through the link's `R`/`E`/`W` commands (caps bit 4 = 16, caps 31); the radio loads the list into RAM at start. A saved station shows its name in the name line, preset number (`P3` / `P12`) and live `ST` / `MONO` pill (`0x0A` bit 10; Force mono sets `0x02` bit 13). RDS PS and programme type (PTY) show below the signal meter with radio text below. The red audio bar through the FM signal meter follows the FM signal level (the FM chip has no audio meter). |
 | **Trunking / digital modes (P25, DMR, Fusion)** | Follow trunked systems or decode digital voice. | Not practical on this hardware: no baseband audio to the MCU, limited RAM/CPU, and the chip is analog FM/AM/USB only. |
 
 ### Suggested first steps

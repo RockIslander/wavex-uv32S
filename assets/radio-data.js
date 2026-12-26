@@ -27,6 +27,10 @@
   const BANK_MASK = (1 << BANK_COUNT) - 1;
   const BANK_NAME_MAX = 8;
   const RP_MAX = 4000;
+  const FM_MAX = 64;
+  const FM_NAME_MAX = 12;
+  const FM_LO = 87.5;
+  const FM_HI = 108.0;
   const SAT_MAX = 16;
   const PASS_MAX = 890;
   const EXTRA_WEATHER = [['WX 162.400', 162.4], ['WX 162.425', 162.425], ['WX 162.450', 162.45],
@@ -532,6 +536,80 @@
     return { list: arr, extras: false };
   }
 
+  /* ---- broadcast FM stations (FMX block at 0x1C8000) ---- */
+  function cleanFmName(value) {
+    return String(value == null ? '' : value).replace(/[^\x20-\x7e]/g, '').slice(0, FM_NAME_MAX);
+  }
+  function sanitizeFmName(value) {
+    return cleanFmName(value).trim();
+  }
+  function blankFmChannel() {
+    return { name: '', freq: 0, mono: 0 };
+  }
+  function normalizeFmChannel(raw) {
+    const ch = blankFmChannel();
+    if (!raw || typeof raw !== 'object') return ch;
+    ch.name = sanitizeFmName(raw.name == null ? '' : raw.name);
+    const f = parseNum(raw.freq);
+    ch.freq = Number.isFinite(f) && f > 0 ? f : 0;
+    ch.mono = raw.mono ? 1 : 0;
+    return ch;
+  }
+  function fmFreqValid(freq) {
+    const n = Number(freq);
+    if (!Number.isFinite(n)) return false;
+    const t = Math.round(n * 10);
+    return Math.abs(n * 10 - t) < 1e-6 && t >= 875 && t <= 1080;
+  }
+  function fmChannelProblems(ch, index, list) {
+    const p = [];
+    const freq = Number(ch && ch.freq);
+    if (!(freq > 0)) p.push('Enter a frequency from 87.5 to 108.0 MHz.');
+    else if (!fmFreqValid(freq)) p.push('Use 87.5 to 108.0 MHz in steps of 0.1 MHz.');
+    else if (Array.isArray(list) && list.some((o, j) => j !== index && o && Math.round(Number(o.freq) * 10) === Math.round(freq * 10))) {
+      p.push('Another station in this list uses this frequency.');
+    }
+    return p;
+  }
+  function packFmChannels(list) {
+    const keep = (Array.isArray(list) ? list : []).slice(0, FM_MAX).map(ch => ({
+      name: sanitizeFmName(ch && ch.name),
+      freq10: Math.round(Number(ch && ch.freq) * 10),
+      mono: ch && ch.mono ? 1 : 0
+    }));
+    const out = new Uint8Array(16 + keep.length * 16);
+    const dv = new DataView(out.buffer);
+    out.set([0x46, 0x4D, 0x58, 0x42]);            // 'FMXB'
+    dv.setUint32(4, keep.length, true);
+    keep.forEach((ch, i) => {
+      const o = 16 + i * 16;
+      dv.setUint16(o, ch.freq10 & 0xFFFF, true);
+      out[o + 2] = ch.mono;
+      for (let j = 0; j < ch.name.length; j++) out[o + 4 + j] = ch.name.charCodeAt(j);
+    });
+    return { bytes: out, count: keep.length };
+  }
+  function decodeFmRecords(raw, start, count) {
+    const bytes = raw instanceof Uint8Array ? raw : new Uint8Array(raw);
+    const base = start || 0;
+    const out = [];
+    for (let i = 0; i < count; i++) {
+      const o = base + i * 16;
+      if (o + 16 > bytes.length) break;
+      const dv = new DataView(bytes.buffer, bytes.byteOffset + o, 16);
+      const f = dv.getUint16(0, true);
+      const flags = bytes[o + 2];
+      let s = '';
+      for (let j = 0; j < FM_NAME_MAX; j++) {
+        const c = bytes[o + 4 + j];
+        if (!c) break;
+        s += (c >= 0x20 && c <= 0x7e) ? String.fromCharCode(c) : ' ';
+      }
+      out.push({ name: sanitizeFmName(s), freq: f >= 875 && f <= 1080 ? f / 10 : 0, mono: flags & 1 ? 1 : 0 });
+    }
+    return out;
+  }
+
   /* ---- repeaters ---- */
   function stripPreamble(text) {
     text = String(text == null ? '' : text).replace(/^\uFEFF/, '').replace(/^(?:[ \t]*\r?\n)+/, '');
@@ -847,9 +925,11 @@
 
   root.WXData = {
     TONES, TONE_LABELS, DCS, MODES, POWERS, MAX_CHANNELS, TOTAL_CHANNELS, BANK_COUNT, BANK_MASK, BANK_NAME_MAX, RP_MAX, SAT_MAX, PASS_MAX,
+    FM_MAX, FM_NAME_MAX, FM_LO, FM_HI,
     EXTRA_WEATHER, EXTRA_SATS, DEFAULTS,
     parseNum, sanitizeName, cleanBankName, sanitizeBankName, blankChannel, defaultChannels, nearTone, standardToneIndex, standardDcs,
     splitCsv, parseChannelCsv, channelProblems, chirpFields, channelCsv, packChannels, decodeChannelRecords, splitExtras,
+    cleanFmName, sanitizeFmName, blankFmChannel, normalizeFmChannel, fmFreqValid, fmChannelProblems, packFmChannels, decodeFmRecords,
     parseRepeaters, miles, packRepeaters, zipText,
     parseTle, parseTleText, observer, look, findPasses, packSatellites, usableUplink
   };

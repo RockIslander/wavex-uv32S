@@ -20,10 +20,11 @@ What WaveX knows about the radio, found by reading what the factory program does
 
 | RAM | Use |
 |---|---|
-| `0x20000000`–`0x20000FFF` | WaveX variables |
+| `0x20000000`–`0x20000FFF` | WaveX variables (includes the 1 KB FM radio station list, 10.4scan) |
 | `0x20001000`–`0x2000100F` | Loader's interrupt jump table (tick, cable UART, GPS UART) |
 | below `0x20002000` | WaveX stack (grows down) |
 | `0x20002000`–`0x200037FF` | Channel keys and block cache, record buffers for the memory chip, link and page buffers; the Bluetooth update routine while updating |
+| `0x20003800`–`0x20003FFF` | Optional POCSAG pager build: pager state (2 KB at most) |
 
 ## Update loader (the "flash" protocol)
 
@@ -55,6 +56,7 @@ Everything WaveX writes is in `0x170000`–`0x1FFFFF`, which was empty on the ra
 | `0x1A6000` | Studio block (218 bytes, below) |
 | `0x1A8000` | Satellites and passes: head `SAXB`, when it was made (32-bit Unix time), number of passes (16-bit), number of satellites (16-bit), 4 spare; 16 satellite records of 24 bytes (name[8], downlink and uplink in 10 Hz units, tone index, 7 spare); from byte 400 one 36-byte record per pass (start as Unix time, seconds long, satellite, highest elevation, then 9 points along the pass: direction halved, elevation, and range rate in units of 60 m/s as a signed byte), 890 at most |
 | `0x1B0000` | Repeaters: head `RPXB`, count (32-bit), 8 spare; 24-byte records sorted by frequency (frequency and offset in 10 Hz units, latitude and longitude in 1/10000 minute of arc, tone index, flags, name[6]), 4000 at most |
+| `0x1C8000` | FM radio stations (10.4scan): head `FMXB`, count (32-bit), 8 spare; 16-byte records: frequency in 100 kHz steps (16-bit, 875–1080 = 87.5–108.0 MHz), flags (bit 0 = force mono), 1 spare, name[12] (printable ASCII, zero padded); 64 at most |
 | `0x1EE000` | Spare sector for changing the channel list on the radio |
 | `0x1EF000` | Note for that change: `JRNL` and the address of the sector being replaced |
 | `0x1F0000` | Channel list (above), 1000 channels at most |
@@ -69,7 +71,7 @@ Everything WaveX writes is in `0x170000`–`0x1FFFFF`, which was empty on the ra
 - 115200 8N1 on the programming cable, or the same frames over Bluetooth (8.5). A frame is `5A A5`, a command letter, a 3-byte address, a 2-byte length, the data, and CRC-16/XMODEM over command…data; address, length and CRC are sent high byte first.
 - **Opening it (8.5):** on the cable, a run of at least 24 `FF` bytes makes a radio that is on its home screen (not transmitting, no Bluetooth link) open the link by itself; it closes again after about four seconds without a frame. TOOLS → Website link opens it by hand. Over Bluetooth, the command `L` opens it (see [BLUETOOTH.md](BLUETOOTH.md)). On 8.4 it is TOOLS → Load channels.
 - `H` hello: answers `06`, the chip's three ID bytes and its status byte.
-- `V` version (8.5): answers `06`, then 8, 5, what the build can do (bit 0 read, bit 1 Studio, bit 2 scan banks on/off over the link, bit 3 scan bank names over the link; bits 2 and 3 are on 10.4scan), the number of channels (16-bit, low byte first) and 2 spare bytes. The scanner build answers 9.0 with caps 15. 8.4 answers `15 F`.
+- `V` version (8.5): answers `06`, then 8, 5, what the build can do (bit 0 read, bit 1 Studio, bit 2 scan banks on/off over the link, bit 3 scan bank names over the link, bit 4 FM radio channels over the link; bits 2–4 are on the latest 10.4scan), the number of channels (16-bit, low byte first) and 2 spare bytes. The scanner build answers 9.0 with caps 31. 8.4 answers `15 F`.
 - `R` read (8.5): the data is the count (2 bytes, high byte first, 1 to 256). An address below `200000` reads the memory chip; `801000`–`81FFFF` reads the program and its saved pages. Answer: `06`, the bytes, their CRC-16 (high byte first).
 - `E` erases the 4 KB sector at the address. `W` writes up to 256 bytes inside one 256-byte page; the radio reads them back and compares.
 - `B` scan banks (10.4scan): data 2 bytes, low byte first; bit 0 = Bank 1, 0 = all channels. Sets the scan bank mask at once and saves it in the offsets page word 259 (`0x0801F606`); `R` at `81F606` with count 2 reads it back when word 511 at `81F7FE` holds the page magic `4F46` (otherwise the radio scans all channels). The 15 bank names (up to 8 characters each, zero padded) are in words 260-319 (4 words a bank, low byte first).
@@ -110,7 +112,10 @@ Everything WaveX writes is in `0x170000`–`0x1FFFFF`, which was empty on the ra
 
 - Separate RDA5807-compatible FM chip on a 2-wire bus, PF4 data / PF5 clock, device byte `0x60` (`0x22` if `0x60` does not answer).
 - PA13 selects the audio: low = FM chip, high = radio chip.
-- RDS/RBDS is enabled from 9.7s by register `0x02` bit 3 (`RDS_EN`, `0x0008`). `0x0A` bit 15 is `RDSR` (group ready); `0x0B` bits 3:2 / 1:0 are `BLERA` / `BLERB` and bit 4 is `ABCD_E`; `0x0C`–`0x0F` hold blocks A–D. The firmware reads a group when `RDSR` is set and the blocks changed (or `RDSR` went low in between, because some chips keep it high), then parses groups 0A/0B for the station name and 2A/2B for radio text.
+- Register `0x02` bit 13 (`0x2000`, `MONO`) forces mono; a saved station with "Force mono" sets it (10.4scan).
+- Register `0x0A` bit 10 (`ST`) shows a stereo pilot; the FM screen uses it for the live `ST` / `MONO` pill.
+- RDS/RBDS is enabled from 9.7s by register `0x02` bit 3 (`RDS_EN`, `0x0008`). `0x0A` bit 15 is `RDSR` (group ready); `0x0B` bits 3:2 / 1:0 are `BLERA` / `BLERB` and bit 4 is `ABCD_E`; `0x0C`–`0x0F` hold blocks A–D. The firmware reads a group when `RDSR` is set and the blocks changed (or `RDSR` went low in between, because some chips keep it high), then parses groups 0A/0B for the station name and 2A/2B for radio text, and block B bits 9:5 for the programme type (PTY). From 10.4scan the station name (PS) and programme type show below the signal meter, with radio text below them.
+- The FM chip has no audio-level register. From 10.4scan the red bar through the middle of the FM signal meter follows the FM signal level (it is not a sound reading).
 
 ## GPS
 

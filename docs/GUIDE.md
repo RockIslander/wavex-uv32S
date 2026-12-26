@@ -51,10 +51,10 @@ The holds of <kbd>*</kbd>, <kbd>#</kbd>, <kbd>Back</kbd>, <kbd>P1</kbd> and <kbd
 5. **Channel name**. On the VFO: "VFO" and the tuning step, or the name of a saved channel on that frequency. Short messages appear here in orange for a moment.
 6. **Dot**: green while a signal is heard, and in FM radio. Dark when the squelch is shut.
 7. **Frequency** in MHz.
-8. **CH 002**, **VFO** or **FM RADIO** (blue).
+8. **CH 002**, **VFO** or **FM RADIO** (blue). In FM radio, the preset number (P3, P12) and a live **ST** or **MONO** pill follow the blue pill when the tuned frequency is a saved station.
 9. **SQ 2**: the squelch level, 0 to 9, or **MON** while the squelch is held open (orange).
 10. **A** or **B**: the side in use. In its place: **LOCK** (red) when the keys are locked, **REV** in reverse, **DUAL** with dual watch on.
-11. **S-meter**: a bar with a scale: S values above it (S1, S3, S5, S7, S9, +20 and +40) and dBm values below it (-140 to -60). In FM broadcast the bar follows the FM chip's reading and shows "FM SIGNAL" instead of numbers; while FM watch plays the other side's voice, it is the usual S-meter and voice audio bar for that voice. While voice audio is heard, a slim red bar through the middle of the S-meter shows the voice audio level; it is empty when the squelch is shut and is not shown in FM broadcast (except FM watch).
+11. **S-meter**: a bar with a scale: S values above it (S1, S3, S5, S7, S9, +20 and +40) and dBm values below it (-140 to -60). In FM broadcast the bar follows the FM chip's reading, shows "FM SIGNAL" instead of numbers, and has a slim red bar through the middle that follows the FM signal level (the FM chip has no audio meter of its own). Below the meter, RDS shows the station name and programme type, then the radio text. While FM watch plays the other side's voice, it is the usual S-meter and voice audio bar for that voice. While voice audio is heard, a slim red bar through the middle of the S-meter shows the voice audio level; it is empty when the squelch is shut.
 12. **S reading**: S0 to S9, then S9+10 and up.
 13. **Detail line**: the mode (FM, NFM, AM, USB), the repeater offset (+0.6, -5.0), the tone: T100.0 is a tone you set, A and a tone is the tone measured from the repeater, D023 a DCS code. TSQ: the squelch waits for a tone or code. "skip" or "lock" (left out of scans) on a channel without an offset, or VHF / UHF on the VFO.
 14. **The other side**: what side B (or A) is on. <kbd>*</kbd> swaps.
@@ -171,7 +171,7 @@ The radio has two sides, A and B. Each keeps its own channel or VFO frequency. W
 ## FM broadcast radio
 
 <table>
-<tr><td align="center" valign="top" width="220"><img src="guide/fm.png" width="200" alt="The FM radio."><br><sub>The FM radio.</sub></td></tr>
+<tr><td align="center" valign="top" width="220"><img src="guide/fm.png" width="200" alt="The FM radio."><br><sub>The FM radio (screenshot before the 10.4scan FM screen changes; RDS now shows below the signal meter).</sub></td></tr>
 </table>
 
 Press the lower side key (or Settings \> Mode). 87.5 to 108 MHz on the radio's own FM chip.
@@ -180,10 +180,12 @@ Press the lower side key (or Settings \> Mode). 87.5 to 108 MHz on the radio's o
 - <kbd>P2</kbd> / <kbd>P1</kbd>: seek up or down to the next station; again stops.
 - <kbd>#</kbd>: scan, stopping on each station for a few seconds.
 - Digits: <kbd>9</kbd><kbd>2</kbd><kbd>5</kbd> is 92.5, <kbd>1</kbd><kbd>0</kbd><kbd>1</kbd><kbd>5</kbd> is 101.5.
-- Stations that send RDS: the station name shows in the name line, and radio text (up to 64 characters) scrolls along the bottom line when it is long. Both clear when you tune to another station.
+- Saved stations (10.4scan): add up to 64 stations on the fork's My Radio page, **FM Radio** tab: name (up to 12 characters), frequency (87.5 to 108.0 MHz, 0.1 MHz steps) and **Force mono**, then send them to the radio. When the tuned frequency is a saved station, its name shows in the name line, the preset number (P3, P12; the list order) shows beside FM RADIO, and **Force mono** sets the FM chip to mono. The pill after FM RADIO shows **ST** for a stereo station and **MONO** for mono.
+- Stations that send RDS: the station name (PS) and programme type show below the signal meter, and radio text (up to 64 characters) scrolls below them when it is long. RDS clears when you tune to another station.
+- The red bar through the middle of the FM signal meter follows the FM signal level. It is not a sound reading: the FM chip has no audio meter.
 - <kbd>*</kbd>: leave the FM radio and swap sides. The lower side key again: back where you were.
 
-With FM watch on, a call on your other side stops the music while it lasts. In FM broadcast the signal meter has no voice audio bar: the radio chip that measures it is idle unless FM watch is playing a voice.
+With FM watch on, a call on your other side stops the music while it lasts. While it plays, the screen shows the usual S-meter and voice audio bar for that voice.
 
 <a id="apps"></a>
 

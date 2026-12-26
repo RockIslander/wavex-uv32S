@@ -5,7 +5,7 @@
   'use strict';
 
   const BASE = Object.freeze({
-    PIC: 0x180000, STU: 0x1A6000, SAX: 0x1A8000, RPX: 0x1B0000,
+    PIC: 0x180000, STU: 0x1A6000, SAX: 0x1A8000, RPX: 0x1B0000, FMX: 0x1C8000,
     LOG: 0x170000, CHX: 0x1F0000
   });
   const SERVICES = [0xffe0, 0xfff0, 0xff00, 0xffb0, 0xffc0, 0xffd0, 0xffe5,
@@ -292,7 +292,7 @@
       return null;
     }
 
-    const link = { via: io.bt ? 'bt' : 'cable', bt: !!io.bt, ver: [8, 4], caps: 0, nchan: 0, chip: 0, BASE, hasBanks: false, hasBankNames: false };
+    const link = { via: io.bt ? 'bt' : 'cable', bt: !!io.bt, ver: [8, 4], caps: 0, nchan: 0, chip: 0, BASE, hasBanks: false, hasBankNames: false, hasFm: false };
     say(io.bt ? 'Opening the link…' : 'Looking for the radio…');
     let hello = null;
     const attempts = io.bt ? 4 : 24;
@@ -337,6 +337,13 @@
     };
     link.hasBanks = !!(link.caps & 4);            // 10.4scan: B command and scan bank mask
     link.hasBankNames = !!(link.caps & 8);        // 10.4scan update: N command and scan bank names
+    link.hasFm = !!(link.caps & 16);              // 10.4scan: FM radio channel list (FMX at 0x1C8000)
+    link.needFm = what => {
+      link.need85(what);
+      if (!link.hasFm) {
+        throw friendly(what + ' needs the latest scanner firmware (10.4scan with FM radio channels). Update the radio first. This radio reports WaveX ' + link.ver.join('.') + '.');
+      }
+    };
 
     // Scan bank selection and names: offsets page at 0x0801F400 (R address 0x81F400). The page is valid only when
     // word 511 (0x0801F7FE, OF_MAGIC 0x4F46) is present; otherwise the radio scans all channels and has no names.

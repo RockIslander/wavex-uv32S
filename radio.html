@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>My Radio | WaveX</title>
-<meta name="description" content="Set up channels, scan banks, repeaters and satellite passes for a Baofeng UV-32 running WaveX over the programming cable or Bluetooth. Runs in your browser.">
+<meta name="description" content="Set up channels, scan banks, broadcast FM stations, repeaters and satellite passes for a Baofeng UV-32 running WaveX over the programming cable or Bluetooth. Runs in your browser.">
 <meta name="theme-color" content="#05070d">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%230a84ff'/%3E%3Cpath d='M32 14l11 10-11 10 11 10-11 10V14z' fill='none' stroke='white' stroke-width='5' stroke-linejoin='round'/%3E%3Cpath d='M20 25l12 9M20 43l12-9' stroke='white' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="assets/radio.css?v=20261221a">
+<link rel="stylesheet" href="assets/radio.css?v=20261226a">
 </head>
 <body>
 <header class="topbar">
@@ -31,7 +31,7 @@
   <section class="hero">
     <p class="eyebrow">Baofeng UV-32 &middot; WaveX 8.5+</p>
     <h1>My Radio</h1>
-    <p class="lede">Set up the channels, scan banks, repeaters and satellite passes on your radio. Changes are saved in this browser. Send them over the cable or Bluetooth; no reflash needed.</p>
+    <p class="lede">Set up the channels, scan banks, broadcast FM stations, repeaters and satellite passes on your radio. Changes are saved in this browser. Send them over the cable or Bluetooth; no reflash needed.</p>
   </section>
 
   <div class="dock" id="dock">
@@ -39,6 +39,7 @@
       <div class="dock-top">
         <div class="tabs" role="tablist" aria-label="My Radio sections">
           <button type="button" class="tab-btn" role="tab" id="tab-channels" data-tab="channels" aria-controls="panel-channels" aria-selected="true">Channels <span class="tab-badge" id="badgeChannels">0</span></button>
+          <button type="button" class="tab-btn" role="tab" id="tab-fm" data-tab="fm" aria-controls="panel-fm" aria-selected="false" tabindex="-1">FM Radio <span class="tab-badge" id="badgeFm">0</span></button>
           <button type="button" class="tab-btn" role="tab" id="tab-repeaters" data-tab="repeaters" aria-controls="panel-repeaters" aria-selected="false" tabindex="-1">Repeaters <span class="tab-badge" id="badgeRepeaters">0</span></button>
           <button type="button" class="tab-btn" role="tab" id="tab-satellites" data-tab="satellites" aria-controls="panel-satellites" aria-selected="false" tabindex="-1">Satellites <span class="tab-badge" id="badgeSatellites">0</span></button>
           <button type="button" class="tab-btn" role="tab" id="tab-radio" data-tab="radio" aria-controls="panel-radio" aria-selected="false" tabindex="-1">Radio</button>
@@ -160,6 +161,60 @@
     </div>
 
     <p class="helper">Cable: plug it in and leave the radio on its home screen. WaveX 8.4: open <b>Tools &rarr; Load channels</b> first. Bluetooth: turn Bluetooth on at the radio (Settings, first row) and pick the radio in the list. <a href="#radio" data-goto-tab="radio">Other radio tools</a>.</p>
+  </section>
+
+  <!-- ======================= FM RADIO ======================= -->
+  <section class="panel" id="panel-fm" role="tabpanel" aria-labelledby="tab-fm" tabindex="0" hidden>
+    <div class="panel-head">
+      <div>
+        <h2>FM Radio</h2>
+        <p>Save broadcast FM stations (87.5&ndash;108.0 MHz, 0.1 MHz steps) with a name up to 12 characters and an optional mono setting. When the radio is tuned to a saved station, the FM screen shows its name, preset number and stereo or mono state, with the RDS station name and programme type below the signal meter and radio text underneath.</p>
+      </div>
+      <div class="count" id="fmCount">0 of 64 stations</div>
+    </div>
+
+    <div class="card">
+      <div class="toolbar">
+        <button type="button" class="btn" id="fmAdd">+ Add station</button>
+        <button type="button" class="btn" id="fmSort">Sort by frequency</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn ghost-danger" id="fmClear">Clear</button>
+      </div>
+      <p class="local-msg" id="fmMsg" role="status" aria-live="polite"></p>
+
+      <div class="table-wrap">
+        <table class="editor-table fm-table" id="fmTable">
+          <thead>
+            <tr>
+              <th class="col-num">#</th>
+              <th>Name <small>up to 12 characters</small></th>
+              <th>Frequency <small>MHz</small></th>
+              <th>Attributes</th>
+              <th class="col-acts"><span class="sr-only">Actions</span></th>
+            </tr>
+          </thead>
+          <tbody id="fmBody"></tbody>
+        </table>
+      </div>
+      <div class="table-foot">
+        <p class="note" id="fmNote"></p>
+      </div>
+    </div>
+
+    <div class="card action-card">
+      <div class="action-copy">
+        <h3>Put the stations on the radio</h3>
+        <p>Write this list to the radio's memory chip. The radio restarts when this is done. The FM screen shows the saved name and preset number (the list order) when you tune to the station's frequency; <b>Force mono</b> sets the FM chip to mono for that station. Needs the latest scanner firmware (10.4scan with FM radio channels). <a href="#radio" data-goto-remove="FMX">Remove FM stations from the radio</a>.</p>
+      </div>
+      <div class="action-btns">
+        <button type="button" class="btn radio-action" id="fmRead">Read from radio</button>
+        <button type="button" class="btn primary radio-action" id="fmSend" disabled>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>
+          Send to radio
+        </button>
+      </div>
+    </div>
+    <p class="helper">The RDS station name, programme type and radio text show below the FM signal meter. The red bar through the FM signal meter follows the FM signal level: the FM chip has no audio meter of its own. Preset numbers follow the list order (1 to 64). Cable: leave the radio on its home screen. Bluetooth: turn Bluetooth on at the radio first (Settings, first row).</p>
   </section>
 
   <!-- ======================= REPEATERS ======================= -->
@@ -358,6 +413,7 @@
             <span class="sr-only">What to remove</span>
             <select class="select" id="toolsRmSel" aria-label="What to remove">
               <option value="CHX">My channel list (back to the built-in one)</option>
+              <option value="FMX">FM radio station list</option>
               <option value="RPX">Repeater list</option>
               <option value="SAX">Satellite passes</option>
             </select>
@@ -374,14 +430,14 @@
 
 <footer class="site-foot">
   <div class="foot-inner">
-    <p><strong>WaveX My Radio</strong> &middot; Channels, scan banks, repeaters and satellites for the Baofeng UV-32.</p>
+    <p><strong>WaveX My Radio</strong> &middot; Channels, scan banks, FM radio stations, repeaters and satellites for the Baofeng UV-32.</p>
     <p>Free software under GPL-3.0. Not affiliated with Baofeng. WaveX Scanner is receive only.</p>
     <p><a href="index.html">Flasher</a> &middot; <a href="link.html">UV-32 Link</a> &middot; <a href="https://github.com/RockIslander/wavex-uv32S" target="_blank" rel="noopener">Source code</a></p>
   </div>
 </footer>
 
-<script src="assets/radio-link.js?v=20261221a"></script>
-<script src="assets/radio-data.js?v=20261221a"></script>
-<script src="assets/radio-app.js?v=20261221a"></script>
+<script src="assets/radio-link.js?v=20261226a"></script>
+<script src="assets/radio-data.js?v=20261226a"></script>
+<script src="assets/radio-app.js?v=20261226a"></script>
 </body>
 </html>

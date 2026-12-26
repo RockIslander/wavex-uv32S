@@ -22,7 +22,8 @@
     loc: 'uv32.radio.loc.v1',
     via: 'uv32.radio.via.v1',
     banks: 'uv32.radio.banks.v1',
-    bankNames: 'uv32.radio.banknames.v1'
+    bankNames: 'uv32.radio.banknames.v1',
+    fm: 'uv32.radio.fm.v1'
   };
   const store = {
     get(key, fallback) {
@@ -53,6 +54,7 @@
     ch.rxInv = ch.rxTone === 'DTCS' && raw.rxInv ? 1 : 0;
     return ch;
   }
+  function normalizeFm(raw) { return D.normalizeFmChannel(raw); }
   function defaultSats() {
     return [
       { on: 1, name: 'ISS', norad: 25544, down: 437.8, up: 145.99, tone: 67 },
@@ -96,7 +98,7 @@
     return Array.from({ length: D.BANK_COUNT }, (_, k) => D.sanitizeBankName(list[k] == null ? '' : list[k]));
   }
   const state = {
-    channels: [], listName: '', openRow: -1,
+    channels: [], listName: '', openRow: -1, fmChannels: [],
     bankSel: normalizeBankSel(store.get(KEYS.banks, 0)),
     bankNames: normalizeBankNames(store.get(KEYS.bankNames, [])), openBank: null,
     repeaters: [], sats: defaultSats(), daysAhead: 14, passes: null,
@@ -110,6 +112,8 @@
   }
   if (state.includeExtras == null) state.includeExtras = true;
   state.repeaters = normalizeRepeaters(store.get(KEYS.repeaters, []));
+  const savedFm = store.get(KEYS.fm, []);
+  state.fmChannels = Array.isArray(savedFm) ? savedFm.map(normalizeFm) : [];
   const savedSats = store.get(KEYS.sats, null);
   state.sats = Array.isArray(savedSats) ? savedSats.slice(0, D.SAT_MAX).map(normalizeSat) : defaultSats();
   state.daysAhead = store.get(KEYS.days, 14) === 7 || store.get(KEYS.days, 14) === '7' ? 7 : 14;
@@ -169,6 +173,7 @@
   }
   function syncAllButtons() {
     syncChannelsButtons();
+    syncFmButtons();
     const rpSend = $('#rpSend'); if (rpSend) rpSend.disabled = busy || !state.repeaters.length;
     const stSend = $('#stSend'); if (stSend) stSend.disabled = busy || !state.passes || !state.passes.passes.length;
     ['toolsLook', 'toolsBackup', 'toolsRead', 'toolsRemove', 'bankSend', 'bankNamesSend', 'bankNamesRead'].forEach(id => {
@@ -186,7 +191,7 @@
   }
 
   /* ---- tabs ---- */
-  const TABS = ['channels', 'repeaters', 'satellites', 'radio'];
+  const TABS = ['channels', 'fm', 'repeaters', 'satellites', 'radio'];
   const tabButtons = $$('.tab-btn');
   const panels = $$('.panel');
   function normalizeTab(name) { return name === 'tools' ? 'radio' : name; }
@@ -908,6 +913,173 @@
     linkUI.say(msg, 'ok');
   });
 
+  /* ---- broadcast FM stations ---- */
+  function saveFm() { store.set(KEYS.fm, state.fmChannels); }
+  function fmNextFreq() {
+    const used = new Set(state.fmChannels.map(c => Math.round(Number(c.freq) * 10)));
+    for (let t = 1000; t <= 1080; t++) if (!used.has(t)) return t / 10;
+    for (let t = 875; t < 1000; t++) if (!used.has(t)) return t / 10;
+    return 0;
+  }
+  function syncFmButtons() {
+    if (!$('#fmCount')) return;
+    const hasBad = state.fmChannels.some((c, i) => D.fmChannelProblems(c, i, state.fmChannels).length > 0);
+    const over = state.fmChannels.length > D.FM_MAX;
+    const send = $('#fmSend'), read = $('#fmRead'), sort = $('#fmSort'), clear = $('#fmClear'), add = $('#fmAdd');
+    if (send) send.disabled = busy || !state.fmChannels.length || hasBad || over;
+    if (read) read.disabled = busy;
+    if (sort) sort.disabled = !state.fmChannels.length;
+    if (clear) clear.disabled = !state.fmChannels.length;
+    if (add) add.disabled = state.fmChannels.length >= D.FM_MAX;
+  }
+  function fmRowHtml(ch, i) {
+    const problems = D.fmChannelProblems(ch, i, state.fmChannels);
+    let html = `<tr data-i="${i}"${problems.length ? ' class="row-bad"' : ''}>
+      <td class="num-cell">${i + 1}</td>
+      <td><input class="cell-input" data-field="name" value="${esc(ch.name)}" maxlength="${D.FM_NAME_MAX}" placeholder="Station name" aria-label="Name of FM station ${i + 1}" autocomplete="off" spellcheck="false"></td>
+      <td><input class="cell-input num-input" data-field="freq" value="${ch.freq ? (D.fmFreqValid(ch.freq) ? Number(ch.freq).toFixed(1) : String(ch.freq)) : ''}" inputmode="decimal" placeholder="e.g. 94.9" aria-label="Frequency of FM station ${i + 1} in MHz" autocomplete="off"></td>
+      <td><label class="check-inline"><input type="checkbox" data-field="mono"${ch.mono ? ' checked' : ''}> <span>Force mono</span></label></td>
+      <td class="acts"><button type="button" class="row-btn" data-act="up" aria-label="Move station ${i + 1} up" title="Move up"${i === 0 ? ' disabled' : ''}>↑</button><button type="button" class="row-btn" data-act="down" aria-label="Move station ${i + 1} down" title="Move down"${i === state.fmChannels.length - 1 ? ' disabled' : ''}>↓</button><button type="button" class="row-btn del" data-act="del" aria-label="Delete station ${i + 1}" title="Delete">×</button></td>
+    </tr>`;
+    if (problems.length) html += `<tr class="warn-row"><td colspan="5">${problems.map(p => `<div>${esc(p)}</div>`).join('')}</td></tr>`;
+    return html;
+  }
+  function renderFm() {
+    const body = $('#fmBody');
+    if (!body) return;
+    body.innerHTML = state.fmChannels.map((c, i) => fmRowHtml(c, i)).join('') ||
+      '<tr><td colspan="5" class="empty-cell">No FM stations yet. Add one, or read the list from the radio.</td></tr>';
+    let bad = 0;
+    state.fmChannels.forEach((c, i) => { if (D.fmChannelProblems(c, i, state.fmChannels).length) bad++; });
+    const over = state.fmChannels.length > D.FM_MAX;
+    const count = $('#fmCount');
+    count.textContent = `${state.fmChannels.length} of ${D.FM_MAX} stations`;
+    count.className = 'count' + ((over || bad) ? ' bad' : state.fmChannels.length ? ' ok' : '');
+    const note = $('#fmNote');
+    note.textContent = over ? `Too many: the radio holds ${D.FM_MAX} FM stations. Remove ${state.fmChannels.length - D.FM_MAX}.`
+      : bad ? `${bad} station${bad > 1 ? 's need' : ' needs'} fixing (marked in red).`
+      : state.fmChannels.length ? 'Ready to send.' : '';
+    note.className = 'note' + ((over || bad) ? ' bad' : state.fmChannels.length ? ' ok' : '');
+    const badge = $('#badgeFm'); if (badge) badge.textContent = String(state.fmChannels.length);
+    syncFmButtons();
+    saveFm();
+  }
+  $('#fmAdd').addEventListener('click', () => {
+    if (state.fmChannels.length >= D.FM_MAX) {
+      setLocalMessage('#fmMsg', `The radio holds ${D.FM_MAX} FM stations. Remove one first.`, 'bad');
+      return;
+    }
+    const ch = D.blankFmChannel();
+    ch.name = 'NEW FM';
+    ch.freq = fmNextFreq();
+    state.fmChannels.push(ch);
+    setLocalMessage('#fmMsg', '', '');
+    renderFm();
+    const inputs = $$('#fmBody input[data-field="name"]');
+    if (inputs.length) { const last = inputs[inputs.length - 1]; last.focus(); last.select(); }
+  });
+  $('#fmSort').addEventListener('click', () => {
+    state.fmChannels.sort((a, b) => a.freq - b.freq);
+    renderFm();
+    setLocalMessage('#fmMsg', 'Sorted by frequency.', 'ok');
+  });
+  $('#fmClear').addEventListener('click', () => {
+    if (state.fmChannels.length && !confirm('Remove all FM stations from this list?')) return;
+    state.fmChannels = [];
+    renderFm();
+    setLocalMessage('#fmMsg', '', '');
+  });
+  $('#fmBody').addEventListener('change', event => {
+    const tr = event.target.closest('tr[data-i]');
+    if (!tr) return;
+    const index = +tr.dataset.i;
+    const ch = state.fmChannels[index];
+    const field = event.target.dataset.field;
+    if (!ch || !field) return;
+    const keepFocus = controlRef(document.activeElement, '#fmBody');
+    const el = event.target;
+    if (field === 'name') ch.name = D.sanitizeFmName(el.value);
+    else if (field === 'freq') {
+      const v = D.parseNum(el.value);
+      ch.freq = Number.isFinite(v) && v > 0 ? v : 0;
+    } else if (field === 'mono') ch.mono = el.checked ? 1 : 0;
+    setLocalMessage('#fmMsg', '', '');
+    renderFm();
+    restoreControl(keepFocus, '#fmBody');
+  });
+  $('#fmBody').addEventListener('click', event => {
+    const btn = event.target.closest('button[data-act]');
+    if (!btn) return;
+    const tr = btn.closest('tr[data-i]');
+    if (!tr) return;
+    const i = +tr.dataset.i, act = btn.dataset.act;
+    let focusRow = null;
+    if (act === 'del') state.fmChannels.splice(i, 1);
+    else if (act === 'up' && i > 0) {
+      [state.fmChannels[i - 1], state.fmChannels[i]] = [state.fmChannels[i], state.fmChannels[i - 1]];
+      focusRow = i - 1;
+    } else if (act === 'down' && i < state.fmChannels.length - 1) {
+      [state.fmChannels[i + 1], state.fmChannels[i]] = [state.fmChannels[i], state.fmChannels[i + 1]];
+      focusRow = i + 1;
+    }
+    setLocalMessage('#fmMsg', '', '');
+    renderFm();
+    if (focusRow != null) {
+      const target = $('#fmBody').querySelector(`tr[data-i="${focusRow}"] button[data-act="${act}"]`);
+      if (target && !target.disabled) target.focus();
+    }
+  });
+  $('#fmRead').addEventListener('click', async () => {
+    const replacing = state.fmChannels.length > 0;
+    const data = await runRadio(async (link, prog) => {
+      link.needFm('Reading FM radio channels');
+      const head = await link.read(R.BASE.FMX, 16);
+      const hv = new DataView(head.buffer, head.byteOffset, head.byteLength);
+      if (hv.getUint32(0, true) !== 0x42584D46 || hv.getUint32(4, true) > D.FM_MAX) return { list: null };
+      const count = hv.getUint32(4, true);
+      if (count && replacing && !confirm('Replace the FM station list in this editor with the list from the radio? Your saved list in this browser will be replaced.')) {
+        return { cancelled: true };
+      }
+      const raw = count ? await link.read(R.BASE.FMX + 16, count * 16, f => prog(f, 'Reading')) : new Uint8Array(0);
+      return { list: D.decodeFmRecords(raw, 0, count) };
+    });
+    if (!data || data === true) return;
+    if (data.cancelled) {
+      setLocalMessage('#fmMsg', 'Nothing was changed.', '');
+      linkUI.say('Nothing was changed.', '');
+      return;
+    }
+    if (data.list == null) {
+      setLocalMessage('#fmMsg', 'There are no FM stations on the radio yet.', '');
+      linkUI.say('There are no FM stations on the radio yet.', '');
+      return;
+    }
+    state.fmChannels = data.list.map(normalizeFm);
+    renderFm();
+    setTab('fm');
+    const n = state.fmChannels.length;
+    const msg = n ? `${n} FM station${n === 1 ? '' : 's'} read from the radio.` : 'The FM station list on the radio is empty.';
+    setLocalMessage('#fmMsg', msg, 'ok');
+    linkUI.say(msg, 'ok');
+  });
+  $('#fmSend').addEventListener('click', async () => {
+    const list = state.fmChannels.map(c => Object.assign({}, c));
+    if (!list.length) { linkUI.say('Add FM stations first.', 'bad'); return; }
+    if (list.length > D.FM_MAX) { linkUI.say(`Too many FM stations: remove ${list.length - D.FM_MAX}.`, 'bad'); return; }
+    if (list.some((c, i) => D.fmChannelProblems(c, i, list).length)) { linkUI.say('Fix the FM stations marked in red first.', 'bad'); return; }
+    const info = await runRadio(async (link, prog) => {
+      link.needFm('Saving FM radio channels');
+      const packed = D.packFmChannels(list);
+      await link.vacant(R.BASE.FMX, 'FMXB', 'the FM radio channel list');
+      await link.write(R.BASE.FMX, packed.bytes, prog);
+      return { count: packed.count };
+    });
+    if (!info || info === true) return;
+    const msg = `Done: ${info.count} FM station${info.count === 1 ? '' : 's'} are on the radio. It restarts now.`;
+    setLocalMessage('#fmMsg', msg, 'ok');
+    linkUI.say(msg, 'ok');
+  });
+
   /* ---- repeaters ---- */
   function renderRepeaters() {
     const n = state.repeaters.length;
@@ -1180,8 +1352,10 @@
       const ch = await readHead(R.BASE.CHX);
       const rp = await readHead(R.BASE.RPX);
       const st = await readHead(R.BASE.SAX);
+      const fx = await readHead(R.BASE.FMX);
       const custom = ch.getUint32(0, true) === 0x42584843 && ch.getUint32(4, true) <= 1000;
       out.push(['Channels', custom ? `${ch.getUint32(4, true)} (your list)` : `${link.nchan} (the built-in list)`]);
+      out.push(['FM radio channels', fx.getUint32(0, true) === 0x42584D46 && fx.getUint32(4, true) <= D.FM_MAX ? String(fx.getUint32(4, true)) : 'none']);
       out.push(['Repeaters', rp.getUint32(0, true) === 0x42585052 && rp.getUint32(4, true) <= D.RP_MAX ? String(rp.getUint32(4, true)) : 'none']);
       if (st.getUint32(0, true) === 0x42584153 && st.getUint16(8, true) <= D.PASS_MAX && st.getUint16(10, true) <= 16) {
         const made = new Date(st.getUint32(4, true) * 1000);
@@ -1217,7 +1391,8 @@
     const label = sel.options[sel.selectedIndex].text;
     const done = await runRadio(async link => {
       if (!confirm('Remove from the radio: ' + label + '?')) return { cancelled: true };
-      if (key !== 'CHX') link.need85('Removing that');
+      if (key === 'FMX') link.needFm('Removing FM radio channels');
+      else if (key !== 'CHX') link.need85('Removing that');
       await link.erase(R.BASE[key]);
       return true;
     });
@@ -1227,9 +1402,10 @@
   });
 
   /* ---- start ---- */
-  const badges = { badgeChannels: 'Channels in this editor', badgeRepeaters: 'Repeaters in the local list', badgeSatellites: 'Satellites ticked for passes' };
+  const badges = { badgeChannels: 'Channels in this editor', badgeFm: 'FM stations in this editor', badgeRepeaters: 'Repeaters in the local list', badgeSatellites: 'Satellites ticked for passes' };
   Object.keys(badges).forEach(id => { const el = $('#' + id); if (el) el.title = badges[id]; });
   renderChannels();
+  renderFm();
   renderRepeaters();
   drawSats();
   setTab(normalizeTab(location.hash.slice(1)), false);

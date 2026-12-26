@@ -24,10 +24,10 @@ Branch: `wavex_scanner`. Main WaveX firmware: [uv32-wavex/wavex-uv32](https://gi
 | 📡 **Repeaters and satellites** | REPEAT lists the nearest repeaters by GPS and tunes offset and tone. SAT counts down to passes, points you and follows Doppler on the downlink. |
 | 📍 **Home coordinates** | While the GPS has a fix, the bottom of the home screen shows the current latitude and longitude under the speed, heading and time line. |
 | 🎚 **Squelch and tones** | Factory or Classic squelch, CTCSS and DCS receive (declared channel tone or Ch squelch), auto tone / auto DCS readout, tail cut, Caller ID (MDC1200) or DTMF decode on the home screen. |
-| 📻 **FM broadcast** | FM radio with FM watch (pauses when someone talks on the other side), RDS station name and text, signal bars. |
+| 📻 **FM broadcast** | FM radio with FM watch (pauses when someone talks on the other side), saved station names and presets from My Radio (up to 64, with Force mono), stereo or mono pill, RDS station name, programme type and text below the signal meter, signal bars with a red audio bar that follows the FM signal level. |
 | 🧰 **Apps and tools** | Dock: RADIO, SCAN, GPS, SETUP. Apps: SCOPE, REPEAT, SAT, FM, DUAL, COMPASS, RANGE, COUNTER, CLOSE, CLOCK, TOOLS (Heard log, Diagnostics, Morse practice, Antenna test, Registers, Website link). Weather alert, squelch, tones, saver and Bluetooth are in SETUP. |
 | 📟 **Optional pager** | Build with `WX_PAGER=1` to add the POCSAG pager receive app (numeric and alpha pages). It adds about 4 KB. |
-| 🔵 **Bluetooth and website** | Live status and S-meter, remote keypad, channels (up to 1000, with scan banks), repeaters, satellite passes, Studio, firmware updates over Bluetooth. Text messaging is removed from the Link app. |
+| 🔵 **Bluetooth and website** | Live status and S-meter, remote keypad, channels (up to 1000, with scan banks), FM radio stations, repeaters, satellite passes, Studio, firmware updates over Bluetooth. Text messaging is removed from the Link app. |
 | 🎨 **Studio** | Your own start-up picture, colours, start-up tune and side-button jobs. |
 
 **Full details and the scanner audit:** [docs/SCANNER.md](docs/SCANNER.md). User guide for this build: [docs/GUIDE.md](docs/GUIDE.md). Upstream feature notes (main firmware): [docs/FEATURES.md](docs/FEATURES.md).

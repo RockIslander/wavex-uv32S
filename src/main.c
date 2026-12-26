@@ -754,7 +754,8 @@ static const uint16_t fm_init_seq[] = {
     0x05,0x00EF, 0x07,0x0202, 0x12,0x8660, 0x1B,0x8ADE, 0x36,0x7114, 0x39,0x1A16, 0x3B,0x273C,
     0x3C,0x3C41, 0x3D,0x0446, 0x3E,0x1E12, 0x3F,0x1428, 0x43,0x0202
 };
-#define FM_REG2 0xC069u                                /* 9.7: bit 3 = RDS_EN */
+#define FM_REG2 0xC069u                                /* 9.7: bit 3 = RDS_EN; 10.4scan: bit 13 (0x2000) = force mono */
+#define FM_MONO 0x2000u
 
 /* ---- 9.7: RDS (radio data system) on the FM chip --------------------------------------------
    With RDS_EN (02H bit 3) the chip decodes RDS groups. RDSR (0AH bit 15) says a group is ready
@@ -767,6 +768,8 @@ static uint16_t rds_ra, rds_rb, rds_rc, rds_rd;
 static uint16_t rds_scroll, rds_scroll_t, rds_miss;
 static uint8_t rds_have, rds_saw_zero, rds_ps_ok, rds_rt_ab, rds_rt_len;
 static uint8_t rds_ps_dirty, rds_rt_dirty;
+static uint8_t rds_pty, rds_pty_ok;               /* 10.4scan: programme type (block B bits 9:5) */
+static uint8_t rds_st, rds_st_dirty;              /* 10.4scan: stereo pilot (10H bit 10) */
 static void rds_reset(void)
 {
     for (uint32_t i = 0; i < 9u; i++)
@@ -781,8 +784,10 @@ static void rds_reset(void)
     rds_saw_zero = 1;
     rds_rt_ab = 0xFFu;
     rds_rt_len = 0;
-    rds_ps_dirty = rds_rt_dirty = 1;
+    rds_ps_dirty = rds_rt_dirty = rds_st_dirty = 1;
     rds_scroll = rds_scroll_t = rds_miss = 0;
+    rds_pty = rds_pty_ok = 0;
+    rds_st = 0;
 }
 static uint8_t rds_char(uint32_t c)
 {
@@ -790,13 +795,14 @@ static uint8_t rds_char(uint32_t c)
 }
 static void rds_stale(void)                        /* no valid group for about 10 s: drop the old text */
 {
-    if ((rds_ps_ok || rds_rt_len) && ++rds_miss >= 800u) {
+    if ((rds_ps_ok || rds_rt_len || rds_pty_ok) && ++rds_miss >= 800u) {
         rds_miss = 0;
         rds_ps_ok = 0;
         rds_ps[0] = 0;
         rds_rt_len = 0;
         rds_rt[0] = 0;
         rds_rt_ab = 0xFFu;
+        rds_pty = rds_pty_ok = 0;
         rds_ps_dirty = rds_rt_dirty = 1;
     }
 }
@@ -837,6 +843,11 @@ static void rds_ps_pair(uint32_t idx, uint32_t c0, uint32_t c1)
 static void rds_poll(void)
 {
     uint32_t st = fm_read(0x0Au);
+    uint32_t stereo = (st & 0x0400u) ? 1u : 0u;
+    if (stereo != rds_st) {                        /* 10.4scan: live stereo / mono indicator */
+        rds_st = (uint8_t)stereo;
+        rds_st_dirty = 1;
+    }
     if (!(st & 0x8000u)) {
         rds_saw_zero = 1;
         rds_stale();
@@ -856,6 +867,12 @@ static void rds_poll(void)
         return;
     }
     rds_miss = 0;
+    uint32_t pty = (b >> 5) & 0x1Fu;
+    if (!rds_pty_ok || pty != rds_pty) {
+        rds_pty = (uint8_t)pty;
+        rds_pty_ok = 1;
+        rds_ps_dirty = 1;
+    }
     uint32_t type = (b >> 12) & 0xFu;
     if (type == 0u) {
         rds_ps_pair((b & 3u) * 2u, d >> 8, d & 0xFFu);
@@ -940,6 +957,39 @@ typedef struct { uint32_t f; int32_t shift, lat, lon; uint8_t tone, flags; char 
 #define STU_BASE 0x1A6000u                         /* Studio: colours, sounds, texts, keys ("WXST") */
 #define PIC_BASE 0x180000u                         /* the boot picture: 240 x 320, two bytes a dot, as the screen takes them */
 #define XB ((uint8_t *)0x20003240u)                /* small buffers in the spare memory for records read from the chip */
+/* 10.4scan: broadcast FM stations sent from My Radio. A 16-byte head ("FMXB", count as a 32-bit little-endian
+   number, 8 spare) then 16-byte records: frequency in 100 kHz steps (16-bit, 875-1080 = 87.5-108.0 MHz),
+   flags (bit 0 = force mono), 1 spare, 12-byte name (printable ASCII, zero padded). At start the list is
+   read into RAM at start (64 records = 1024 bytes in the variables region; the pager build keeps its state in
+   the spare memory above the link and update buffers). */
+#define FMX_BASE 0x1C8000u
+#define FMX_MAX 64u
+#define FMX_NAME 12u
+typedef struct { uint16_t f; uint8_t flags, spare; char name[FMX_NAME]; } Fmx;
+static Fmx fmx[FMX_MAX];
+static uint16_t fmx_n;
+static uint32_t fmx_find(uint32_t f)                /* saved FM station on f, plus one; 0 if none */
+{
+    for (uint32_t i = 0; i < fmx_n; i++)
+        if (fmx[i].f == f)
+            return i + 1u;
+    return 0;
+}
+static uint32_t fmx_name(char *out, uint32_t n)     /* name of saved station n (1-based), cleaned and trimmed */
+{
+    const Fmx *r = &fmx[n - 1u];
+    uint32_t k = 0;
+    while (k < FMX_NAME) {
+        uint8_t c = (uint8_t)r->name[k];
+        if (!c)
+            break;
+        out[k++] = c >= 0x20u && c <= 0x7Eu ? (char)c : ' ';
+    }
+    while (k && out[k - 1u] == ' ')
+        k--;
+    out[k] = 0;
+    return k;
+}
 static uint16_t rp_n;
 static uint16_t st_np;
 static uint8_t ch_mp;                               /* 8.5: the tuned channel's own power (bits 0-1: 1 low, 2 mid, 3 high) and receive mode (bits 2-4, as rxm) */
@@ -1598,10 +1648,16 @@ static void rf_start(void)
 
 static uint32_t fmw_off, fmw_open, fmw_hi, fmw_lo, fmw_hold;   /* FM watch: off (setting), a voice on the other side is playing */
 static void fm_watch_arm(void);
+static uint16_t fm_preset;                     /* 10.4scan: saved FM station on the tuned frequency, plus one; 0 = none */
+static uint8_t fm_mono;                        /* 10.4scan: the tuned station is set to mono */
+static uint32_t fm_reg2(uint32_t quiet)        /* FM chip register 02H: mute on a seek step, and force mono */
+{
+    return (quiet ? FM_REG2 & ~0x4000u : FM_REG2) | (fm_mono ? FM_MONO : 0u);
+}
 static void fm_set(uint32_t quiet)
 {
     uint32_t idx = fm - 650u;                      /* fm is in 100 kHz steps; the factory routine does the same */
-    fm_write(0x02, quiet ? FM_REG2 & ~0x4000u : FM_REG2);
+    fm_write(0x02, fm_reg2(quiet));
     if (idx >= 110u)
         fm_write(0x03, ((idx - 110u) << 6) | 0x18u);
     else {
@@ -1613,13 +1669,15 @@ static void fm_set(uint32_t quiet)
     if (quiet)                                     /* 8.5e: a seek step: stays muted */
         return;
     if (fmw_open)                                  /* a voice is playing: the music stays quiet */
-        fm_write(0x02, FM_REG2 & ~0x4000u);
+        fm_write(0x02, fm_reg2(1));
     else
         R32(GPIOC + BSRR) = SPK;
 }
 
 static void fm_tune(void)
 {
+    fm_preset = (uint16_t)fmx_find(fm);
+    fm_mono = fm_preset && (fmx[fm_preset - 1u].flags & 1u) ? 1u : 0u;
     rds_reset();
     fm_set(0);
 }
@@ -1940,12 +1998,16 @@ static void status_top(uint32_t level)          /* time left; percent, signal, b
     }
 }
 
+static uint32_t pill_w(uint32_t x, const char *s, uint32_t c, uint32_t pad, uint32_t gap)
+{
+    uint32_t w = slen(s) * 11u + pad, y = vfo1 ? Y_CHIP1 : Y_CHIP, h = vfo1 ? 36u : 28u;
+    rcard(x, y, w, h, c);
+    text(&F_MED, x + pad / 2u, y + (vfo1 ? 6u : 3u), s, theme == THEME_AU_LIGHT && c != C_GROUP ? 0xFFFFu : C_TEXT, c);
+    return x + w + gap;
+}
 static uint32_t pill(uint32_t x, const char *s, uint32_t c)
 {
-    uint32_t w = slen(s) * 11u + 14u, y = vfo1 ? Y_CHIP1 : Y_CHIP, h = vfo1 ? 36u : 28u;
-    rcard(x, y, w, h, c);
-    text(&F_MED, x + 7u, y + (vfo1 ? 6u : 3u), s, theme == THEME_AU_LIGHT && c != C_GROUP ? 0xFFFFu : C_TEXT, c);
-    return x + w + 6u;
+    return pill_w(x, s, c, 14u, 6u);
 }
 
 static void draw_status(void)
@@ -1958,10 +2020,36 @@ static void draw_status(void)
         gps_status_pin(160);
     /* the pills inside the card: mode, squelch, lock / reverse / dual / side */
     lcd_rect(14, vfo1 ? Y_CHIP1 : Y_CHIP, 214, vfo1 ? 36u : 28u, C_TILE);
+    if (mode == M_FM) {                            /* 10.4scan: preset number and stereo / mono beside FM RADIO */
+        if (fmw_open || (fms_dir && !fms_hold)) {
+            pill(18, "FM RADIO", C_BLUE);
+            return;
+        }
+        x = pill_w(16u, "FM RADIO", C_BLUE, 12u, 5u);
+        if (fm_preset) {
+            uint32_t r;
+            ln_clear(5);
+            ln[0] = 'P';
+            if (fm_preset >= 10u) {
+                ln[1] = (char)('0' + udiv(fm_preset, 10u, &r));
+                ln[2] = (char)('0' + r);
+                ln[3] = 0;
+            } else {
+                ln[1] = (char)('0' + fm_preset);
+                ln[2] = 0;
+            }
+            x = pill_w(x, ln, C_GREEN, 12u, 5u);
+        }
+        if (fm_mono)
+            pill_w(x, "MONO", C_GROUP, 12u, 5u);
+        else if (rds_st)
+            pill_w(x, "ST", C_GREEN, 12u, 5u);
+        else
+            pill_w(x, "MONO", C_GROUP, 12u, 5u);
+        return;
+    }
     ln_clear(21);
-    if (mode == M_FM)
-        ln_str(0, "FM RADIO");
-    else if (mode == M_CH) {
+    if (mode == M_CH) {
         ln_str(0, "CH");
         ln_num(3, CH(ch).num, 3, '0');
         ln[6] = 0;
@@ -1970,15 +2058,13 @@ static void draw_status(void)
         ln[3] = 0;
     }
     x = pill(18, ln, C_BLUE);
-    if (mode != M_FM) {
-        ln_clear(5);
-        if (mon) ln_str(0, "MON");
-        else { ln_str(0, "SQ "); ln[3] = (char)('0' + sql); ln[4] = 0; }
-        x = pill(x, ln, C_ORNG);
-        x = pill(x, klock ? "LOCK" : rev ? "REV" : dual ? "DUAL" : ab ? "B" : "A",   /* 9.1: no SCAN pill: the screen
-                                                                                          says SCANNING */
-                 klock ? C_RED : rev ? C_ORNG : dual ? C_GREEN : C_GROUP);
-    }
+    ln_clear(5);
+    if (mon) ln_str(0, "MON");
+    else { ln_str(0, "SQ "); ln[3] = (char)('0' + sql); ln[4] = 0; }
+    x = pill(x, ln, C_ORNG);
+    x = pill(x, klock ? "LOCK" : rev ? "REV" : dual ? "DUAL" : ab ? "B" : "A",   /* 9.1: no SCAN pill: the screen
+                                                                                      says SCANNING */
+             klock ? C_RED : rev ? C_ORNG : dual ? C_GREEN : C_GROUP);
 }
 
 /* The saved channel on (or within 1.25 kHz of) frequency f, plus one; 0 if none. GMRS beats FRS. */
@@ -2113,9 +2199,13 @@ static void draw_name_std(void)
         ln_str(0, ab ? "A: " : "B: ");
         ln_str(3, c ? CH(c - 1u).name : "VFO");
         color = C_GREEN;
-    } else if (rds_ps_ok)
-        ln_str(0, rds_ps);
-    else
+    } else if (fm_preset) {                       /* 10.4scan: the saved FM station's name */
+        char fn[FMX_NAME + 1];
+        if (fmx_name(fn, fm_preset))
+            ln_str(0, fn);
+        else
+            ln_str(0, "FM broadcast");
+    } else
         ln_str(0, "FM broadcast");
     name_put(color);
 }
@@ -2315,9 +2405,11 @@ static void draw_freq_au(void)
             ln_str(0, ab ? "A: " : "B: ");
             ln_str(3, c ? CH(c - 1u).name : "VFO");
             ink = C_GREEN;
-        } else if (mode == M_FM && rds_ps_ok) {
-            ln_str(0, rds_ps);
-            ink = C_TEXT;
+        } else if (mode == M_FM && fm_preset) {
+            char fn[FMX_NAME + 1];
+            fmx_name(fn, fm_preset);
+            ln_str(0, fn[0] ? fn : "FM Radio");
+            ink = fn[0] ? C_TEXT : C_DIM;
         } else if (mode == M_FM)
             ln_str(0, "FM Radio");
         else {
@@ -2411,11 +2503,46 @@ static void rds_draw_rt(void)
     text(&F_S8, 18, y, out, C_DIM, C_TILE);
 }
 
+static const char *const rds_pty_name[32] = {
+    "", "NEWS", "AFFAIRS", "INFO", "SPORT", "EDUCATE", "DRAMA", "CULTURE",
+    "SCIENCE", "VARIED", "POP", "ROCK", "EASY", "LIGHT CL", "CLASSICAL", "OTHER MUS",
+    "WEATHER", "FINANCE", "KIDS", "SOCIAL", "RELIGION", "PHONE-IN", "TRAVEL", "LEISURE",
+    "JAZZ", "COUNTRY", "NATION", "OLDIES", "FOLK", "DOCU", "ALARM", "ALARM"
+};
+static void rds_draw_ps(void)                      /* 10.4scan: RDS station name and programme type below the signal meter */
+{
+    if (in_menu || mode != M_FM || fmw_open)
+        return;
+    uint32_t y = vfo1 ? Y_DLAB1 : Y_DLAB;
+    lcd_rect(16u, y, vfo1 ? 214u : 208u, 17u, C_TILE);
+    if (fms_dir && !fms_hold)
+        return;
+    char out[9];
+    uint32_t n = 0;
+    if (rds_ps_ok) {
+        for (uint32_t i = 0; i < 8u; i++)
+            out[n++] = rds_ps[i] ? rds_ps[i] : ' ';
+        while (n && out[n - 1u] == ' ')
+            n--;
+        out[n] = 0;
+    }
+    if (!n && !(rds_pty_ok && rds_pty))
+        return;
+    if (n)
+        text(&F_S8, 18u, y, out, C_TEXT, C_TILE);
+    if (rds_pty_ok && rds_pty) {
+        const char *p = rds_pty_name[rds_pty & 31u];
+        if (p[0])
+            text(&F_S8, n ? 18u + n * 8u + 16u : 18u, y, p, C_DIM, C_TILE);
+    }
+}
+
 static void draw_info(void)
 {
     if (in_menu)
         return;
     if (mode == M_FM) {
+        rds_draw_ps();
         rds_draw_rt();
         return;
     }
@@ -2547,8 +2674,8 @@ static uint32_t fm_level(void)                    /* 8.2: FM radio bars from the
 /* 10.3s: voice audio overlay. Register 0x6F bits 6:0 (AF Tx/Rx Input Amplitude, dB) is the radio chip's
    audio detector; it is read while receive audio is open. The scale is not calibrated on this radio: 40 dB
    at the left end and 100 dB at the right (the compander thresholds in 0x28/0x29 are 56 and 86 dB). The FM
-   broadcast chip has no audio-level register, so the overlay is hidden in FM radio. 10.4scan: the bar is
-   red and sits in the middle of the full-height signal bar. */
+   broadcast chip has no audio-level register, so in FM radio the bar follows the FM signal level (it is not
+   a sound reading). 10.4scan: the bar is red and sits in the middle of the full-height signal bar. */
 #define AUD_DB_LO   40u
 #define AUD_DB_SPAN 60u
 #define AUD_FALL    3u                             /* pixels a look: fast attack, smooth release */
@@ -2649,8 +2776,10 @@ static void draw_meter(uint32_t force)
     if (in_menu)
         return;
     if (fmchip) {
+        uint32_t r;
         level = fm_level();
         segs = level * 3u;
+        aud = udiv(level * mw, 12u, &r);           /* 10.4scan: no audio meter on the FM chip: the bar follows its signal level */
     } else {
         level = s_level();
         segs = mtr_segs(s_meter_value(rssi));
@@ -2665,7 +2794,7 @@ static void draw_meter(uint32_t force)
         }
     }
     aold = aud_px;
-    if (force || !is_open || fmchip)
+    if (force || (!is_open && !fmchip))
         aud_px = aud;
     else if (aud >= aud_px)
         aud_px = aud;
@@ -2690,12 +2819,10 @@ static void draw_meter(uint32_t force)
             mtr_seg(i, segs);
     }
     meter_segs = segs;
-    if (!fmchip) {                                 /* 10.4scan: the bar crosses the signal segments: repaint it after them */
-        if (force || segs != old)
-            aud_paint(mx, my + ay, mw, ah, aud_px);
-        else if (aud_px != aold)
-            aud_change(mx, my + ay, ah, aold, aud_px);
-    }
+    if (force || segs != old)                      /* 10.4scan: the bar crosses the signal segments: repaint it after them */
+        aud_paint(mx, my + ay, mw, ah, aud_px);
+    else if (aud_px != aold)
+        aud_change(mx, my + ay, ah, aold, aud_px);
 }
 
 static void draw_meter_text(void)                 /* "S9+20" at the card's bottom left */
@@ -2730,9 +2857,13 @@ static void rds_step(void)
     }
     if (in_menu)
         return;
-    if (rds_ps_dirty && !sq_note) {
+    if (rds_st_dirty) {
+        rds_st_dirty = 0;
+        draw_status();
+    }
+    if (rds_ps_dirty) {
         rds_ps_dirty = 0;
-        draw_name();
+        rds_draw_ps();
     }
     if (rds_rt_dirty) {
         rds_rt_dirty = 0;
@@ -2901,9 +3032,9 @@ static void draw_all(void)
     draw_name();
     draw_status();
     draw_freq();
-    draw_info();
-    draw_meter(1);
+    draw_meter(1);                                 /* 10.4scan: before draw_info, whose FM RDS line lies where the meter scale clears */
     draw_meter_text();
+    draw_info();
     draw_rx();
 }
 
@@ -6559,8 +6690,9 @@ static uint32_t lk_run(uint32_t how)                /* 0: from Tools, by cable; 
         if (cmd == 'V') {
             /* 9.0: the website sends receive tones to 9.0 and later only. caps bit 0 read, bit 1 Studio,
                10.4scan: bit 2 scan banks over the link (B command, BANK_WORD at flash word 259),
-               bit 3 scan bank names over the link (N command, BANK_NAME_WORD at flash words 260 to 319). */
-            static const uint8_t v[5] = { 0x06, 9, 0, 15, 0 };
+               bit 3 scan bank names over the link (N command, BANK_NAME_WORD at flash words 260 to 319),
+               bit 4 FM radio channels (FMX block at 0x1C8000 through the plain R/E/W commands). */
+            static const uint8_t v[5] = { 0x06, 9, 0, 31, 0 };
             for (r = 0; r < 4u; r++)
                 put(v[r]);
             put(NCHAN); put(NCHAN >> 8); put(0); put(0);
@@ -8792,12 +8924,21 @@ static void chx_init(void)
         for (uint32_t k = 0; k < 4u; k++)
             stu_key[k] = b[10u + k];
     }
+    {                                              /* 10.4scan: saved FM stations ('FMXB') */
+        uint32_t fh[4], fn;
+        xf_read(FMX_BASE, (uint8_t *)fh, 16);
+        fn = fh[0] == 0x42584D46u && fh[1] >= 1u && fh[1] <= FMX_MAX ? fh[1] : 0;
+        if (fn)
+            xf_read(FMX_BASE + 16u, (uint8_t *)fmx, fn * 16u);
+        fmx_n = (uint16_t)fn;
+    }
     if (woke)
         hw_release();
     chx_n = (uint16_t)n;
     if (xf_dead) {
         chx_n = rp_n = stu_fl = 0;
         st_np = 0;
+        fmx_n = 0;
     }
 }
 static uint32_t lum(uint32_t c)                     /* how bright a colour is: 0 (black) to 439 (white) */
@@ -9761,11 +9902,12 @@ static void fm_watch(void)
         if (fmw_hi >= 3u) {                        /* somebody talks: music muted, their voice on */
             fmw_open = 1;
             fmw_hold = 100;
-            fm_write(0x02, FM_REG2 & ~0x4000u);
             R32(GPIOA + BSRR) = FM_SEL;
             squelch(1);
             bl_wake();
+            fm_write(0x02, fm_reg2(1));
             draw_name();
+            draw_status();
             draw_meter(1);
             draw_info();
         }
@@ -9779,6 +9921,7 @@ static void fm_watch(void)
         R32(GPIOA + BRR) = FM_SEL;
         fm_tune();                                 /* the station again (re-tuned, in case the switch upset it) */
         draw_name();
+        draw_status();
         draw_meter(1);
         draw_info();
         return;
