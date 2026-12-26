@@ -431,16 +431,49 @@ scanner features (from Uniden, Whistler/GRE and others) that fit this radio.
     saved station above or below, and with no saved stations it still steps
     0.1 MHz. A knob click during a seek or scan stops the seek first, and the
     preset pill and station name update at once. Up/Down and digits stay
-    0.1 MHz. Old saves and radios with no FMX block load safely (no presets). Flash:
-    see headroom below. Not yet checked on a radio: check the My Radio FM
-    Radio tab (add/edit/sort/clear, range and duplicate errors, send, read,
-    remove), that the list stays after power off, that a saved station shows
-    its name, preset number and ST/MONO pill when tuned, that Force mono takes
-    effect, that RDS PS/PTY and radio text sit below the meter without
-    covering the scale, that the red audio bar moves with the FM signal
-    in 2VFO and 1VFO, and that the top knob steps through the saved stations
-    (wraps at the ends, nearest station off the list, 0.1 MHz with no list)
-    and updates the name, frequency and preset pill at once.
+    0.1 MHz. Old saves and radios with no FMX block load safely (no presets).
+    In FM radio the scan bank numbers are hidden: the top strip is blank and
+    the main card starts at row 23 (its rounded top is redrawn there), so the
+    station name uses the top of the screen. The FM name (saved station name,
+    "FM broadcast", the FM watch side or a short message) is drawn at twice
+    the small font size (16 x 34 px a letter), up to 12 characters, left at
+    x = 16 in rows 26-59 (1VFO: 27-60); longer text ("Type frequency", "No
+    station found", "A: " plus a long channel name, "WEATHER ALERT") uses the
+    medium font in the same header. The FM frequency stays at row 62 in every
+    theme, including AU Light (no theme swap in FM). RDS display: PS and PTY
+    use the medium font (PS white, trimmed and left at x = 18; PTY small dim,
+    right-aligned to x = 222 / 228, with fuller names: EDUCATION, LIGHT
+    CLASSIC, SERIOUS, OTHER MUSIC, DOCUMENTARY, ALARM TEST); radio text uses
+    the medium font, white, 18 characters at a time, shifting one character
+    every 250 rds_step calls (about 0.5 s). In 2VFO the FM signal meter moves
+    to row 140 (no "FM SIGNAL" label; scale ticks are still drawn), PS sits at
+    row 159 and radio text at row 185 (23 px rows); 1VFO keeps the meter at
+    row 209 and the label, with PS at row 236 and radio text at row 260.
+    draw_meter_scale's force clear now covers the whole scale, meter and RDS
+    block (2VFO x 16-223, rows 134-211; 1VFO x 6-233, rows 178-273 plus
+    x 16-223, rows 274-283; clear of the card's rounded corners) so FM watch
+    and mode changes leave no old pixels. Leaving FM clears the larger FM
+    header and its higher dot, but only on the home screen (not over Settings
+    or an app); draw_freq_au no longer has the unreachable FM branches. RDS
+    decode: rds_char follows the RDS basic set G0 (0x5E horizontal bar -> '-',
+    0x60 -> space, 0x80-0xFF accented Latin letters -> base ASCII, RDS-only
+    symbols without a glyph -> space); radio text ends only at 0x0D (carriage
+    return), and 0x0A (line feed) now shows as a space instead of ending the
+    text. RDS PS display trims leading and trailing spaces. Flash: see
+    headroom below. Not yet checked on a radio: check the My Radio FM Radio
+    tab (add/edit/sort/clear, range and duplicate errors, send, read, remove),
+    that the list stays after power off, that a saved station shows its name,
+    preset number and ST/MONO pill when tuned, that Force mono takes effect,
+    that the FM screen has no bank numbers and the card starts at row 23, that
+    the station name is larger (up to 12 characters; longer messages use the
+    medium font), that RDS PS/PTY and radio text use the medium font and fit
+    below the meter in 2VFO (meter at row 140, no "FM SIGNAL" label) and in
+    1VFO, that long radio text scrolls 18 characters at a time and accented
+    letters show without accents, that the red audio bar moves with the FM
+    signal in 2VFO and 1VFO, that switching to FM watch and back repaints the
+    meter and RDS cleanly, and that the top knob steps through the saved
+    stations (wraps at the ends, nearest station off the list, 0.1 MHz with no
+    list) and updates the name, frequency and preset pill at once.
 
 ### Known limits and remaining findings (not changed)
 
@@ -503,14 +536,20 @@ scanner features (from Uniden, Whistler/GRE and others) that fit this radio.
        signal bars move); FM broadcast signal meter filling its full height.
     4. Broadcast FM (item 24): My Radio FM Radio tab (add, edit, sort, clear,
        range and duplicate errors, send, read, remove); the list stays after
-       power off; a saved station shows its name, preset number (P3/P12) and
-       ST or MONO pill when tuned; Force mono takes effect; RDS PS and PTY
-       show below the signal meter with radio text below, and the FM signal
-       scale is not covered; the red audio bar moves with the FM signal in
-       2VFO and 1VFO; the top knob steps through the saved stations (wraps,
-       nearest station off the list, 0.1 MHz with no list).
-- **Flash headroom:** single image 103,996 bytes (18,884 free of the 120 KB
-  limit); with `WX_PAGER=1` 108,052 bytes (14,828 free). Space exists for one
+       power off; a saved station shows its name in larger text at the top,
+       preset number (P3/P12) and ST or MONO pill when tuned; Force mono takes
+       effect; no bank numbers in FM (card starts at row 23; check 2VFO, 1VFO
+       and AU Light); the frequency stays below the name in every theme; RDS
+       PS (white, medium) and PTY (dim, right) show below the meter and radio
+       text (medium, white, 18 characters, scrolling when longer) below that,
+       with no overlap: in 2VFO the meter is at row 140 with no "FM SIGNAL"
+       label, in 1VFO below the label; accented RDS letters show without
+       accents; switching to FM watch and back redraws the meter and RDS with
+       no leftovers; the red audio bar moves with the FM signal in 2VFO and
+       1VFO; the top knob steps through the saved stations (wraps, nearest
+       station off the list, 0.1 MHz with no list).
+- **Flash headroom:** single image 104,568 bytes (18,312 free of the 120 KB
+  limit); with `WX_PAGER=1` 108,420 bytes (14,460 free). Space exists for one
   or two small scan features, not for large tables.
 
 ### Efficiency notes for a scanner
@@ -568,7 +607,7 @@ scanner features (from Uniden, Whistler/GRE and others) that fit this radio.
 | **Weather scan + alert** | Scan NOAA channels and alarm on the 1050 Hz tone. | Already present (WX alert watch). SAME decoding would need audio tone decoding and is not practical here. |
 | **POCSAG pager receive** | Decode pager messages (numeric/alpha). | Already in the repo as `WX_PAGER=1`; fits in the free flash (about 4 KB). Could become default in the scanner build. |
 | **Audio recording** | Record received audio to the flash chip. | Not practical: the radio chip audio path is not routed to the MCU, and the memory chip is small and slow. |
-| **Broadcast FM stations and display** | Save and name broadcast FM stations; show station details and RDS on the FM screen; add an audio bar to the FM meter. | **Added (10.4scan):** My Radio **FM Radio** tab edits up to 64 stations (name up to 12 characters, 87.5-108.0 MHz in 0.1 MHz steps, Force mono), saved in the browser and sent to memory chip `0x1C8000` (`FMXB`, 16-byte records) through the link's `R`/`E`/`W` commands (caps bit 4 = 16, caps 31); the radio loads the list into RAM at start. A saved station shows its name in the name line, preset number (`P3` / `P12`) and live `ST` / `MONO` pill (`0x0A` bit 10; Force mono sets `0x02` bit 13). RDS PS and programme type (PTY) show below the signal meter with radio text below. The red audio bar through the FM signal meter follows the FM signal level (the FM chip has no audio meter). In FM radio the top knob steps through the saved stations in list order (wrapping; nearest saved station off the list; 0.1 MHz when no stations are saved). |
+| **Broadcast FM stations and display** | Save and name broadcast FM stations; show station details and RDS on the FM screen; add an audio bar to the FM meter. | **Added (10.4scan):** My Radio **FM Radio** tab edits up to 64 stations (name up to 12 characters, 87.5-108.0 MHz in 0.1 MHz steps, Force mono), saved in the browser and sent to memory chip `0x1C8000` (`FMXB`, 16-byte records) through the link's `R`/`E`/`W` commands (caps bit 4 = 16, caps 31); the radio loads the list into RAM at start. In FM radio the bank numbers are hidden and the card starts at row 23; a saved station shows its name in larger text at the top, preset number (`P3` / `P12`) and live `ST` / `MONO` pill (`0x0A` bit 10; Force mono sets `0x02` bit 13). RDS PS and programme type (PTY) show below the signal meter in the medium font with radio text below (18 characters at a time; 2VFO FM meter at row 140 so both lines fit; 1VFO below its meter). The red audio bar through the FM signal meter follows the FM signal level (the FM chip has no audio meter). In FM radio the top knob steps through the saved stations in list order (wrapping; nearest saved station off the list; 0.1 MHz when no stations are saved). |
 | **Trunking / digital modes (P25, DMR, Fusion)** | Follow trunked systems or decode digital voice. | Not practical on this hardware: no baseband audio to the MCU, limited RAM/CPU, and the chip is analog FM/AM/USB only. |
 
 ### Suggested first steps

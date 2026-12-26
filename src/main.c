@@ -761,8 +761,9 @@ static const uint16_t fm_init_seq[] = {
    With RDS_EN (02H bit 3) the chip decodes RDS groups. RDSR (0AH bit 15) says a group is ready
    in 0CH-0FH. Some chips keep RDSR high after a read, so a group counts as new only when the
    blocks change (or RDSR went low in between). Groups 0A/0B carry the 8-character station name
-   (PS, each segment seen twice); groups 2A/2B carry up to 64 characters of radio text (RT). */
-#define RDS_RT_VIEW 25u
+   (PS, each segment seen twice); groups 2A/2B carry up to 64 characters of radio text (RT).
+   10.4scan: the characters follow the RDS basic set (G0); accented letters show without the accent. */
+#define RDS_RT_VIEW 18u
 static char rds_ps[9], rds_ps_a[8], rds_ps_b[8], rds_rt[65];
 static uint16_t rds_ra, rds_rb, rds_rc, rds_rd;
 static uint16_t rds_scroll, rds_scroll_t, rds_miss;
@@ -789,9 +790,22 @@ static void rds_reset(void)
     rds_pty = rds_pty_ok = 0;
     rds_st = 0;
 }
+/* RDS basic character set (G0), codes 0x80-0xFF: accented letters show without their accent, and
+   symbols the font cannot show are spaces. */
+static const char rds_ext[] =
+    "aaeeiioouuNCSs!I" "aaeeiioouuncsgii"
+    "aa  Geno   $    " "o123+Inuu?/     "
+    "AAEEIIOOUURCSZDL" "AAEEIIOOUUrcszdl"
+    "AAAOwYOOTNRCSZTd" "aaaowyootnrcszt ";
 static uint8_t rds_char(uint32_t c)
 {
-    return c >= 0x20u && c <= 0x7Au ? (uint8_t)c : (uint8_t)' ';
+    if (c == 0x5Eu)
+        return '-';
+    if (c >= 0x20u && c <= 0x7Au && c != 0x60u)
+        return (uint8_t)c;
+    if (c >= 0x80u)
+        return (uint8_t)rds_ext[c - 0x80u];
+    return ' ';
 }
 static void rds_stale(void)                        /* no valid group for about 10 s: drop the old text */
 {
@@ -897,7 +911,7 @@ static void rds_poll(void)
             uint32_t at = idx + k;
             if (at >= 64u)
                 continue;
-            uint8_t v = ch == 0x0Du || ch == 0x0Au ? 0u : rds_char(ch);
+            uint8_t v = ch == 0x0Du ? 0u : rds_char(ch);   /* CR ends the text; LF and others become spaces */
             if (rds_rt[at] != (char)v) {
                 rds_rt[at] = (char)v;
                 chg = 1;
@@ -1810,11 +1824,13 @@ static void fm_off(void)
     fm_write(0x02, FM_REG2 & 0xBFFEu);
     delay_ms(10);
     R32(GPIOA + BSRR) = FM_SEL;
+    if (!in_menu)                                  /* 10.4scan: clear the large FM name and its higher dot on the home screen only */
+        lcd_rect(16, 24, 212, 38, C_TILE);
 }
 
 /* ---- the screen ----------------------------------------------------------------------------- */
 #define Y_NAME  (theme == THEME_AU_LIGHT ? 62u : 38u)   /* 8.5c: AU Light swaps the name and frequency lines (#11) */
-#define Y_FREQ  (theme == THEME_AU_LIGHT ? 38u : 62u)
+#define Y_FREQ  (mode == M_FM ? 62u : theme == THEME_AU_LIGHT ? 38u : 62u)   /* 10.4scan: FM keeps the frequency below the bigger name in every theme */
 #define Y_CHIP  106u
 #define Y_SLAB  135u
 #define Y_METER 157u
@@ -1834,6 +1850,13 @@ static void fm_off(void)
 #define Y_METER1 209u
 #define Y_DLAB1  238u
 #define Y_INFO1  258u
+/* 10.4scan: FM radio layout. No bank numbers at the top; the card starts at row 23 and the station name
+   is drawn larger in that header. In 2VFO the FM signal meter moves up from row 157 to 140 so the two
+   medium RDS lines fit below it; 1VFO keeps its meter (209-230) with the RDS lines below it. */
+#define FM_NAME_Y  (vfo1 ? 27u : 26u)              /* top of the twice-size station name */
+#define FM_METER_Y 140u                            /* 2VFO FM signal meter (no scale label) */
+#define FM_PS_Y    (vfo1 ? 236u : 159u)            /* RDS station name and programme type line */
+#define FM_RT_Y    (vfo1 ? 260u : 185u)            /* RDS radio text line */
 
 #include "fontfrq.h"
 static const uint8_t cut8[6] = { 5, 3, 2, 1, 1, 0 };
@@ -2141,6 +2164,21 @@ static void name_put(uint32_t color)              /* ln, left in the card where 
     text(&F_MED, 18, Y_NAME + 7u, ln, color, C_TILE);   /* 8.5c: the sharp medium font (no doubled small one) */
 }
 
+/* 10.4scan: the FM station name line, larger. The header is rows 23-61 (2VFO) or 23-64 (1VFO); up to
+   12 characters fit at twice the small font size, else the medium font is used. */
+static void fm_name_put(uint32_t color)
+{
+    uint32_t n = 17;                               /* the medium font fits 17 characters at x = 18 */
+    while (n && (ln[n - 1u] == ' ' || !ln[n - 1u]))
+        n--;
+    ln[n] = 0;
+    lcd_rect(16, 24, 192, 38, C_TILE);
+    if (n && n <= 12u)
+        text2(&F_S8, 16, FM_NAME_Y, ln, color, C_TILE);
+    else if (n)
+        text(&F_MED, 18, FM_NAME_Y + 5u, ln, color, C_TILE);
+}
+
 /* A short message where the name is; the name comes back after a second and a half. */
 static void note(const char *s)
 {
@@ -2148,7 +2186,10 @@ static void note(const char *s)
         return;
     ln_clear(21);
     ln_str(0, s);
-    name_put(C_ORNG);
+    if (mode == M_FM)
+        fm_name_put(C_ORNG);
+    else
+        name_put(C_ORNG);
     sq_note = 90;
 }
 
@@ -2232,12 +2273,26 @@ static void draw_name_std(void)
             ln_str(4, step_name[step_i]);
             color = C_DIM;
         }
-    } else if (fmw_open) {                         /* FM paused: who is talking on the other side */
+    }
+    name_put(color);
+}
+
+/* 10.4scan: the FM radio station name, in the larger header (the bank numbers are hidden in FM). */
+static void fm_draw_name(void)
+{
+    uint32_t color = C_TEXT;
+    ln_clear(21);
+    if (wx_alarm) {
+        ln_str(0, "WEATHER ALERT");
+        color = C_RED;
+    } else if (nentry)
+        ln_str(0, "Type frequency");
+    else if (fmw_open) {                           /* FM paused: who is talking on the other side */
         uint32_t c = other.mode == M_CH ? other.ch + 1u : chan_at(other.freq);
         ln_str(0, ab ? "A: " : "B: ");
         ln_str(3, c ? CH(c - 1u).name : "VFO");
         color = C_GREEN;
-    } else if (fm_preset) {                       /* 10.4scan: the saved FM station's name */
+    } else if (fm_preset) {                        /* the saved FM station's name */
         char fn[FMX_NAME + 1];
         if (fmx_name(fn, fm_preset))
             ln_str(0, fn);
@@ -2245,7 +2300,7 @@ static void draw_name_std(void)
             ln_str(0, "FM broadcast");
     } else
         ln_str(0, "FM broadcast");
-    name_put(color);
+    fm_name_put(color);
 }
 
 static void draw_freq_std(void)
@@ -2399,7 +2454,7 @@ static void draw_freq_au(void)
 {
     if (in_menu)
         return;
-    uint32_t r, mhz, small = 0, want = mode == M_FM ? (ent_lead >= 8u ? 3u : 4u) : 6u;
+    uint32_t r, mhz, small = 0;
     ln_clear(9);
     if (nentry) {
         /* digits typed so far, then dashes */
@@ -2409,16 +2464,11 @@ static void draw_freq_au(void)
             v = udiv(v, 10, &r);
             d[i] = (char)('0' + r);
         }
-        for (uint32_t i = 0; i < want; i++) {
-            uint32_t at = mode != M_FM ? (i < 3 ? i : i + 1) : want == 3u ? (i < 2 ? i + 2 : 5) : (i < 3 ? i + 1 : 5);
+        for (uint32_t i = 0; i < 6u; i++) {
+            uint32_t at = i < 3 ? i : i + 1;
             ln[at] = i < nentry ? d[i] : '-';
         }
-        ln[mode == M_FM ? 4 : 3] = '.';
-    } else if (mode == M_FM) {
-        mhz = udiv(fm, 10, &r);
-        ln_num(1, mhz, 3, ' ');
-        ln[4] = '.';
-        ln[5] = (char)('0' + r);
+        ln[3] = '.';
     } else {
         mhz = udiv(rxf(), 100000, &r);              /* with reverse on: the input, where it listens */
         if (mhz >= 1000u) {                        /* Wide RX above 1 GHz: 1296.200 */
@@ -2437,32 +2487,17 @@ static void draw_freq_au(void)
             text(&F_S8, 167, Y_NAME + 13u, "MHz", C_DIM, C_TILE);
         }
         ln_clear(21);
-        uint32_t ink = C_DIM;
-        if (mode == M_FM && fmw_open) {
-            uint32_t c = other.mode == M_CH ? other.ch + 1u : chan_at(other.freq);
-            ln_str(0, ab ? "A: " : "B: ");
-            ln_str(3, c ? CH(c - 1u).name : "VFO");
-            ink = C_GREEN;
-        } else if (mode == M_FM && fm_preset) {
-            char fn[FMX_NAME + 1];
-            fmx_name(fn, fm_preset);
-            ln_str(0, fn[0] ? fn : "FM Radio");
-            ink = fn[0] ? C_TEXT : C_DIM;
-        } else if (mode == M_FM)
-            ln_str(0, "FM Radio");
+        uint32_t c = chan_at(freq);
+        if (rp_f && rp_f == freq)
+            ln_str(0, rp_name);
+        else if (c)
+            ln_str(0, CH(c - 1u).name);
         else {
-            uint32_t c = chan_at(freq);
-            if (rp_f && rp_f == freq)
-                ln_str(0, rp_name);
-            else if (c)
-                ln_str(0, CH(c - 1u).name);
-            else {
-                ln_str(0, "VFO ");
-                ln_str(4, step_name[step_i]);
-            }
+            ln_str(0, "VFO ");
+            ln_str(4, step_name[step_i]);
         }
         lcd_rect(14, Y_FREQ, 190, 22, C_TILE);
-        text(&F_S8, 18, Y_FREQ, ln, ink, C_TILE);
+        text(&F_S8, 18, Y_FREQ, ln, C_DIM, C_TILE);
         return;
     }
     lcd_rect(14, Y_FREQ, 190, 22, C_TILE);
@@ -2481,14 +2516,14 @@ static void draw_name(void)
         return;
     }
     scan_leave();                               /* 10.3s: the word is leaving: clear its tile first */
-    if (vfo1) draw_name_std(); else if (theme == THEME_AU_LIGHT) draw_name_au(); else draw_name_std();
+    if (mode == M_FM) fm_draw_name(); else if (vfo1) draw_name_std(); else if (theme == THEME_AU_LIGHT) draw_name_au(); else draw_name_std();
 }
 static void draw_freq(void)
 {
     if (scan_word())                            /* 9.2: the scan word has this part of the screen while it looks */
         return;
     scan_leave();                               /* 10.3s: the word is leaving: clear its tile first */
-    if (vfo1) draw_freq_1(); else if (theme == THEME_AU_LIGHT) draw_freq_au(); else draw_freq_std();
+    if (vfo1) draw_freq_1(); else if (mode == M_FM) draw_freq_std(); else if (theme == THEME_AU_LIGHT) draw_freq_au(); else draw_freq_std();
 }
 
 static void of_short(uint32_t at, int32_t s)       /* "+0.6", "+0.15", "-5.0", "+12.5", "+290" into ln (5 places) */
@@ -2510,13 +2545,13 @@ static void of_short(uint32_t at, int32_t s)       /* "+0.6", "+0.15", "-5.0", "
         ln[at] = (char)('0' + d2);
 }
 
-static void rds_draw_rt(void)
+static void rds_draw_rt(void)                      /* 10.4scan: radio text in the medium font, below the station name */
 {
-    if (in_menu)
+    if (in_menu || mode != M_FM || fmw_open)
         return;
-    uint32_t y = vfo1 ? Y_INFO1 + 3u : Y_INFO;
-    lcd_rect(16, vfo1 ? Y_INFO1 + 1u : Y_INFO, vfo1 ? 214u : 208u, vfo1 ? 22u : 17u, C_TILE);
-    if (mode != M_FM || fmw_open || (fms_dir && !fms_hold) || rds_rt_len == 0)
+    uint32_t y = FM_RT_Y;
+    lcd_rect(16, y, 208u, 23u, C_TILE);
+    if ((fms_dir && !fms_hold) || rds_rt_len == 0)
         return;
     char out[RDS_RT_VIEW + 1u];
     uint32_t len = rds_rt_len, off = rds_scroll;
@@ -2538,40 +2573,45 @@ static void rds_draw_rt(void)
         }
         out[RDS_RT_VIEW] = 0;
     }
-    text(&F_S8, 18, y, out, C_DIM, C_TILE);
+    text(&F_MED, 18, y, out, C_TEXT, C_TILE);
 }
 
 static const char *const rds_pty_name[32] = {
-    "", "NEWS", "AFFAIRS", "INFO", "SPORT", "EDUCATE", "DRAMA", "CULTURE",
-    "SCIENCE", "VARIED", "POP", "ROCK", "EASY", "LIGHT CL", "CLASSICAL", "OTHER MUS",
+    "", "NEWS", "AFFAIRS", "INFO", "SPORT", "EDUCATION", "DRAMA", "CULTURE",
+    "SCIENCE", "VARIED", "POP", "ROCK", "EASY", "LIGHT CLASSIC", "SERIOUS", "OTHER MUSIC",
     "WEATHER", "FINANCE", "KIDS", "SOCIAL", "RELIGION", "PHONE-IN", "TRAVEL", "LEISURE",
-    "JAZZ", "COUNTRY", "NATION", "OLDIES", "FOLK", "DOCU", "ALARM", "ALARM"
+    "JAZZ", "COUNTRY", "NATION", "OLDIES", "FOLK", "DOCUMENTARY", "ALARM TEST", "ALARM"
 };
-static void rds_draw_ps(void)                      /* 10.4scan: RDS station name and programme type below the signal meter */
+static void rds_draw_ps(void)                      /* 10.4scan: RDS station name (medium) and programme type below the meter */
 {
     if (in_menu || mode != M_FM || fmw_open)
         return;
-    uint32_t y = vfo1 ? Y_DLAB1 : Y_DLAB;
-    lcd_rect(16u, y, vfo1 ? 214u : 208u, 17u, C_TILE);
+    uint32_t y = FM_PS_Y;
+    lcd_rect(16u, y, vfo1 ? 214u : 208u, 23u, C_TILE);
     if (fms_dir && !fms_hold)
         return;
     char out[9];
     uint32_t n = 0;
     if (rds_ps_ok) {
-        for (uint32_t i = 0; i < 8u; i++)
-            out[n++] = rds_ps[i] ? rds_ps[i] : ' ';
-        while (n && out[n - 1u] == ' ')
-            n--;
+        uint32_t a = 0, b = 8;
+        while (a < b && (rds_ps[a] == ' ' || !rds_ps[a]))
+            a++;
+        while (b > a && (rds_ps[b - 1u] == ' ' || !rds_ps[b - 1u]))
+            b--;
+        for (uint32_t i = a; i < b; i++)
+            out[n++] = rds_ps[i];
         out[n] = 0;
     }
     if (!n && !(rds_pty_ok && rds_pty))
         return;
+    const char *p = rds_pty_ok && rds_pty ? rds_pty_name[rds_pty & 31u] : "";
     if (n)
-        text(&F_S8, 18u, y, out, C_TEXT, C_TILE);
-    if (rds_pty_ok && rds_pty) {
-        const char *p = rds_pty_name[rds_pty & 31u];
-        if (p[0])
-            text(&F_S8, n ? 18u + n * 8u + 16u : 18u, y, p, C_DIM, C_TILE);
+        text(&F_MED, 18u, y, out, C_TEXT, C_TILE);
+    if (p[0]) {
+        if (n)
+            text(&F_S8, (vfo1 ? 228u : 222u) - slen(p) * 8u, y + 3u, p, C_DIM, C_TILE);
+        else
+            text(&F_MED, 18u, y, p, C_TEXT, C_TILE);
     }
 }
 
@@ -2762,17 +2802,29 @@ static void aud_change(uint32_t x, uint32_t y, uint32_t h, uint32_t old, uint32_
     else if (old > now)
         lcd_rect(x + now, y, old - now, h, C_GROUP);
 }
+static uint32_t fm_compact(void)                   /* 10.4scan: 2VFO FM meter/RDS layout (meter higher, no scale label) */
+{
+    return mode == M_FM && !vfo1 && !fmw_open;
+}
 static void draw_meter_scale(uint32_t numbers)     /* S values on top, dBm values below */
 {
     static const char *const db_t[5] = { "-140", "-120", "-100", "-80", "-60" };
     char s[4] = { 'S', '1', 0, 0 };
     uint32_t i, x, yslab = vfo1 ? Y_SLAB1 : Y_SLAB, ydlab = vfo1 ? Y_DLAB1 : Y_DLAB;
     uint32_t x0 = vfo1 ? 6u : 14u, cw = vfo1 ? 228u : 214u;
-    uint32_t ym = vfo1 ? MTR1_Y : Y_METER, mh = vfo1 ? MTR1_H : MTR_H;
-    lcd_rect(x0, yslab, cw, 17, C_TILE);
-    lcd_rect(x0, ydlab, cw, 17, C_TILE);
+    uint32_t compact = fm_compact();
+    uint32_t ym = vfo1 ? MTR1_Y : compact ? FM_METER_Y : Y_METER, mh = vfo1 ? MTR1_H : MTR_H;
+    /* clear the whole scale, meter and RDS block: the FM layout puts them in other rows than the
+       standard scale, and the RDS lines use the medium font. 2VFO stops at x = 223 so it stays
+       inside the card's rounded bottom corners (row 211 spans x = 15-224). */
+    if (vfo1) {
+        lcd_rect(x0, 178u, cw, 96u, C_TILE);
+        lcd_rect(16u, 274u, 208u, 10u, C_TILE);
+    } else
+        lcd_rect(16u, 134u, 208u, 78u, C_TILE);
     if (!numbers) {                                /* FM chip reading is not in S units or dBm */
-        text_c(&F_S8, yslab, "FM SIGNAL", C_DIM, C_TILE);
+        if (!compact)
+            text_c(&F_S8, yslab, "FM SIGNAL", C_DIM, C_TILE);
     } else {
         for (i = 0; i < 5u; i++) {                 /* S1, S3, S5, S7, S9 */
             s[1] = (char)('1' + i * 2u);
@@ -2808,7 +2860,8 @@ static void draw_meter_scale(uint32_t numbers)     /* S values on top, dBm value
 static void draw_meter(uint32_t force)
 {
     uint32_t level, segs, old, aold, aud = 0, fmchip = mode == M_FM && !fmw_open;
-    uint32_t mx = vfo1 ? MTR1_X : MTR_X, my = vfo1 ? MTR1_Y : Y_METER;
+    uint32_t compact = fm_compact();
+    uint32_t mx = vfo1 ? MTR1_X : MTR_X, my = vfo1 ? MTR1_Y : compact ? FM_METER_Y : Y_METER;
     uint32_t mw = vfo1 ? MTR1_W : MTR_BW, mh = vfo1 ? MTR1_H : MTR_H;
     uint32_t ah = vfo1 ? MTR1_AH : MTR_AH, ay = (mh - ah) >> 1;   /* 10.4scan: the audio bar is centred in the meter */
     if (in_menu)
@@ -2908,7 +2961,7 @@ static void rds_step(void)
         rds_scroll = rds_scroll_t = 0;
         rds_draw_rt();
     } else if (rds_rt_len > RDS_RT_VIEW && !fmw_open && (!fms_dir || fms_hold)
-               && ++rds_scroll_t >= 200u) {
+               && ++rds_scroll_t >= 250u) {
         rds_scroll_t = 0;
         if (++rds_scroll >= (uint16_t)rds_rt_len + 4u)
             rds_scroll = 0;
@@ -2922,11 +2975,12 @@ static void draw_rx(void)
         return;
     uint32_t c = (mode == M_FM || is_open) ? C_GREEN : C_TILE;   /* a dot by the name */
     if (vfo1) {
-        lcd_rect(216, Y_NAME1 + 7u, 12, 8, c);
-        lcd_rect(218, Y_NAME1 + 5u, 8, 12, c);
+        uint32_t yd = mode == M_FM ? FM_NAME_Y + 5u : Y_NAME1;    /* 10.4scan: by the larger FM name */
+        lcd_rect(216, yd + 7u, 12, 8, c);
+        lcd_rect(218, yd + 5u, 8, 12, c);
         return;
     }
-    uint32_t yd = theme == THEME_AU_LIGHT ? Y_FREQ : Y_NAME;   /* 8.5c: by the large line */
+    uint32_t yd = mode == M_FM ? FM_NAME_Y + 5u : theme == THEME_AU_LIGHT ? Y_FREQ : Y_NAME;   /* 8.5c: by the large line */
     lcd_rect(210, yd + 7u, 12, 8, c);
     lcd_rect(212, yd + 5u, 8, 12, c);
 }
@@ -2952,8 +3006,9 @@ static void draw_other(void)
 
 /* 10.4scan: the scan banks as plain text in the 3x5 mini font at twice size (6x10 px a letter). The home
    screen top band (rows 23-36, below the status bar and its clock cell (rows 0-22) and over the blank top
-   rows of the main card; the name text starts at row 38 in 2VFO and row 39 in 1VFO) always shows all 15
-   bank numbers: white when the bank is on for scan, dim when off (all dim for All channels). Under the
+   rows of the main card; the name text starts at row 38 in 2VFO and row 39 in 1VFO) shows all 15 bank
+   numbers outside FM radio; in FM radio the strip is blank and the card starts at row 23, for the larger
+   station name. White when the bank is on for scan, dim when off (all dim for All channels). Under the
    SCANNING word while a channel scan runs, the strip shows the banks on for scan with their names (or
    their numbers when a bank has no name) in white text. No badge or colour block sits behind the text. */
 static const uint8_t bank_glyphs[][5] = {
@@ -3052,12 +3107,21 @@ static void bank_top(void)                           /* all 15 bank numbers in t
     }
 }
 static void draw_banks(void)                         /* top bank numbers, redrawn in place: put back the wall and the
-   card's rounded top rows under rows 23-36, then the numbers */
+   card's rounded top rows under rows 23-36, then the numbers. 10.4scan: in FM radio the strip has no bank
+   numbers; the card starts at row 23 instead, to give the larger station name more room. */
 {
     if (in_menu)
         return;
+    if (mode == M_FM) {
+        lcd_rect(0, 23, WIDTH, 16, C_WALL);
+        for (uint32_t i = 0; i < 9u; i++)
+            lcd_rect(6u + cut12[i], 23u + i, 228u - 2u * cut12[i], 1, C_TILE);
+        lcd_rect(6u, 32u, 228u, 7u, C_TILE);
+        lcd_rect(16u, 39u, 212u, 23u, C_TILE);        /* clear the old name and dot; draw_name and draw_rx repaint */
+        return;
+    }
     lcd_rect(0, 23, WIDTH, 14, C_WALL);
-    for (uint32_t i = 0; i < 7u; i++)
+    for (uint32_t i = 0; i < 9u; i++)
         lcd_rect(6u + cut12[i], 30u + i, 228u - 2u * cut12[i], 1, C_TILE);
     bank_top();
 }
