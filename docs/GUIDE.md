@@ -31,7 +31,7 @@ The numbers on the photo match the table. "Press" is a short press on the home s
 | 10 <kbd>0</kbd>-<kbd>9</kbd> | Type a frequency (VFO) or a channel number (channels). In the apps: open that app on the page. | - |
 | 11 <kbd>*</kbd> | Swap sides A and B. | Lock or unlock the keys. |
 | 12 <kbd>#</kbd> | Scan on or off. FM radio: scan for stations. | The repeater offset screen. |
-| 13 Top knob | Turn: the next or previous channel, or one step on the VFO (or the next scan bank, when Settings \> Top knob = Banks and you are on channels). In lists: move like Up and Down. | - |
+| 13 Top knob | Turn: the next or previous channel, or one step on the VFO (or the next scan bank, when Settings \> Top knob = Banks and you are on channels). FM radio: the next or previous saved station (0.1 MHz when none are saved). In lists: move like Up and Down. | - |
 | 14 Volume knob | Turns the radio on and off, and sets the volume. | - |
 
 The holds of <kbd>*</kbd>, <kbd>#</kbd>, <kbd>Back</kbd>, <kbd>P1</kbd> and <kbd>P2</kbd> work on the home screen. The holds of <kbd>#</kbd>, <kbd>Back</kbd>, <kbd>P1</kbd> and <kbd>P2</kbd> do not work while you type or in the FM radio. When the keys are locked, only holding <kbd>*</kbd> works: the other keys and the top knob just show "Locked: hold *". [Studio](https://wavexradio.com/studio) can give the two side keys other jobs.
@@ -70,7 +70,7 @@ The holds of <kbd>*</kbd>, <kbd>#</kbd>, <kbd>Back</kbd>, <kbd>P1</kbd> and <kbd
 | To | Do this |
 |---|---|
 | Switch between channels and the VFO | Press the upper side key. |
-| Go to the next channel | <kbd>Up</kbd> or <kbd>Down</kbd>, or turn the top knob. |
+| Go to the next channel | <kbd>Up</kbd> or <kbd>Down</kbd>, or turn the top knob. In FM radio, the top knob goes to the next saved station. |
 | Choose scan banks | Settings \> Banks: <kbd>Up</kbd>/<kbd>Down</kbd> picks a bank, <kbd>OK</kbd>, <kbd>P1</kbd> or <kbd>P2</kbd> turns it on or off, <kbd>#</kbd> turns all off (scan all channels). Press <kbd>*</kbd> to type the bank's name (up to 8 letters): <kbd>2</kbd>-<kbd>9</kbd> letters, <kbd>0</kbd> space, <kbd>1</kbd> . , - /, <kbd>*</kbd> digits, <kbd>#</kbd> deletes, <kbd>OK</kbd> saves, <kbd>Back</kbd> cancels; an empty name clears it. Or set Settings \> Top knob = Banks and turn the knob to step through single banks. |
 | Swap sides A and B | Press <kbd>*</kbd>. On a channel, its settings come with it: receive tone or code, repeater offset and receive mode. |
 | Show one larger VFO (1VFO) | Settings \> Display: 2VFO or 1VFO. |
@@ -176,6 +176,7 @@ The radio has two sides, A and B. Each keeps its own channel or VFO frequency. W
 
 Press the lower side key (or Settings \> Mode). 87.5 to 108 MHz on the radio's own FM chip.
 
+- <kbd>Top knob</kbd>: the next or previous saved station, in list order (P1 to P64), wrapping at the ends. Off the list, it goes to the nearest saved station in that direction. With no saved stations it steps 0.1 MHz.
 - <kbd>Up</kbd> / <kbd>Down</kbd>: 0.1 MHz.
 - <kbd>P2</kbd> / <kbd>P1</kbd>: seek up or down to the next station; again stops.
 - <kbd>#</kbd>: scan, stopping on each station for a few seconds.
@@ -370,7 +371,7 @@ Open: <kbd>OK</kbd>, then go down to the dock at the bottom, pick SETUP (the gea
 | Audio | Receive level: Normal, Low, High. |
 | Chip | Only for radios with the older 4819 radio chip: Auto 4819 or As in 8.4. A 4829 chip shows Auto 4829. |
 | Sound | Clear (as Baofeng's own firmware on the 4829 chip) or Classic (the WaveX 8.5 sound). |
-| Top knob | The knob changes Channels or Banks. On Banks, it steps through single banks (All, 1 to 15) when you are on channels. |
+| Top knob | The knob changes Channels or Banks. On Banks, it steps through single banks (All, 1 to 15) when you are on channels. In FM radio the knob always steps through the saved stations. |
 | Beep | Off or On: a beep for each key. |
 | DCS inv | DCS polarity: Normal or Invert (N or I; the same as <kbd>*</kbd> on the DCS page). |
 | Brightness | Its own page: 5 to 100 % with the knob, <kbd>Up</kbd> / <kbd>Down</kbd> or <kbd>P1</kbd> / <kbd>P2</kbd>. |

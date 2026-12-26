@@ -1682,6 +1682,41 @@ static void fm_tune(void)
     fm_set(0);
 }
 
+/* 10.4scan: the top knob in FM radio. Saved stations are stepped in preset (list) order, wrapping at
+   the ends. Off the list, the knob goes to the nearest saved station above (up) or below (down), and
+   wraps to the lowest or highest at the band edge. With no saved stations it steps 0.1 MHz. */
+static void fm_next(uint32_t up)
+{
+    if (!fmx_n) {
+        fm = up ? (fm < 1080u ? fm + 1u : 875u) : (fm > 875u ? fm - 1u : 1080u);
+        return;
+    }
+    uint32_t cur = fmx_find(fm);                   /* saved station on fm, plus one; 0 = not saved */
+    if (cur) {
+        if (up)
+            cur = cur < fmx_n ? cur + 1u : 1u;
+        else
+            cur = cur > 1u ? cur - 1u : fmx_n;
+        fm = fmx[cur - 1u].f;
+        return;
+    }
+    uint32_t best = 0;                             /* off the list: nearest saved frequency above / below */
+    for (uint32_t i = 0; i < fmx_n; i++) {
+        uint32_t f = fmx[i].f;
+        if (up ? f > fm : f < fm) {
+            if (!best || (up ? f < fmx[best - 1u].f : f > fmx[best - 1u].f))
+                best = i + 1u;
+        }
+    }
+    if (!best) {                                   /* past the end: the lowest (up) or the highest (down) */
+        best = 1;
+        for (uint32_t i = 1; i < fmx_n; i++)
+            if (up ? fmx[i].f < fmx[(best - 1u)].f : fmx[i].f > fmx[best - 1u].f)
+                best = i + 1u;
+    }
+    fm = fmx[best - 1u].f;
+}
+
 /* 8.5e: FM broadcast seek and scan. P2 / P1 seek up / down to the next station, # scans (5 s on each
    station, then on); any other key, or the same key again, stops. One 100 kHz step per pass of the main
    loop, muted; a station = the chip's "FM true" flag with a fair signal, or a strong signal. */
@@ -1689,6 +1724,7 @@ static uint8_t fms_dir, fms_scan;                  /* 0 off, 1 up, 2 down */
 static uint16_t fms_n, fms_hold;
 static void note(const char *s);
 static void draw_freq(void);
+static void draw_status(void);
 static void bump(uint32_t up);
 static void fms_stop(void)
 {
@@ -1697,6 +1733,7 @@ static void fms_stop(void)
     fms_dir = fms_scan = 0;
     fms_hold = 0;
     fm_tune();
+    draw_status();
 }
 static void fms_start(uint32_t up, uint32_t scan)
 {
@@ -1725,6 +1762,7 @@ static void fms_step(void)
     if (((r & 0x100u) && v >= 20u) || v >= 34u) {
         fms_n = 0;
         fm_tune();
+        draw_status();
         if (fms_scan)
             fms_hold = 2500;                       /* about 5 s at 2 ms a pass */
         else {
@@ -3065,6 +3103,8 @@ static void retune(void)
     draw_freq();
     draw_name();
     draw_info();
+    if (mode == M_FM)
+        draw_status();                             /* 10.4scan: preset pill follows the new station */
 }
 
 /* 1: a scan does not stop on channel i: marked "skip" in the list or on the radio, locked out until power off
@@ -8928,8 +8968,13 @@ static void chx_init(void)
         uint32_t fh[4], fn;
         xf_read(FMX_BASE, (uint8_t *)fh, 16);
         fn = fh[0] == 0x42584D46u && fh[1] >= 1u && fh[1] <= FMX_MAX ? fh[1] : 0;
-        if (fn)
+        if (fn) {
             xf_read(FMX_BASE + 16u, (uint8_t *)fmx, fn * 16u);
+            uint32_t good = 0;                     /* stop before an out-of-band record */
+            while (good < fn && fmx[good].f >= 875u && fmx[good].f <= 1080u)
+                good++;
+            fn = good;
+        }
         fmx_n = (uint16_t)fn;
     }
     if (woke)
@@ -10470,6 +10515,24 @@ void main_c(void)
                         draw_status();
                     bank_note(b);
                     note(b);
+                } else if (mode == M_FM) {
+                    entry = nentry = 0;            /* a half-typed frequency is dropped */
+                    if (fms_dir)                   /* the knob stops a seek or scan first */
+                        fms_stop();
+                    if (fmx_n) {                   /* 10.4scan: saved FM stations, one a click */
+                        for (; n > 0; n--)
+                            fm_next(1);
+                        for (; n < 0; n++)
+                            fm_next(0);
+                        scan_sig = 0;
+                        retune();
+                    } else {
+                        for (; n > 1; n--)
+                            bump(1);
+                        for (; n < -1; n++)
+                            bump(0);
+                        move(n > 0);
+                    }
                 } else {
                     for (; n > 1; n--)
                         bump(1);
