@@ -381,6 +381,25 @@ scanner features (from Uniden, Whistler/GRE and others) that fit this radio.
     signals rise and turn red near S9, and Settings > S-meter offset changes
     the scope in the same way as the home meter.
 
+23. **Bank numbers in the top band (10.4scan).** The top band behind the bank
+    strip is now black (`C_WALL` default 0x0000) instead of dark blue; the same
+    colour is behind the app launcher, so that band is black too. The top
+    strip no longer shows coloured badges. It now always shows all 15 bank
+    numbers as plain text in the same 3x5 mini font at twice size (6x10 px a
+    digit, rows 25-34, centred: 9 px at each side, 6 px between numbers). A
+    bank on for scan is white (`C_TEXT`); a bank off is dim (`C_DIM`); for
+    All channels (mask 0) all 15 numbers are dim. When the top knob steps
+    through banks or a bank is changed in Settings > Banks, the top strip
+    redraws in place as before. While a channel scan shows the SCANNING
+    word, the strip under the word still shows only the banks on for scan,
+    with their names (or numbers for unnamed banks) in white text; the blue
+    rounded badge behind the text is gone. This replaces the blue badges of
+    items 15, 18, 20 and 21; bank names still appear in Settings > Banks and
+    the My Radio Scan banks card. No radio hardware test yet: check that the
+    top band is black, all 15 numbers show and change between dim and white
+    as banks are turned on and off (and with the top knob), and that the
+    names under SCANNING are white without a badge in 2VFO and 1VFO.
+
 ### Known limits and remaining findings (not changed)
 
 - **Listener only runs on the home screen** while not scanning, not in dual
@@ -417,18 +436,19 @@ scanner features (from Uniden, Whistler/GRE and others) that fit this radio.
   missed them. Changed in item 14; needs a retest on the radio. The receive
   path is inherited from the main firmware.
 - **On-radio test checklist (latest 10.4scan build, in this order).**
-    1. Bank names on the larger badges (home and under SCANNING, 2VFO and
-       1VFO, named and unnamed banks, one bank and several banks): check
-       that the names are easy to read; top knob cycling redraws the top
-       badges at once (and clears them on All) without a full screen
-       refresh; and names and chosen banks staying after power off: type
-       names in Settings > Banks; send and read names from My Radio.
+    1. Top bank strip (home, 2VFO and 1VFO): the top band is black; all 15
+       bank numbers show, white when on for scan and dim when off (all dim
+       for All channels); top knob cycling redraws the strip at once without
+       a full screen refresh; the bank names under SCANNING are white with
+       no badge (named and unnamed banks, one bank and several banks); and
+       names and chosen banks stay after power off: type names in Settings >
+       Banks; send and read names from My Radio.
     2. A typed repeater offset, a Back skip, key lock (hold `*`) and Close
        Call hits staying after power off.
     3. The other unchecked 10.4scan items: bank on/off, names and channels
        sent and read from My Radio; Settings > Banks (OK/P1/P2 on/off, `*`
        name entry, # all off); the SCANNING word (steady, hidden in apps and
-       Settings) and the bank badges under it; channel menu > Its bank; Top
+       Settings) and the bank names under it; channel menu > Its bank; Top
        knob > Banks; scanning with one, several and no banks selected;
        Settings > Delay, Resume and Speed; Fast scan catching signals like
        Normal in the two-radio test; P1 lockout during a scan; Settings >
@@ -438,8 +458,8 @@ scanner features (from Uniden, Whistler/GRE and others) that fit this radio.
        S9); home GPS coordinates with a fix and without one; the red voice
        audio bar in the middle of the S-meter (2VFO and 1VFO, whole when the
        signal bars move); FM broadcast signal meter filling its full height.
-- **Flash headroom:** single image 102,556 bytes (20,324 free of the 120 KB
-  limit); with `WX_PAGER=1` 106,540 bytes (16,340 free). Space exists for one
+- **Flash headroom:** single image 102,332 bytes (20,548 free of the 120 KB
+  limit); with `WX_PAGER=1` 106,320 bytes (16,560 free). Space exists for one
   or two small scan features, not for large tables.
 
 ### Efficiency notes for a scanner
@@ -484,7 +504,7 @@ scanner features (from Uniden, Whistler/GRE and others) that fit this radio.
 | **Priority scan / priority watch** | Sample a priority channel while scanning or listening. | Good: dual watch and a `prio` setting already exist. While scanning, insert the priority channel every N steps; optionally use the second side as a priority receiver. |
 | **Scan delay / resume modes** | Wait 2 s after a signal drops; resume on carrier, tone or search. | **Added (10.4scan):** Settings > Delay (Off, 1-5 s; default 3 s) and Settings > Resume (Normal, Carrier, Time). Small code, uses existing squelch/tone checks. |
 | **Temporary lockout** | Skip a channel during this scan session only; it returns on power cycle. | **Added (10.4scan):** P1 during a channel scan locks the channel out until power off (RAM bitmask, all 1000 channels in 125 bytes); Settings > Skips counts and clears lockouts with the permanent skips. Back stays permanent. |
-| **Scan lists / banks** | Select named lists or banks (e.g. Bank 1..10) to scan instead of one category. | **Added (10.4scan):** scan banks replace zones. Each channel has one of 15 banks; Settings > Banks names each bank (up to 8 characters, offsets words 260-319) and turns banks on/off (persisted 15-bit mask in offsets word 259, 0 = all channels), the scan visits only selected banks, the home screen badges show the bank names (or numbers when unnamed), Top knob > Banks cycles single banks, and the website editor/flasher use a Bank column. `radio.html` also has a Scan banks card to turn banks on/off, edit their channels, and send or read the bank selection over the link (`B` command). Old zones map to banks 1-15; zone names are removed; old saves with no bank names load safely. |
+| **Scan lists / banks** | Select named lists or banks (e.g. Bank 1..10) to scan instead of one category. | **Added (10.4scan):** scan banks replace zones. Each channel has one of 15 banks; Settings > Banks names each bank (up to 8 characters, offsets words 260-319) and turns banks on/off (persisted 15-bit mask in offsets word 259, 0 = all channels), the scan visits only selected banks, the black home top band always shows the 15 bank numbers (white for banks on, dim for off), the selected banks' names (or numbers when unnamed) show in white under the SCANNING word with no badge, Top knob > Banks cycles single banks, and the website editor/flasher use a Bank column. `radio.html` also has a Scan banks card to turn banks on/off, edit their channels, and send or read the bank selection over the link (`B` command). Old zones map to banks 1-15; zone names are removed; old saves with no bank names load safely. |
 | **Per-channel delay / beep alert** | Channel alert beep and flash when a channel opens. | Good: 1 flag bit + a short beep (`beep_m`) and screen flash. Useful for priority/emergency channels. |
 | **Alert / tone-out** | Detect two-tone, DTMF or long tones (fire/EMS paging) and alarm. | Partial: DTMF decoding exists (Caller ID mode off). Add a simple DTMF sequence match for one stored alert code; two-tone detection needs timer/ADC work on the audio path. |
 | **CTCSS/DCS code search** | Show the tone or code found on a signal; store it to the channel. | Mostly there: auto tone / auto DCS readout and the COUNTER app copy a tone. Add "store tone/code into this channel" and a persistent search mode while scanning. |

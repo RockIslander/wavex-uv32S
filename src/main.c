@@ -434,7 +434,7 @@ static uint32_t __attribute__((noinline)) udiv(uint32_t n, uint32_t d, uint32_t 
 #define C_ORNG  0x2Cu   /* 0xFBE0 #FF9F0A */
 #define C_PURP  0x2Du   /* 0xBADE #BF5AF2 */
 #define C_GROUP 0x2Eu   /* 0x2965 #2C2C2E */
-#define C_WALL  0x2Fu   /* 0x0885 wallpaper band */
+#define C_WALL  0x2Fu   /* 0x0000 top band (black) */
 #define C_SELR  0x30u   /* 0x4A69 selected settings row */
 #define C_ACCENT 0x31u
 /* 8.5: a colour is either one of these palette numbers (0x20 + n: as RGB565 that would be an all but black blue
@@ -442,7 +442,7 @@ static uint32_t __attribute__((noinline)) udiv(uint32_t n, uint32_t d, uint32_t 
    palette numbers up in pal[], so a theme can change every colour. */
 #define PAL_N 18u
 static uint16_t pal[PAL_N];
-static const uint16_t pal0[PAL_N - 1u] = { 0x0000, 0x0000, 0x18E3, 0xFFFF, 0x8C72, 0xFE62, 0x368B, 0xF904, 0x2EB7, 0x0C3F, 0xFE62, 0x39C7, 0xFBE0, 0xBADE, 0x2965, 0x0885, 0x4A69 };
+static const uint16_t pal0[PAL_N - 1u] = { 0x0000, 0x0000, 0x18E3, 0xFFFF, 0x8C72, 0xFE62, 0x368B, 0xF904, 0x2EB7, 0x0C3F, 0xFE62, 0x39C7, 0xFBE0, 0xBADE, 0x2965, 0x0000, 0x4A69 };
 static uint32_t cx(uint32_t c)
 {
     return (c >> 5) == 1u ? pal[c & 31u] : c;
@@ -2075,9 +2075,8 @@ static void scan_show(void)
     scan_clear();
     text2(&F_MED, (WIDTH - 8u * F_MED.w * 2u) >> 1, vfo1 ? 67u : 48u, "SCANNING", C_ORNG, C_TILE);
     /* 10.4scan: the banks this channel scan visits, under the word. The word's ink ends at row y + 35
-       (the medium font has blank rows top and bottom): rows 83 in 2VFO and 102 in 1VFO. The 14 px
-       badges are rows 86-99 or 108-121: 2 blank rows under the ink in 2VFO (2 above the tile end at
-       row 101), 5 in 1VFO, inside the card (x 6-233, 228 px wide). */
+       (the medium font has blank rows top and bottom): rows 83 in 2VFO and 102 in 1VFO. The 10 px bank
+       text is rows 88-97 or 110-119, in the card (x 6-233, 228 px wide). */
     if (mode == M_CH && bank_sel)
         bank_strip(6u, 228u, vfo1 ? 108u : 86u);
     scan_shown = 1;
@@ -2782,10 +2781,12 @@ static void draw_other(void)
     text(&F_S8, 18, Y_OTHER + 46u, other.mode == M_CH && CH(other.ch).tone ? "FM  TONE" : "FM", C_DIM, C_TILE);
 }
 
-/* 10.4scan: the selected scan banks, as a strip of 14 px rounded badges: at the top of the home screen (rows 23-36,
-   below the status bar and its clock cell (rows 0-22) and over the blank top rows of the main card; the
-   name text starts at row 38 in 2VFO and row 39 in 1VFO), and under the SCANNING word while a channel scan
-   runs. Each badge shows the bank's name, or its number if it has no name. */
+/* 10.4scan: the scan banks as plain text in the 3x5 mini font at twice size (6x10 px a letter). The home
+   screen top band (rows 23-36, below the status bar and its clock cell (rows 0-22) and over the blank top
+   rows of the main card; the name text starts at row 38 in 2VFO and row 39 in 1VFO) always shows all 15
+   bank numbers: white when the bank is on for scan, dim when off (all dim for All channels). Under the
+   SCANNING word while a channel scan runs, the strip shows the banks on for scan with their names (or
+   their numbers when a bank has no name) in white text. No badge or colour block sits behind the text. */
 static const uint8_t bank_glyphs[][5] = {
     /* 0-9 */
     { 7, 5, 5, 5, 7 }, { 2, 6, 2, 2, 7 }, { 7, 1, 7, 4, 7 }, { 7, 1, 7, 1, 7 }, { 5, 5, 7, 1, 1 },
@@ -2825,8 +2826,13 @@ static void bank_char(uint32_t x, uint32_t y, char c, uint32_t fg)   /* one 3x5 
             if (g[r] & (4u >> k))
                 lcd_rect(x + k * 2u, y + r * 2u, 2, 2, fg);
 }
-static uint32_t bank_fit(char *out, uint32_t b, uint32_t k)   /* badge text cut to k letters (a number keeps
-   both digits) and its width: 2 px at each side, 6 px letters with 2 px between */
+static void bank_run(uint32_t x, uint32_t y, const char *s, uint32_t n, uint32_t fg)   /* n glyphs, 8 px apart */
+{
+    for (uint32_t i = 0; i < n; i++)
+        bank_char(x + i * 8u, y, s[i], fg);
+}
+static uint32_t bank_fit(char *out, uint32_t b, uint32_t k)   /* the bank's name cut to k letters (a number keeps
+   both digits) and its text width: 6 px letters with 2 px between */
 {
     uint32_t n = bank_cname(out, b);
     if (!n)
@@ -2834,20 +2840,19 @@ static uint32_t bank_fit(char *out, uint32_t b, uint32_t k)   /* badge text cut 
     else if (n > k)
         n = k;
     out[n] = 0;
-    return n * 8u + 2u;
+    return n * 8u - 2u;
 }
-static const uint8_t bank_cut[4] = { 4, 2, 1, 1 };   /* rounded corners like the CH / VFO pill, scaled to 14 px */
-static void bank_strip(uint32_t x0, uint32_t aw, uint32_t y)   /* the selected banks, as 14 px rounded badges centred in
-   the x0..x0+aw strip at row y; long names shrink, or the badges narrow, to fit */
+static void bank_strip(uint32_t x0, uint32_t aw, uint32_t y)   /* the banks on for scan, as plain text centred in
+   the x0..x0+aw strip at row y; long names shrink, or the text narrows, to fit */
 {
     char tag[BANK_NLEN + 1];
-    uint32_t n = 0, total, k, x, w, l, fg;
+    uint32_t n = 0, total, k, x, w, l;
     if (!bank_sel)
         return;
     for (uint32_t b = 0; b < BANK_N; b++)
         n += (bank_sel >> b) & 1u;
-    for (k = BANK_NLEN; k; k--) {                  /* shrink long names, or many badges, to fit the strip */
-        total = (n - 1u) * 2u;
+    for (k = BANK_NLEN; k; k--) {                  /* shrink long names, or many, to fit the strip */
+        total = (n - 1u) * 6u;
         for (uint32_t b = 0; b < BANK_N; b++) {
             if (!((bank_sel >> b) & 1u))
                 continue;
@@ -2857,27 +2862,35 @@ static void bank_strip(uint32_t x0, uint32_t aw, uint32_t y)   /* the selected b
             break;
     }
     x = x0 + (total < aw ? ((aw - total) >> 1) : 0u);
-    fg = theme == THEME_AU_LIGHT ? 0xFFFFu : C_TEXT;
     for (uint32_t b = 0; b < BANK_N; b++) {
         if (!((bank_sel >> b) & 1u))
             continue;
         w = bank_fit(tag, b + 1u, k);
-        l = (w - 2u) >> 3;
-        rr(x, y, w, 14, C_BLUE, bank_cut, 4);
-        for (uint32_t i = 0; i < l; i++)
-            bank_char(x + 2u + i * 8u, y + 2u, tag[i], fg);
-        x += w + 2u;
+        l = (w + 2u) >> 3;
+        bank_run(x, y + 2u, tag, l, C_TEXT);
+        x += w + 6u;
     }
 }
-static void draw_banks(void)                         /* top badges, redrawn in place: put back the wall and the
-   card's rounded top rows under rows 23-36, then the badges (or nothing for All) */
+static void bank_top(void)                           /* all 15 bank numbers in the top band: white when the bank is on
+   for scan, dim when off (all dim for All channels) */
+{
+    char tag[3];
+    uint32_t x = 9u;                               /* 9 single-digit and 6 two-digit numbers with 6 px gaps: 222 px */
+    for (uint32_t b = 1u; b <= BANK_N; b++) {
+        uint32_t n = bank_tag(tag, b), on = (bank_sel >> (b - 1u)) & 1u;
+        bank_run(x, 25u, tag, n, on ? C_TEXT : C_DIM);
+        x += n * 8u + 4u;
+    }
+}
+static void draw_banks(void)                         /* top bank numbers, redrawn in place: put back the wall and the
+   card's rounded top rows under rows 23-36, then the numbers */
 {
     if (in_menu)
         return;
     lcd_rect(0, 23, WIDTH, 14, C_WALL);
     for (uint32_t i = 0; i < 7u; i++)
         lcd_rect(6u + cut12[i], 30u + i, 228u - 2u * cut12[i], 1, C_TILE);
-    bank_strip(0, WIDTH, 23);
+    bank_top();
 }
 static void draw_gps_home(void);
 static void draw_all(void)
