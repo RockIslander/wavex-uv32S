@@ -1015,6 +1015,7 @@ static void bank_strip(uint32_t x0, uint32_t aw, uint32_t y);
 static void side_act(uint32_t a);
 static void cm_open(void);
 static void cm_key(uint32_t k);
+static void fsv_open(void);
 static uint32_t cp_due;
 static uint8_t knob_banks;                        /* Home memory mode: knob selects scan banks. */
 static uint32_t ck_t;                             /* half-ms clock timer: clock app, multi-tap typing */
@@ -3761,7 +3762,7 @@ static void set_flush(void)
 
 static void ab_switch(void);
 /* ---- tools: spectrum and scanner ---------------------------------------------------------------- */
-enum { SCR_HOME, SCR_MENU, SCR_SPEC, SCR_APPS, SCR_GPS, SCR_RANGE, SCR_FLAP, SCR_SNAKE, SCR_TEXT, SCR_TET, SCR_DTMF, SCR_PAC, SCR_SAT, SCR_OFFS, SCR_RPT, SCR_HW, SCR_FC, SCR_CLK, SCR_TOOLS, SCR_LOG, SCR_CW, SCR_REG, SCR_CHK, SCR_CHM, SCR_PAGER, SCR_BRI, SCR_MOFF, SCR_DIAG, SCR_CC };   /* values of in_menu: which screen is up */
+enum { SCR_HOME, SCR_MENU, SCR_SPEC, SCR_APPS, SCR_GPS, SCR_RANGE, SCR_FLAP, SCR_SNAKE, SCR_TEXT, SCR_TET, SCR_DTMF, SCR_PAC, SCR_SAT, SCR_OFFS, SCR_RPT, SCR_HW, SCR_FC, SCR_CLK, SCR_TOOLS, SCR_LOG, SCR_CW, SCR_REG, SCR_CHK, SCR_CHM, SCR_PAGER, SCR_BRI, SCR_MOFF, SCR_DIAG, SCR_CC, SCR_FMSV };   /* values of in_menu: which screen is up */
 static void set_mode(uint32_t m);
 static void home_draw(void);
 static void move(uint32_t up);
@@ -9419,6 +9420,30 @@ static void xw_copy(uint32_t to)                    /* the spare sector into its
     }
     xw_erase(JRN_SEC);
 }
+/* 10.4scan: write the saved FM stations ('FMXB' at 0x1C8000), the same block the My Radio FM Radio
+   tab reads and sends. Built in the spare sector first, then copied in with a journal note, so a
+   power cut in the middle is finished at the next start (see chx_init). */
+static uint32_t fmx_store(void)                    /* 1 = the head reads back after the copy */
+{
+    uint32_t woke = xf_wake(), o, b, n = 16u + (uint32_t)fmx_n * 16u, rb[4];
+    uint32_t h[4] = { 0x42584D46u, fmx_n, 0, 0 }, j[2] = { 0x4C4E524Au, FMX_BASE };
+    xw_erase(SCR_SEC);
+    for (o = 0; o < 4096u; o += 256u) {
+        for (b = 0; b < 256u; b++) {
+            uint32_t at = o + b;
+            XPG[b] = at < 16u ? ((const uint8_t *)h)[at] : at < n ? ((const uint8_t *)fmx)[at - 16u] : 0xFFu;
+        }
+        xw_page(SCR_SEC + o, XPG, 256);
+    }
+    xw_erase(JRN_SEC);
+    xw_page(JRN_SEC, (uint8_t *)j, 8);
+    xw_copy(FMX_BASE);
+    xf_read(FMX_BASE, (uint8_t *)rb, 16);
+    uint32_t ok = rb[0] == 0x42584D46u && rb[1] == fmx_n;
+    if (woke)
+        hw_release();
+    return ok;
+}
 static void xw(uint32_t addr, const uint8_t *d, uint32_t n)   /* n bytes at addr; they may run on into the next sector */
 {
     uint32_t woke;
@@ -9439,6 +9464,7 @@ static void xw(uint32_t addr, const uint8_t *d, uint32_t n)   /* n bytes at addr
         }
         j[0] = 0x4C4E524Au;                        /* "JRNL" */
         j[1] = sec;
+        xw_erase(JRN_SEC);                         /* never add bits to an old note */
         xw_page(JRN_SEC, (uint8_t *)j, 8);
         xw_copy(sec);
         addr += k;
@@ -9555,8 +9581,10 @@ static void cm_draw(void)
 }
 static void cm_open(void)
 {
-    if (mode == M_FM)
+    if (mode == M_FM) {
+        fsv_open();                                /* 10.4scan: save or remove the tuned FM station */
         return;
+    }
     in_menu = SCR_CHM;
     cm_i = cm_st = cm_sure = 0;
     cm_bank = mode == M_CH ? CH(ch).bank : (uint8_t)bank_first();
@@ -9719,6 +9747,223 @@ static void cm_key(uint32_t k)
     home_draw();
 }
 
+/* 10.4scan: save the tuned FM station on the radio or remove a saved one (hold the top side key
+   in FM radio). The name defaults to the RDS station name, or "FM 92.5" when RDS is not there;
+   it can be typed with the keys. The list is the same FMX block as the My Radio FM Radio tab. */
+static uint8_t fsv_st, fsv_n, fsv_tap, fsv_123, fsv_sure;
+static char fsv_t[FMX_NAME + 1], fsv_def[FMX_NAME + 1];
+static uint32_t fsv_at, fsv_f;
+static void fsv_freq(char *out)                     /* "92.5" from fsv_f */
+{
+    uint32_t r, mhz = udiv(fsv_f, 10, &r), n = 0;
+    if (mhz >= 100u)
+        out[n++] = (char)('0' + udiv(mhz, 100, &mhz));
+    out[n++] = (char)('0' + udiv(mhz, 10, &mhz));
+    out[n++] = (char)('0' + mhz);
+    out[n++] = '.';
+    out[n++] = (char)('0' + r);
+    out[n] = 0;
+}
+static void fsv_default(void)                       /* RDS station name, else "FM 92.5" */
+{
+    uint32_t n = 0;
+    for (uint32_t i = 0; i <= FMX_NAME; i++)
+        fsv_def[i] = 0;
+    if (rds_ps_ok) {
+        uint32_t a = 0, b = 8;
+        while (a < b && (rds_ps[a] == ' ' || !rds_ps[a]))
+            a++;
+        while (b > a && (rds_ps[b - 1u] == ' ' || !rds_ps[b - 1u]))
+            b--;
+        for (uint32_t i = a; i < b && n < FMX_NAME; i++)
+            fsv_def[n++] = rds_ps[i];
+    }
+    if (!n) {
+        fsv_def[n++] = 'F';
+        fsv_def[n++] = 'M';
+        fsv_def[n++] = ' ';
+        fsv_freq(fsv_def + n);
+    }
+}
+static void fsv_draw(void)
+{
+    char f[16], nm[FMX_NAME + 1];
+    tool_bar("FM STATION");
+    fsv_freq(f);
+    uint32_t n = slen(f);
+    f[n] = ' ';
+    f[n + 1u] = 'M';
+    f[n + 2u] = 'H';
+    f[n + 3u] = 'z';
+    f[n + 4u] = 0;
+    text_c(&F_MED, 44, f, C_TEXT, C_BG);
+    if (fsv_st) {                                  /* not saved yet: show and edit the name */
+        rcard(16, 76, 208, 52, C_TILE);
+        fsv_t[fsv_n] = 0;
+        if (fsv_n)
+            text(&F_MED, 26, 90, fsv_t, C_TEXT, C_TILE);
+        else
+            text(&F_MED, 26, 90, fsv_def, C_DIM, C_TILE);
+        lcd_rect(26u + fsv_n * 11u, 114, 10, 2, C_ACCENT);
+        text_c(&F_S8, 144, fsv_123 ? "Keys type digits." : "2 to 9: letters   0: space", C_DIM, C_BG);
+        text_c(&F_S8, 161, fsv_123 ? "*: letters" : "*: digits   1: . , - /", C_DIM, C_BG);
+        text_c(&F_S8, 178, "#: delete   OK: save", C_DIM, C_BG);
+        text_c(&F_S8, 195, "OK with no name: default", C_DIM, C_BG);
+    } else {                                       /* saved: remove it */
+        uint32_t k = fmx_name(nm, fm_preset);
+        rcard(16, 76, 208, 64, C_TILE);
+        text(&F_MED, 26, 86, k ? nm : "Saved station", C_TEXT, C_TILE);
+        char p[5] = { 'P', 0, 0, 0, 0 };
+        uint32_t r, q = udiv(fm_preset, 10, &r);
+        if (q) {
+            p[1] = (char)('0' + q);
+            p[2] = (char)('0' + r);
+            p[3] = 0;
+        } else
+            p[1] = (char)('0' + r);
+        text(&F_S8, 26, 114, p, C_DIM, C_TILE);
+        if (fsv_sure)
+            text_c(&F_MED, 164, "Sure? OK again", C_ORNG, C_BG);
+        else
+            text_c(&F_S8, 168, "OK: remove station", C_DIM, C_BG);
+    }
+    text_c(&F_S8, 302, "back: cancel", C_DIM, C_BG);
+}
+static void fsv_open(void)
+{
+    if (mode != M_FM)
+        return;
+    fsv_f = fm;
+    fsv_sure = 0;
+    fsv_n = 0;
+    fsv_tap = 0xFF;
+    fsv_123 = 0;
+    fsv_default();                                 /* before a seek stop clears the RDS name */
+    entry = nentry = 0;
+    if (fms_dir)
+        fms_stop();                                /* fm_preset is then for the station tuned now */
+    fsv_st = fm_preset ? 0u : 1u;
+    if (fsv_st && fmx_n >= FMX_MAX) {
+        note("Station list full");
+        return;
+    }
+    in_menu = SCR_FMSV;
+    fsv_draw();
+}
+static void fsv_save(void)
+{
+    if (fmx_n >= FMX_MAX)
+        return;
+    Fmx *r = &fmx[fmx_n];
+    uint32_t a = 0, b = fsv_n;
+    while (a < b && fsv_t[a] == ' ')
+        a++;
+    while (b > a && fsv_t[b - 1u] == ' ')
+        b--;
+    if (b > a)
+        for (uint32_t i = 0; i < FMX_NAME; i++)
+            r->name[i] = a + i < b ? fsv_t[a + i] : 0;
+    else
+        for (uint32_t i = 0; i < FMX_NAME; i++)
+            r->name[i] = fsv_def[i];
+    r->f = (uint16_t)fsv_f;
+    r->flags = r->spare = 0;
+    fmx_n++;
+    text_c(&F_S8, 240, "Saving...", C_ORNG, C_BG);
+    if (!fmx_store()) {                            /* the chip did not take it: undo the append */
+        fmx_n--;
+        text_c(&F_S8, 240, "Save failed: OK to retry", C_RED, C_BG);
+        return;
+    }
+    fm_preset = fmx_n;                             /* the new station is the last preset */
+    fm_mono = 0;
+    home_draw();
+    note("Station saved");
+}
+static void fsv_remove(void)
+{
+    if (!fm_preset)
+        return;
+    uint32_t i = fm_preset - 1u, at;
+    uint8_t keep[sizeof(Fmx)];
+    for (uint32_t k = 0; k < sizeof(Fmx); k++)
+        keep[k] = ((const uint8_t *)&fmx[i])[k];
+    for (at = i; at + 1u < fmx_n; at++) {
+        uint8_t *to = (uint8_t *)&fmx[at], *from = (uint8_t *)&fmx[at + 1u];
+        for (uint32_t k = 0; k < sizeof(Fmx); k++)
+            to[k] = from[k];
+    }
+    fmx_n--;
+    text_c(&F_S8, 240, "Removing...", C_ORNG, C_BG);
+    if (!fmx_store()) {                            /* the chip did not take it: put the list back */
+        for (at = fmx_n; at > i; at--) {
+            uint8_t *to = (uint8_t *)&fmx[at], *from = (uint8_t *)&fmx[at - 1u];
+            for (uint32_t k = 0; k < sizeof(Fmx); k++)
+                to[k] = from[k];
+        }
+        for (uint32_t k = 0; k < sizeof(Fmx); k++)
+            ((uint8_t *)&fmx[i])[k] = keep[k];
+        fmx_n++;
+        text_c(&F_S8, 240, "Remove failed: OK to retry", C_RED, C_BG);
+        return;
+    }
+    fm_retune();                                   /* preset gone and Force mono off; RDS stays */
+    home_draw();
+    note("Station removed");
+}
+static void fsv_key(uint32_t k)
+{
+    uint32_t d = k < 20u ? digit_of[k] : 0xFFu;
+    if (k == K_BACK) {
+        home_draw();
+        return;
+    }
+    if (!fsv_st) {                                 /* saved station: two OK presses remove it */
+        if (k == K_OK) {
+            if (fsv_sure)
+                fsv_remove();
+            else {
+                fsv_sure = 1;
+                fsv_draw();
+            }
+        }
+        return;
+    }
+    if (k == K_OK) {
+        fsv_save();
+        return;
+    }
+    if (k == K_HASH) {
+        if (fsv_n)
+            fsv_n--;
+        fsv_tap = 0xFF;
+        fsv_draw();
+        return;
+    }
+    if (k == K_STAR) {                             /* letters or digits */
+        fsv_123 ^= 1u;
+        fsv_tap = 0xFF;
+        fsv_draw();
+        return;
+    }
+    if (d == 0xFFu)
+        return;
+    if (fsv_123) {
+        if (fsv_n < FMX_NAME)
+            fsv_t[fsv_n++] = (char)('0' + d);
+    } else if (d == fsv_tap && fsv_n && ck_t - fsv_at < 3000u) {
+        const char *m = t_taps[d];
+        uint32_t j = 0;
+        while (m[j] && m[j] != fsv_t[fsv_n - 1u])
+            j++;
+        fsv_t[fsv_n - 1u] = m[j] && m[j + 1u] ? m[j + 1u] : m[0];
+    } else if (fsv_n < FMX_NAME)
+        fsv_t[fsv_n++] = t_taps[d][0];
+    fsv_tap = (uint8_t)d;
+    fsv_at = ck_t;
+    fsv_draw();
+}
+
 /* The TOOLS app: a list. */
 static uint8_t tl_i;
 #define TL_N 6u
@@ -9807,6 +10052,7 @@ static void on_key(uint32_t k)
         else if (in_menu == SCR_MOFF) moff_key(k);
         else if (in_menu == SCR_DIAG) diag_key(k);
         else if (in_menu == SCR_CC) cc_key(k);
+        else if (in_menu == SCR_FMSV) fsv_key(k);
         else if (in_menu == SCR_FC && k == K_OK && fc_same >= 2u && fc_last >= 1800000u && fc_last <= 60000000u) {
             uint32_t r;                            /* 8.5: copy that radio: to the nearest 1.25 kHz, into the VFO; */
             tool_close();                          /* its tone shows up by itself, then the name is asked for */
