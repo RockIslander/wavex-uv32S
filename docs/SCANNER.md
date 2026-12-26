@@ -449,12 +449,19 @@ scanner features (from Uniden, Whistler/GRE and others) that fit this radio.
     to row 140 (no "FM SIGNAL" label; scale ticks are still drawn), PS sits at
     row 159 and radio text at row 185 (23 px rows); 1VFO keeps the meter at
     row 209 and the label, with PS at row 236 and radio text at row 260.
+    Through FM watch the RDS lines stay on screen, dimmed (PS and radio text in
+    C_DIM, PTY already C_DIM), and the RDS data is not reset when the music
+    returns (fm_retune() retunes the chip without rds_reset()); the voice meter
+    keeps those slots free: in 2VFO the compact meter at row 140 with ticks
+    only, in 1VFO S labels at row 186 and meter at row 209 with no dBm labels.
     draw_meter_scale's force clear now covers the whole scale, meter and RDS
     block (2VFO x 16-223, rows 134-211; 1VFO x 6-233, rows 178-273 plus
     x 16-223, rows 274-283; clear of the card's rounded corners) so FM watch
     and mode changes leave no old pixels. Leaving FM clears the larger FM
     header and its higher dot, but only on the home screen (not over Settings
-    or an app); draw_freq_au no longer has the unreachable FM branches. RDS
+    or an app); fm_draw_name() returns in menus too, so FM watch changes do not
+    paint over Settings or apps; draw_freq_au no longer has the unreachable FM
+    branches. RDS
     decode: rds_char follows the RDS basic set G0 (0x5E horizontal bar -> '-',
     0x60 -> space, 0x80-0xFF accented Latin letters -> base ASCII, RDS-only
     symbols without a glyph -> space); radio text ends only at 0x0D (carriage
@@ -470,10 +477,14 @@ scanner features (from Uniden, Whistler/GRE and others) that fit this radio.
     below the meter in 2VFO (meter at row 140, no "FM SIGNAL" label) and in
     1VFO, that long radio text scrolls 18 characters at a time and accented
     letters show without accents, that the red audio bar moves with the FM
-    signal in 2VFO and 1VFO, that switching to FM watch and back repaints the
-    meter and RDS cleanly, and that the top knob steps through the saved
-    stations (wraps at the ends, nearest station off the list, 0.1 MHz with no
-    list) and updates the name, frequency and preset pill at once.
+    signal in 2VFO and 1VFO, that the RDS station name, programme type and
+    radio text stay dimmed through FM watch and come back in full brightness
+    with the music without a reset, that the voice meter keeps the RDS rows
+    free (2VFO ticks only at row 140, 1VFO S numbers and no dBm labels), that
+    switching to FM watch and back repaints the meter cleanly, and that the
+    top knob steps through the saved stations (wraps at the ends, nearest
+    station off the list, 0.1 MHz with no list) and updates the name,
+    frequency and preset pill at once.
 
 ### Known limits and remaining findings (not changed)
 
@@ -544,12 +555,15 @@ scanner features (from Uniden, Whistler/GRE and others) that fit this radio.
        text (medium, white, 18 characters, scrolling when longer) below that,
        with no overlap: in 2VFO the meter is at row 140 with no "FM SIGNAL"
        label, in 1VFO below the label; accented RDS letters show without
-       accents; switching to FM watch and back redraws the meter and RDS with
-       no leftovers; the red audio bar moves with the FM signal in 2VFO and
-       1VFO; the top knob steps through the saved stations (wraps, nearest
-       station off the list, 0.1 MHz with no list).
-- **Flash headroom:** single image 104,568 bytes (18,312 free of the 120 KB
-  limit); with `WX_PAGER=1` 108,420 bytes (14,460 free). Space exists for one
+       accents; RDS station name, programme type and radio text stay dimmed
+       through FM watch and return with the music without a reset; the voice
+       meter keeps the RDS rows free (2VFO ticks only at row 140, 1VFO S
+       numbers and no dBm labels); switching to FM watch and back redraws the
+       meter with no leftovers; the red audio bar moves with the FM signal in
+       2VFO and 1VFO; the top knob steps through the saved stations (wraps,
+       nearest station off the list, 0.1 MHz with no list).
+- **Flash headroom:** single image 104,584 bytes (18,296 free of the 120 KB
+  limit); with `WX_PAGER=1` 108,432 bytes (14,448 free). Space exists for one
   or two small scan features, not for large tables.
 
 ### Efficiency notes for a scanner

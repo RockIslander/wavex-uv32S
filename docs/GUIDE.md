@@ -54,7 +54,7 @@ The holds of <kbd>*</kbd>, <kbd>#</kbd>, <kbd>Back</kbd>, <kbd>P1</kbd> and <kbd
 8. **CH 002**, **VFO** or **FM RADIO** (blue). In FM radio, the preset number (P3, P12) and a live **ST** or **MONO** pill follow the blue pill when the tuned frequency is a saved station.
 9. **SQ 2**: the squelch level, 0 to 9, or **MON** while the squelch is held open (orange).
 10. **A** or **B**: the side in use. In its place: **LOCK** (red) when the keys are locked, **REV** in reverse, **DUAL** with dual watch on.
-11. **S-meter**: a bar with a scale: S values above it (S1, S3, S5, S7, S9, +20 and +40) and dBm values below it (-140 to -60). In FM broadcast the bar follows the FM chip's reading and has a slim red bar through the middle that follows the FM signal level (the FM chip has no audio meter of its own). In 2VFO the FM meter sits higher, without the "FM SIGNAL" label, to leave room for the larger RDS text; 1VFO shows "FM SIGNAL" instead of numbers. Below the meter, RDS shows the station name (white) and programme type (dim, at the right), then the radio text, in the medium font. While FM watch plays the other side's voice, it is the usual S-meter and voice audio bar for that voice. While voice audio is heard, a slim red bar through the middle of the S-meter shows the voice audio level; it is empty when the squelch is shut.
+11. **S-meter**: a bar with a scale: S values above it (S1, S3, S5, S7, S9, +20 and +40) and dBm values below it (-140 to -60). In FM broadcast the bar follows the FM chip's reading and has a slim red bar through the middle that follows the FM signal level (the FM chip has no audio meter of its own). In 2VFO the FM meter sits higher, without the "FM SIGNAL" label, to leave room for the larger RDS text; 1VFO shows "FM SIGNAL" instead of numbers. Below the meter, RDS shows the station name (white) and programme type (dim, at the right), then the radio text, in the medium font. While FM watch plays the other side's voice, the voice S-meter and voice audio bar take over: in 2VFO the compact meter at row 140 with ticks only, in 1VFO the meter at row 209 with S numbers and no dBm labels. The RDS station name, programme type and radio text stay below it, dimmed, and come back to full brightness with the music. While voice audio is heard, a slim red bar through the middle of the S-meter shows the voice audio level; it is empty when the squelch is shut.
 12. **S reading**: S0 to S9, then S9+10 and up.
 13. **Detail line**: the mode (FM, NFM, AM, USB), the repeater offset (+0.6, -5.0), the tone: T100.0 is a tone you set, A and a tone is the tone measured from the repeater, D023 a DCS code. TSQ: the squelch waits for a tone or code. "skip" or "lock" (left out of scans) on a channel without an offset, or VHF / UHF on the VFO.
 14. **The other side**: what side B (or A) is on. <kbd>*</kbd> swaps.
@@ -164,7 +164,7 @@ The radio has two sides, A and B. Each keeps its own channel or VFO frequency. W
 
 **Dual watch** (hold <kbd>P1</kbd>, or the DUAL app) listens to the other side between looks at yours. When a signal comes on the other side, that side becomes the one in use. It needs a squelch above 0, and the two sides on different frequencies. It works in both displays: 2VFO and 1VFO.
 
-**FM watch** (Settings \> FM watch): while the FM radio plays, the radio keeps listening on your other side. When someone talks there, the music stops and you hear them; it comes back about 2.5 seconds after they stop. While FM watch plays the other side's voice, the red voice audio bar in the middle of the S-meter shows its level.
+**FM watch** (Settings \> FM watch): while the FM radio plays, the radio keeps listening on your other side. When someone talks there, the music stops and you hear them; it comes back about 2.5 seconds after they stop. While FM watch plays the other side's voice, the red voice audio bar in the middle of the S-meter shows its level. The voice S-meter takes the FM meter slot and the last RDS station name, programme type and radio text stay below it, dimmed. When the music comes back, the same RDS text shows in full brightness again (RDS is not reset).
 
 <a id="fm"></a>
 
@@ -186,7 +186,7 @@ Press the lower side key (or Settings \> Mode). 87.5 to 108 MHz on the radio's o
 - The red bar through the middle of the FM signal meter follows the FM signal level. It is not a sound reading: the FM chip has no audio meter. In 2VFO the FM meter sits higher and has no "FM SIGNAL" label, to make room for the larger RDS text; 1VFO keeps the label.
 - <kbd>*</kbd>: leave the FM radio and swap sides. The lower side key again: back where you were.
 
-With FM watch on, a call on your other side stops the music while it lasts. While it plays, the screen shows the usual S-meter and voice audio bar for that voice.
+With FM watch on, a call on your other side stops the music while it lasts. While it plays, the screen shows the voice S-meter and voice audio bar for that voice, and the last RDS station name, programme type and radio text stay below it, dimmed. When the music returns, the same RDS text shows in full brightness again.
 
 <a id="apps"></a>
 
@@ -347,7 +347,7 @@ Open: <kbd>OK</kbd>, then go down to the dock at the bottom, pick SETUP (the gea
 | Squelch | 0 (open) to 9. |
 | Step | The VFO step: 5, 6.25, 12.5, 25 or 100 kHz. |
 | Modulation | Auto (AM in the air bands, FM elsewhere), Wide FM, Narrow FM (receive filter), AM, USB. |
-| FM watch | On: a call on your other side stops the FM radio while it lasts. |
+| FM watch | On: a call on your other side stops the FM radio while it lasts; the RDS lines stay dimmed. |
 | Monitor | On: the squelch stays open. |
 | Size | Normal or Large text. |
 | Colour | The colour theme: Cyan, Green, Yellow, White, Blue, Studio, or AU Light. Studio shows when you sent a Studio look. |

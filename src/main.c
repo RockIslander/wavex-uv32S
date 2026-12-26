@@ -1688,12 +1688,16 @@ static void fm_set(uint32_t quiet)
         R32(GPIOC + BSRR) = SPK;
 }
 
-static void fm_tune(void)
+static void fm_retune(void)                        /* 10.4scan: tune the station again; the RDS data stays */
 {
     fm_preset = (uint16_t)fmx_find(fm);
     fm_mono = fm_preset && (fmx[fm_preset - 1u].flags & 1u) ? 1u : 0u;
-    rds_reset();
     fm_set(0);
+}
+static void fm_tune(void)
+{
+    rds_reset();
+    fm_retune();
 }
 
 /* 10.4scan: the top knob in FM radio. Saved stations are stepped in preset (list) order, wrapping at
@@ -1852,7 +1856,9 @@ static void fm_off(void)
 #define Y_INFO1  258u
 /* 10.4scan: FM radio layout. No bank numbers at the top; the card starts at row 23 and the station name
    is drawn larger in that header. In 2VFO the FM signal meter moves up from row 157 to 140 so the two
-   medium RDS lines fit below it; 1VFO keeps its meter (209-230) with the RDS lines below it. */
+   medium RDS lines fit below it; 1VFO keeps its meter (209-230) with the RDS lines below it. Through
+   FM watch the RDS lines stay (dimmed), so the voice meter keeps those slots: 2VFO at row 140 with ticks
+   only, 1VFO S labels at row 186 and meter at row 209 with no dBm labels. */
 #define FM_NAME_Y  (vfo1 ? 27u : 26u)              /* top of the twice-size station name */
 #define FM_METER_Y 140u                            /* 2VFO FM signal meter (no scale label) */
 #define FM_PS_Y    (vfo1 ? 236u : 159u)            /* RDS station name and programme type line */
@@ -2280,6 +2286,8 @@ static void draw_name_std(void)
 /* 10.4scan: the FM radio station name, in the larger header (the bank numbers are hidden in FM). */
 static void fm_draw_name(void)
 {
+    if (in_menu)
+        return;
     uint32_t color = C_TEXT;
     ln_clear(21);
     if (wx_alarm) {
@@ -2545,9 +2553,9 @@ static void of_short(uint32_t at, int32_t s)       /* "+0.6", "+0.15", "-5.0", "
         ln[at] = (char)('0' + d2);
 }
 
-static void rds_draw_rt(void)                      /* 10.4scan: radio text in the medium font, below the station name */
+static void rds_draw_rt(void)                      /* 10.4scan: radio text in the medium font, below the station name; dimmed through FM watch */
 {
-    if (in_menu || mode != M_FM || fmw_open)
+    if (in_menu || mode != M_FM)
         return;
     uint32_t y = FM_RT_Y;
     lcd_rect(16, y, 208u, 23u, C_TILE);
@@ -2573,7 +2581,7 @@ static void rds_draw_rt(void)                      /* 10.4scan: radio text in th
         }
         out[RDS_RT_VIEW] = 0;
     }
-    text(&F_MED, 18, y, out, C_TEXT, C_TILE);
+    text(&F_MED, 18, y, out, fmw_open ? C_DIM : C_TEXT, C_TILE);
 }
 
 static const char *const rds_pty_name[32] = {
@@ -2582,9 +2590,9 @@ static const char *const rds_pty_name[32] = {
     "WEATHER", "FINANCE", "KIDS", "SOCIAL", "RELIGION", "PHONE-IN", "TRAVEL", "LEISURE",
     "JAZZ", "COUNTRY", "NATION", "OLDIES", "FOLK", "DOCUMENTARY", "ALARM TEST", "ALARM"
 };
-static void rds_draw_ps(void)                      /* 10.4scan: RDS station name (medium) and programme type below the meter */
+static void rds_draw_ps(void)                      /* 10.4scan: RDS station name (medium) and programme type below the meter; dimmed through FM watch */
 {
-    if (in_menu || mode != M_FM || fmw_open)
+    if (in_menu || mode != M_FM)
         return;
     uint32_t y = FM_PS_Y;
     lcd_rect(16u, y, vfo1 ? 214u : 208u, 23u, C_TILE);
@@ -2605,13 +2613,14 @@ static void rds_draw_ps(void)                      /* 10.4scan: RDS station name
     if (!n && !(rds_pty_ok && rds_pty))
         return;
     const char *p = rds_pty_ok && rds_pty ? rds_pty_name[rds_pty & 31u] : "";
+    uint32_t ink = fmw_open ? C_DIM : C_TEXT;      /* FM watch: the last RDS lines stay, dimmed */
     if (n)
-        text(&F_MED, 18u, y, out, C_TEXT, C_TILE);
+        text(&F_MED, 18u, y, out, ink, C_TILE);
     if (p[0]) {
         if (n)
             text(&F_S8, (vfo1 ? 228u : 222u) - slen(p) * 8u, y + 3u, p, C_DIM, C_TILE);
         else
-            text(&F_MED, 18u, y, p, C_TEXT, C_TILE);
+            text(&F_MED, 18u, y, p, ink, C_TILE);
     }
 }
 
@@ -2802,9 +2811,9 @@ static void aud_change(uint32_t x, uint32_t y, uint32_t h, uint32_t old, uint32_
     else if (old > now)
         lcd_rect(x + now, y, old - now, h, C_GROUP);
 }
-static uint32_t fm_compact(void)                   /* 10.4scan: 2VFO FM meter/RDS layout (meter higher, no scale label) */
+static uint32_t fm_compact(void)                   /* 10.4scan: 2VFO FM meter/RDS layout: meter at row 140 (ticks only) so the RDS lines fit below, also in FM watch */
 {
-    return mode == M_FM && !vfo1 && !fmw_open;
+    return mode == M_FM && !vfo1;
 }
 static void draw_meter_scale(uint32_t numbers)     /* S values on top, dBm values below */
 {
@@ -2825,7 +2834,7 @@ static void draw_meter_scale(uint32_t numbers)     /* S values on top, dBm value
     if (!numbers) {                                /* FM chip reading is not in S units or dBm */
         if (!compact)
             text_c(&F_S8, yslab, "FM SIGNAL", C_DIM, C_TILE);
-    } else {
+    } else if (!compact) {                         /* 10.4scan: 2VFO FM watch keeps the compact meter (ticks only) */
         for (i = 0; i < 5u; i++) {                 /* S1, S3, S5, S7, S9 */
             s[1] = (char)('1' + i * 2u);
             x = mtr_xv(MTR_S1 + i * 24u) - 8u;
@@ -2838,10 +2847,12 @@ static void draw_meter_scale(uint32_t numbers)     /* S values on top, dBm value
         x = mtr_xv(MTR_V1) - 12u;
         if (vfo1 && x > 210u) x = 210u;
         text(&F_S8, x, yslab, "+40", C_RED, C_TILE);
-        for (i = 0; i < 5u; i++) {                 /* dBm labels every 20 dB */
-            x = mtr_xv(40u + i * 40u) - 16u;
-            if (vfo1 && x < 8u) x = 8u;
-            text(&F_S8, x, ydlab, db_t[i], C_TEXT, C_TILE);
+        if (mode != M_FM) {                        /* 1VFO FM watch: no dBm labels, the RDS station line sits there */
+            for (i = 0; i < 5u; i++) {             /* dBm labels every 20 dB */
+                x = mtr_xv(40u + i * 40u) - 16u;
+                if (vfo1 && x < 8u) x = 8u;
+                text(&F_S8, x, ydlab, db_t[i], C_TEXT, C_TILE);
+            }
         }
     }
     for (i = 0; i < 9u; i++) {                     /* S1 to S9, long ticks at the labels */
@@ -4414,7 +4425,7 @@ static void menu_change(uint32_t more)
                     fmw_open = 0;
                     squelch(0);
                     R32(GPIOA + BRR) = FM_SEL;
-                    fm_tune();
+                    fm_retune();                    /* 10.4scan: back to the music, the RDS text stays */
                 }
                 rf_write(0x30, 0x0000);            /* radio chip idle again */
             } else
@@ -10028,7 +10039,7 @@ static void fm_watch(void)
         fmw_open = 0;
         squelch(0);
         R32(GPIOA + BRR) = FM_SEL;
-        fm_tune();                                 /* the station again (re-tuned, in case the switch upset it) */
+        fm_retune();                               /* the station again (in case the switch upset it); RDS stays */
         draw_name();
         draw_status();
         draw_meter(1);
