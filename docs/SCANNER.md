@@ -483,13 +483,38 @@ scanner features (from Uniden, Whistler/GRE and others) that fit this radio.
     header and its higher dot, but only on the home screen (not over Settings
     or an app); fm_draw_name() returns in menus too, so FM watch changes do not
     paint over Settings or apps; draw_freq_au no longer has the unreachable FM
-    branches. RDS
-    decode: rds_char follows the RDS basic set G0 (0x5E horizontal bar -> '-',
-    0x60 -> space, 0x80-0xFF accented Latin letters -> base ASCII, RDS-only
-    symbols without a glyph -> space); radio text ends only at 0x0D (carriage
-    return), and 0x0A (line feed) now shows as a space instead of ending the
-    text. RDS PS display trims leading and trailing spaces. Flash: see
-    headroom below. Not yet checked on a radio: check the My Radio FM Radio
+    branches. RDS decoding (10.4scan
+    fix): `rds_poll()` runs every 8th `rds_step()` (about 15 ms) and reads
+    the status register 0x0B before and after the four blocks; it reads the
+    blocks twice and uses a group only when the status matches and both reads
+    agree. The chip can change the blocks during a read, which mixed the
+    station name with the song title. The programme identifier (block A)
+    locks the text to one station: 3 equal ones after a tune, and a different
+    one must come 12 times in a row (about 1 s) before the station changes and
+    the text clears. Groups with `ABCD_E`, `BLERA` 3 or any `BLERB` error are
+    dropped (the chip reports BLERA/BLERB for blocks A and B only, and the
+    datasheet lists them as available in RDS verbose mode, for which it
+    documents no bit; blocks C and D have no error flag); version B groups
+    must repeat the PI in block C. `fm_tune()` switches RDS_EN off and on to
+    clear a stale group or bad lock. PS is built in `rds_ps_a` and replaces
+    `rds_ps` only after two complete matching passes of all four pairs; a
+    changed pair during the second pass restarts the check, so a transient
+    mixed name (old and new pairs) is not shown. Radio text is built in
+    `rds_rt_n[64]` (bit 7 = received, 0 = CR) and replaces `rds_rt` only
+    after two complete matching passes: every place up to the CR, or 32
+    places for a 2B text (64 for 2A) when there is no CR; a changed character
+    during the second pass restarts the check. An A/B change clears the next
+    text only, so the last complete text stays until the next one is
+    confirmed. `rds_char()` follows the RDS basic set G0 (IEC 62106-4:2018
+    Table 4): accented and special Latin letters fold to their base ASCII
+    letter (e.g. 0x82 `é` -> e, 0x9F `ĳ` -> i, 0xE8 `Þ` -> T), 0x5E and 0x7E
+    -> '-', 0x24 and symbols without an ASCII form -> space; superscript 1-3,
+    `±` -> '+', `µ` -> u, `¿` -> '?', `÷` -> '/', `°` -> o and `ª`/`º` -> a/o
+    use their ASCII form; 0x7F and 0xFF are spaces. Radio text ends at 0x0D
+    (carriage return), and 0x0A (line feed) shows as a space. PS display
+    trims leading and trailing spaces, and PTY is always small and dim at the
+    right (it never takes the station-name place). Text clears after about
+    10 s without a valid group. Flash: see headroom below. Not yet checked on a radio: check the My Radio FM Radio
     tab (add/edit/sort/clear, range and duplicate errors, send, read, remove),
     that the list stays after power off, that a saved station shows its name,
     preset number and ST/MONO pill when tuned, that Force mono takes effect,
@@ -576,8 +601,14 @@ scanner features (from Uniden, Whistler/GRE and others) that fit this radio.
        PS (white, medium) and PTY (dim, right) show below the meter and radio
        text (medium, white, 18 characters, scrolling when longer) below that,
        with no overlap: in 2VFO the meter is at row 140 with no "FM SIGNAL"
-       label, in 1VFO below the label; accented RDS letters show without
-       accents; RDS station name, programme type and radio text stay dimmed
+       label, in 1VFO below the label; accented RDS letters and symbols show
+       in plain ASCII (é -> e, ĳ -> i, ¹ -> 1, α -> a, symbols without an
+       ASCII form as spaces); the station name and radio text do not mix (no
+       song title in the station-name line, no garbled or backwards text, also
+       on weak stations and just after tuning); the station name shows only
+       after two complete matching passes; the last radio text stays until
+       the next full text has passed twice (a 2B 32-character text with no CR
+       shows too); RDS station name, programme type and radio text stay dimmed
        through FM watch and return with the music without a reset; the voice
        meter keeps the RDS rows free (2VFO ticks only at row 140, 1VFO S
        numbers and no dBm labels); switching to FM watch and back redraws the
@@ -589,8 +620,8 @@ scanner features (from Uniden, Whistler/GRE and others) that fit this radio.
        My Radio shows the same list and Send still works; the top knob steps
        through the saved stations (wraps, nearest station off the list, 0.1
        MHz with no list).
-- **Flash headroom:** single image 106,696 bytes (16,184 free of the 120 KB
-  limit); with `WX_PAGER=1` 110,400 bytes (12,480 free). Space exists for one
+- **Flash headroom:** single image 107,196 bytes (15,684 free of the 120 KB
+  limit); with `WX_PAGER=1` 111,124 bytes (11,756 free). Space exists for one
   or two small scan features, not for large tables.
 
 ### Efficiency notes for a scanner
@@ -648,7 +679,7 @@ scanner features (from Uniden, Whistler/GRE and others) that fit this radio.
 | **Weather scan + alert** | Scan NOAA channels and alarm on the 1050 Hz tone. | Already present (WX alert watch). SAME decoding would need audio tone decoding and is not practical here. |
 | **POCSAG pager receive** | Decode pager messages (numeric/alpha). | Already in the repo as `WX_PAGER=1`; fits in the free flash (about 4 KB). Could become default in the scanner build. |
 | **Audio recording** | Record received audio to the flash chip. | Not practical: the radio chip audio path is not routed to the MCU, and the memory chip is small and slow. |
-| **Broadcast FM stations and display** | Save and name broadcast FM stations; show station details and RDS on the FM screen; add an audio bar to the FM meter. | **Added (10.4scan):** My Radio **FM Radio** tab edits up to 64 stations (name up to 12 characters, 87.5-108.0 MHz in 0.1 MHz steps, Force mono), saved in the browser and sent to memory chip `0x1C8000` (`FMXB`, 16-byte records) through the link's `R`/`E`/`W` commands (caps bit 4 = 16, caps 31); the radio loads the list into RAM at start. In FM radio the bank numbers are hidden and the card starts at row 23; a saved station shows its name in larger text at the top, preset number (`P3` / `P12`) and live `ST` / `MONO` pill (`0x0A` bit 10; Force mono sets `0x02` bit 13). RDS PS and programme type (PTY) show below the signal meter in the medium font with radio text below (18 characters at a time; 2VFO FM meter at row 140 so both lines fit; 1VFO below its meter). The red audio bar through the FM signal meter follows the FM signal level (the FM chip has no audio meter). In FM radio the top knob steps through the saved stations in list order (wrapping; nearest saved station off the list; 0.1 MHz when no stations are saved). A hold of the top side key in FM radio saves the tuned station on the radio (name defaults to the RDS station name, or `FM xx.x`; type a custom name with the keys) or removes a saved station (OK twice), writing the same `FMXB` block through the spare sector and journal; the My Radio tab stays in sync. |
+| **Broadcast FM stations and display** | Save and name broadcast FM stations; show station details and RDS on the FM screen; add an audio bar to the FM meter. | **Added (10.4scan):** My Radio **FM Radio** tab edits up to 64 stations (name up to 12 characters, 87.5-108.0 MHz in 0.1 MHz steps, Force mono), saved in the browser and sent to memory chip `0x1C8000` (`FMXB`, 16-byte records) through the link's `R`/`E`/`W` commands (caps bit 4 = 16, caps 31); the radio loads the list into RAM at start. In FM radio the bank numbers are hidden and the card starts at row 23; a saved station shows its name in larger text at the top, preset number (`P3` / `P12`) and live `ST` / `MONO` pill (`0x0A` bit 10; Force mono sets `0x02` bit 13). RDS PS and programme type (PTY) show below the signal meter in the medium font with radio text below (18 characters at a time; 2VFO FM meter at row 140 so both lines fit; 1VFO below its meter); PTY is small and dim at the right only. RDS decoding is hardened: the status (0x0B) is read before and after the blocks and each group is read twice (used only when the status matches and both reads agree), the PI (block A) locks the text to one station (3 equal groups after a tune; 12 in a row, about 1 s, to change), groups with ABCD_E, BLERA 3 or any BLERB error as reported by the chip or a bad version B PI are dropped, PS shows only after two complete matching passes, RT is built in rds_rt_n and replaces the shown text only after two complete matching passes (up to the CR, or 32 places for a 2B text / 64 for 2A without CR; the last text stays on an A/B change), the chip's RDS decoder restarts on each tune, and rds_char uses the RDS basic set G0 from IEC 62106-4 Table 4 (accented letters fold to base ASCII; symbols without an ASCII form show as spaces, ¹²³/±/µ/¿/÷/° use 123/+/u/?//o); text clears after about 10 s without a valid group. The red audio bar through the FM signal meter follows the FM signal level (the FM chip has no audio meter). In FM radio the top knob steps through the saved stations in list order (wrapping; nearest saved station off the list; 0.1 MHz when no stations are saved). A hold of the top side key in FM radio saves the tuned station on the radio (name defaults to the RDS station name, or `FM xx.x`; type a custom name with the keys) or removes a saved station (OK twice), writing the same `FMXB` block through the spare sector and journal; the My Radio tab stays in sync. |
 | **Trunking / digital modes (P25, DMR, Fusion)** | Follow trunked systems or decode digital voice. | Not practical on this hardware: no baseband audio to the MCU, limited RAM/CPU, and the chip is analog FM/AM/USB only. |
 
 ### Suggested first steps

@@ -762,45 +762,72 @@ static const uint16_t fm_init_seq[] = {
    in 0CH-0FH. Some chips keep RDSR high after a read, so a group counts as new only when the
    blocks change (or RDSR went low in between). Groups 0A/0B carry the 8-character station name
    (PS, each segment seen twice); groups 2A/2B carry up to 64 characters of radio text (RT).
-   10.4scan: the characters follow the RDS basic set (G0); accented letters show without the accent. */
+   10.4scan fixes: the status register 0x0B is read before and after the blocks, and the blocks
+   are read twice; a group is used only when the status matches and both block reads agree (the
+   chip can change them while they are read, which mixed the station name with the song title).
+   The programme identifier (block A) locks the text to one station; group E, block B errors and
+   a missing version B PI (block C) drop the group. PS and RT are shown only after two complete
+   matching passes, so a changed pair or character restarts the check; the last RT stays while
+   the next one is built. A 2B text without CR ends at 32 characters. Characters follow the RDS
+   basic set G0 (IEC 62106-4 Table 4); accented letters show as their base ASCII letter. */
 #define RDS_RT_VIEW 18u
-static char rds_ps[9], rds_ps_a[8], rds_ps_b[8], rds_rt[65];
+static char rds_ps[9], rds_ps_a[8], rds_rt[65];
+static uint8_t rds_rt_n[64];                       /* next RT: low 7 bits = char (0 = end), bit 7 = received */
 static uint16_t rds_ra, rds_rb, rds_rc, rds_rd;
 static uint16_t rds_scroll, rds_scroll_t, rds_miss;
-static uint8_t rds_have, rds_saw_zero, rds_ps_ok, rds_rt_ab, rds_rt_len;
+static uint16_t rds_pi, rds_pi_c;
+static uint8_t rds_have, rds_saw_zero, rds_ps_ok, rds_ps_got, rds_ps_wait, rds_rt_ab, rds_rt_len, rds_rt_nend;
+static uint8_t rds_rt_wait, rds_rt_2b;
 static uint8_t rds_ps_dirty, rds_rt_dirty;
+static uint8_t rds_pi_n, rds_pi_ok;
 static uint8_t rds_pty, rds_pty_ok;               /* 10.4scan: programme type (block B bits 9:5) */
 static uint8_t rds_st, rds_st_dirty;              /* 10.4scan: stereo pilot (10H bit 10) */
-static void rds_reset(void)
+static void rds_text_clear(void)
 {
     for (uint32_t i = 0; i < 9u; i++)
         rds_ps[i] = 0;
-    for (uint32_t i = 0; i < 8u; i++) {
+    for (uint32_t i = 0; i < 8u; i++)
         rds_ps_a[i] = 0;
-        rds_ps_b[i] = (char)0xFF;                /* differs from ps_a until a segment is seen twice */
-    }
     for (uint32_t i = 0; i < 65u; i++)
         rds_rt[i] = 0;
-    rds_have = rds_ps_ok = 0;
-    rds_saw_zero = 1;
+    for (uint32_t i = 0; i < 64u; i++)
+        rds_rt_n[i] = 0;
+    rds_ps_ok = rds_ps_got = rds_ps_wait = 0;
     rds_rt_ab = 0xFFu;
     rds_rt_len = 0;
-    rds_ps_dirty = rds_rt_dirty = rds_st_dirty = 1;
-    rds_scroll = rds_scroll_t = rds_miss = 0;
+    rds_rt_nend = 0xFFu;
+    rds_rt_wait = 0;
+    rds_rt_2b = 1;
+    rds_scroll = rds_scroll_t = 0;
     rds_pty = rds_pty_ok = 0;
+    rds_ps_dirty = rds_rt_dirty = 1;
+}
+static void rds_reset(void)
+{
+    rds_text_clear();
+    rds_have = 0;
+    rds_saw_zero = 1;
+    rds_ra = rds_rb = rds_rc = rds_rd = 0;
+    rds_pi = rds_pi_c = 0;
+    rds_pi_n = rds_pi_ok = 0;
+    rds_miss = 0;
+    rds_st_dirty = 1;
     rds_st = 0;
 }
-/* RDS basic character set (G0), codes 0x80-0xFF: accented letters show without their accent, and
-   symbols the font cannot show are spaces. */
+/* RDS basic character set G0 (IEC 62106-4:2018 Table 4), codes 0x80-0xFF: accented and special
+   Latin letters fold to their base ASCII letter. Symbols the font cannot show are spaces; the
+   ones with a plain ASCII form use it (superscript 1-3, +/-/+/, micro/u, inverted ?/?, degree/o). */
 static const char rds_ext[] =
     "aaeeiioouuNCSs!I" "aaeeiioouuncsgii"
-    "aa  Geno   $    " "o123+Inuu?/     "
+    "aa  Genop  $    " "o123+Inuu?/o    "
     "AAEEIIOOUURCSZDL" "AAEEIIOOUUrcszdl"
-    "AAAOwYOOTNRCSZTd" "aaaowyootnrcszt ";
+    "AAAOyYOOTNRCSZTd" "aaaowyootnrcszt ";
 static uint8_t rds_char(uint32_t c)
 {
-    if (c == 0x5Eu)
+    if (c == 0x5Eu || c == 0x7Eu)
         return '-';
+    if (c == 0x24u)
+        return ' ';                                /* G0 0x24 is the generic currency sign */
     if (c >= 0x20u && c <= 0x7Au && c != 0x60u)
         return (uint8_t)c;
     if (c >= 0x80u)
@@ -809,49 +836,96 @@ static uint8_t rds_char(uint32_t c)
 }
 static void rds_stale(void)                        /* no valid group for about 10 s: drop the old text */
 {
-    if ((rds_ps_ok || rds_rt_len || rds_pty_ok) && ++rds_miss >= 800u) {
+    if ((rds_ps_ok || rds_rt_len || rds_pty_ok) && ++rds_miss >= 600u) {
         rds_miss = 0;
-        rds_ps_ok = 0;
-        rds_ps[0] = 0;
-        rds_rt_len = 0;
-        rds_rt[0] = 0;
-        rds_rt_ab = 0xFFu;
-        rds_pty = rds_pty_ok = 0;
-        rds_ps_dirty = rds_rt_dirty = 1;
+        rds_text_clear();
     }
 }
-static void rds_ps_pair(uint32_t idx, uint32_t c0, uint32_t c1)
+static void rds_ps_pair(uint32_t seg, uint32_t c0, uint32_t c1)
 {
-    uint8_t a0 = rds_char(c0), a1 = rds_char(c1);
-    if (rds_ps_a[idx] == (char)a0 && rds_ps_a[idx + 1u] == (char)a1) {
-        rds_ps_b[idx] = (char)a0;
-        rds_ps_b[idx + 1u] = (char)a1;
-    } else {
-        rds_ps_a[idx] = (char)a0;
-        rds_ps_a[idx + 1u] = (char)a1;
+    uint32_t at = seg * 2u;
+    char p0 = (char)rds_char(c0), p1 = (char)rds_char(c1);
+    if (rds_ps_a[at] != p0 || rds_ps_a[at + 1u] != p1) {
+        rds_ps_a[at] = p0;
+        rds_ps_a[at + 1u] = p1;
+        if (rds_ps_wait) {                         /* a changed pair restarts the check */
+            rds_ps_got = (uint8_t)(1u << seg);
+            rds_ps_wait = 0;
+            return;
+        }
+    }
+    rds_ps_got |= (uint8_t)(1u << seg);
+    if (rds_ps_got != 0x0Fu)
+        return;
+    rds_ps_got = 0;
+    if (!rds_ps_wait) {                            /* first full pass without a change */
+        rds_ps_wait = 1;
         return;
     }
-    uint32_t same = 1, vis = 0;
+    uint32_t chg = !rds_ps_ok, vis = 0;            /* second matching pass: show the name */
     for (uint32_t i = 0; i < 8u; i++) {
-        if (rds_ps_a[i] != rds_ps_b[i])
-            same = 0;
+        if (rds_ps[i] != rds_ps_a[i])
+            chg = 1;
+        rds_ps[i] = rds_ps_a[i];
         if (rds_ps_a[i] != ' ')
             vis = 1;
     }
-    if (same && vis) {
-        uint32_t chg = !rds_ps_ok;
-        for (uint32_t i = 0; i < 8u; i++) {
-            if (rds_ps[i] != rds_ps_a[i])
-                chg = 1;
-            rds_ps[i] = rds_ps_a[i];
-        }
-        rds_ps[8] = 0;
+    rds_ps[8] = 0;
+    if (vis) {
         rds_ps_ok = 1;
         if (chg)
             rds_ps_dirty = 1;
-    } else if (same && rds_ps_ok) {
+    } else if (rds_ps_ok) {
         rds_ps_ok = 0;
         rds_ps_dirty = 1;
+    }
+}
+static void rds_rt_put(uint32_t c, uint32_t at)
+{
+    uint8_t v = c == 0x0Du ? 0u : rds_char(c);     /* CR ends the text; LF and others become spaces */
+    if (rds_rt_nend != 0xFFu && at > rds_rt_nend)
+        return;                                    /* positions past the CR are not part of the text */
+    if (rds_rt_wait && (rds_rt_n[at] & 0x7Fu) != v) {
+        for (uint32_t i = 0; i < 64u; i++)         /* a changed character restarts the check */
+            rds_rt_n[i] &= 0x7Fu;
+        rds_rt_nend = 0xFFu;
+        rds_rt_wait = 0;
+    }
+    rds_rt_n[at] = (uint8_t)(0x80u | v);
+    if (!v && at < rds_rt_nend)
+        rds_rt_nend = (uint8_t)at;
+}
+static void rds_rt_done(void)
+{
+    /* Every place up to the CR (or 32 for 2B, 64 for 2A) must be in for two matching passes. */
+    uint32_t t = rds_rt_nend != 0xFFu ? rds_rt_nend : rds_rt_2b ? 32u : 64u, ok = 1;
+    for (uint32_t i = 0; i < t; i++)
+        if (!(rds_rt_n[i] & 0x80u)) {
+            ok = 0;
+            break;
+        }
+    if (!ok)
+        return;
+    for (uint32_t i = 0; i < 64u; i++)
+        rds_rt_n[i] &= 0x7Fu;                      /* drop the marks, keep the candidate text */
+    if (!rds_rt_wait) {                            /* first complete pass */
+        rds_rt_wait = 1;
+        return;
+    }
+    uint32_t len = t;
+    while (len && rds_rt_n[len - 1u] == ' ')
+        len--;
+    uint32_t chg = len != rds_rt_len;
+    for (uint32_t i = 0; i < len && !chg; i++)
+        if ((uint8_t)rds_rt[i] != rds_rt_n[i])
+            chg = 1;
+    if (chg) {
+        for (uint32_t i = 0; i < len; i++)
+            rds_rt[i] = (char)rds_rt_n[i];
+        rds_rt[len] = 0;
+        rds_rt_len = (uint8_t)len;
+        rds_rt_dirty = 1;
+        rds_scroll = rds_scroll_t = 0;
     }
 }
 static void rds_poll(void)
@@ -869,6 +943,11 @@ static void rds_poll(void)
     }
     uint32_t sb = fm_read(0x0Bu);
     uint32_t a = fm_read(0x0Cu), b = fm_read(0x0Du), c = fm_read(0x0Eu), d = fm_read(0x0Fu);
+    if (fm_read(0x0Cu) != a || fm_read(0x0Du) != b || fm_read(0x0Eu) != c || fm_read(0x0Fu) != d ||
+        fm_read(0x0Bu) != sb) {
+        rds_stale();                               /* the group changed while it was read */
+        return;
+    }
     uint32_t fresh = !rds_have || rds_saw_zero || a != rds_ra || b != rds_rb || c != rds_rc || d != rds_rd;
     rds_ra = (uint16_t)a;
     rds_rb = (uint16_t)b;
@@ -876,7 +955,39 @@ static void rds_poll(void)
     rds_rd = (uint16_t)d;
     rds_have = 1;
     rds_saw_zero = 0;
-    if (!fresh || (sb & 0x10u) || ((sb >> 2) & 3u) == 3u || (sb & 3u) == 3u) {
+    if (!fresh || (sb & 0x10u) || ((sb >> 2) & 3u) == 3u || (sb & 3u)) {
+        rds_stale();
+        return;
+    }
+    /* The programme identifier (block A) locks the text to one station: 3 equal ones after a
+       tune; a different one must come 12 times in a row (about 1 s) before the station changes. */
+    if (rds_pi_ok && a == rds_pi) {
+        rds_pi_n = 0;
+    } else {
+        if (rds_pi_c == a)
+            rds_pi_n++;
+        else {
+            rds_pi_c = (uint16_t)a;
+            rds_pi_n = 1;
+        }
+        if (!rds_pi_ok) {
+            if (rds_pi_n < 3u) {
+                rds_stale();
+                return;
+            }
+            rds_pi_ok = 1;
+        } else if (rds_pi_n >= 12u) {
+            rds_text_clear();
+        } else {
+            rds_stale();
+            return;
+        }
+        rds_pi = (uint16_t)a;
+        rds_pi_c = (uint16_t)a;
+        rds_pi_n = 0;
+    }
+    uint32_t type = (b >> 12) & 0xFu, ver = (b >> 11) & 1u;
+    if (ver && c != a) {                           /* version B repeats the PI in block C */
         rds_stale();
         return;
     }
@@ -887,21 +998,21 @@ static void rds_poll(void)
         rds_pty_ok = 1;
         rds_ps_dirty = 1;
     }
-    uint32_t type = (b >> 12) & 0xFu;
     if (type == 0u) {
-        rds_ps_pair((b & 3u) * 2u, d >> 8, d & 0xFFu);
+        rds_ps_pair(b & 3u, d >> 8, d & 0xFFu);
     } else if (type == 2u) {
-        uint32_t ver = (b >> 11) & 1u, ab = (b >> 4) & 1u;
-        uint32_t idx = (b & 0xFu) * (ver ? 2u : 4u);
+        uint32_t ab = (b >> 4) & 1u, idx = (b & 0xFu) * (ver ? 2u : 4u);
         if (ab != rds_rt_ab) {
-            for (uint32_t i = 0; i < 65u; i++)
-                rds_rt[i] = 0;
+            for (uint32_t i = 0; i < 64u; i++)
+                rds_rt_n[i] = 0;
+            rds_rt_nend = 0xFFu;
+            rds_rt_wait = 0;
+            rds_rt_2b = 1;
             rds_rt_ab = (uint8_t)ab;
-            rds_rt_len = 0;
-            rds_rt_dirty = 1;
-            rds_scroll = rds_scroll_t = 0;
         }
-        uint32_t n = ver ? 2u : 4u, chg = 0;
+        if (!ver)
+            rds_rt_2b = 0;
+        uint32_t n = ver ? 2u : 4u;
         for (uint32_t k = 0; k < n; k++) {
             uint32_t ch;
             if (ver)
@@ -909,24 +1020,10 @@ static void rds_poll(void)
             else
                 ch = k == 0u ? c >> 8 : k == 1u ? c & 0xFFu : k == 2u ? d >> 8 : d & 0xFFu;
             uint32_t at = idx + k;
-            if (at >= 64u)
-                continue;
-            uint8_t v = ch == 0x0Du ? 0u : rds_char(ch);   /* CR ends the text; LF and others become spaces */
-            if (rds_rt[at] != (char)v) {
-                rds_rt[at] = (char)v;
-                chg = 1;
-            }
+            if (at < 64u)
+                rds_rt_put(ch, at);
         }
-        if (chg) {
-            uint32_t len = 0;
-            while (len < 64u && rds_rt[len])
-                len++;
-            while (len && rds_rt[len - 1u] == ' ')
-                len--;
-            rds_rt_len = (uint8_t)len;
-            rds_rt_dirty = 1;
-            rds_scroll = rds_scroll_t = 0;
-        }
+        rds_rt_done();
     }
 }
 
@@ -1699,6 +1796,9 @@ static void fm_tune(void)
 {
     rds_reset();
     fm_retune();
+    uint32_t q = fmw_open ? 1u : 0u;               /* fresh RDS decoder: no old group or bad lock */
+    fm_write(0x02, fm_reg2(q) & ~0x0008u);
+    fm_write(0x02, fm_reg2(q));
 }
 
 /* 10.4scan: the top knob in FM radio. Saved stations are stepped in preset (list) order, wrapping at
@@ -2617,12 +2717,8 @@ static void rds_draw_ps(void)                      /* 10.4scan: RDS station name
     uint32_t ink = fmw_open ? C_DIM : C_TEXT;      /* FM watch: the last RDS lines stay, dimmed */
     if (n)
         text(&F_MED, 18u, y, out, ink, C_TILE);
-    if (p[0]) {
-        if (n)
-            text(&F_S8, (vfo1 ? 228u : 222u) - slen(p) * 8u, y + 3u, p, C_DIM, C_TILE);
-        else
-            text(&F_MED, 18u, y, p, ink, C_TILE);
-    }
+    if (p[0])                                     /* programme type never takes the station-name place */
+        text(&F_S8, (vfo1 ? 228u : 222u) - slen(p) * 8u, y + 3u, p, C_DIM, C_TILE);
 }
 
 static void draw_info(void)
@@ -2953,7 +3049,7 @@ static void rds_step(void)
     static uint8_t n;
     if (mode != M_FM)
         return;
-    if (++n >= 5u) {
+    if (++n >= 8u) {                               /* about every 15 ms: the poll reads the blocks twice */
         n = 0;
         if (!fmw_open && (!fms_dir || fms_hold))
             rds_poll();
