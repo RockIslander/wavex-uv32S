@@ -17,7 +17,7 @@ Flash it from your browser. No software to install. The factory loader is never 
 [![Discord](https://img.shields.io/badge/Discord-join%20the%20chat-5865F2?logo=discord&logoColor=white)](https://wavexradio.com/discord)
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-buy%20us%20a%20coffee-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/wavexradio)
 
-**[🌐 wavexradio.com](https://wavexradio.com)** · **[⚡ Flash it now](https://uv32-wavex.github.io/wavex-uv32/)** · **[🛠 Build your radio](https://wavexradio.com/build)** · **[🔌 WaveX CPS](https://wavexradio.com/uv32/cps/)** · **[📻 Use CHIRP](https://wavexradio.com/uv32/cps/#Chirp)** · **[🔵 Bluetooth Link app](https://uv32-wavex.github.io/wavex-uv32/link.html)** · **[📘 User guide](docs/GUIDE.md)** · **[📖 Features](docs/FEATURES.md)** · **[🛠 Hardware notes](docs/HARDWARE.md)** · **[📺 YouTube](https://www.youtube.com/@WaveX-Radio)**
+**[🌐 wavexradio.com](https://wavexradio.com)** · **[⚡ Flash it now (wave-s32)](https://rockislander.github.io/wavex-uv32S/wave-s32/)** · **[🛠 Build your radio](https://wavexradio.com/build)** · **[🔌 WaveX CPS](https://wavexradio.com/uv32/cps/)** · **[📻 Use CHIRP](https://wavexradio.com/uv32/cps/#Chirp)** · **[🔵 Bluetooth Link app](https://uv32-wavex.github.io/wavex-uv32/link.html)** · **[📘 User guide](docs/GUIDE.md)** · **[📖 Features](docs/FEATURES.md)** · **[🛠 Hardware notes](docs/HARDWARE.md)** · **[📺 YouTube](https://www.youtube.com/@WaveX-Radio)**
 
 **[▶ Watch the 2-minute video tour](https://www.youtube.com/watch?v=F-BQIUgBTlg)** · **[🎮 Try it in your browser](https://wavexradio.com/try)** · **[🩺 Radio check](https://wavexradio.com/check)** · **[💬 Discord](https://wavexradio.com/discord)** · **[☕ Support](https://ko-fi.com/wavexradio)**
 
@@ -71,7 +71,7 @@ Full list: **[docs/FEATURES.md](docs/FEATURES.md)**
 You need: a UV-32, its USB programming cable (Kenwood-style two-pin, CH340), and **Chrome or Edge on a computer** (they support Web Serial).
 
 1. Close CHIRP if it's open, plug in the cable and turn the radio on.
-2. Open **[the flasher](https://uv32-wavex.github.io/wavex-uv32/)** (or download `index.html` and open it from disk).
+2. Open **[the wave-s32 flasher](https://rockislander.github.io/wavex-uv32S/wave-s32/)** (or download the branch's `index.html` and open it from disk).
 3. Tick the box under the warning (there is no way back to the original firmware), click **Start** and pick the port named **USB-SERIAL CH340**. The page puts the radio in update mode by itself; no buttons to hold. It takes about 15 seconds.
 4. When the radio shows a frequency, click **Done** and unplug the cable (the speaker stays silent while the cable is in).
 
