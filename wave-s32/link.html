@@ -1,0 +1,1206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
+<title>UV-32 Link</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%230a84ff'/%3E%3Cpath d='M32 14l11 10-11 10 11 10-11 10V14z' fill='none' stroke='white' stroke-width='5' stroke-linejoin='round'/%3E%3Cpath d='M20 25l12 9M20 43l12-9' stroke='white' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E">
+<style>
+:root {
+  --bg: #000; --card: #1c1c1e; --card2: #2c2c2e; --card3: #3a3a3c; --line: #38383a;
+  --text: #fff; --dim: #8e8e93; --dim2: #636366;
+  --blue: #0a84ff; --green: #30d158; --orange: #ff9f0a; --red: #ff453a; --yellow: #ffd60a; --purple: #bf5af2; --teal: #64d2ff;
+  --r: 18px;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; }
+body {
+  background: radial-gradient(1100px 520px at 12% -12%, #0d2346 0%, rgba(0,0,0,0) 62%), radial-gradient(900px 500px at 100% 0%, #1d1238 0%, rgba(0,0,0,0) 55%), #000;
+  color: var(--text); font: 14px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  display: flex; flex-direction: column; overflow: hidden; -webkit-font-smoothing: antialiased; user-select: none;
+}
+button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
+input { font: inherit; color: inherit; user-select: text; }
+.hide { display: none !important; }
+
+/* ---- top bar ---- */
+header { flex: none; height: 64px; display: flex; align-items: center; gap: 12px; padding: 0 20px; border-bottom: 1px solid rgba(255,255,255,.06); background: rgba(12,12,14,.6); backdrop-filter: blur(24px); }
+.brand { display: flex; align-items: center; gap: 11px; }
+.logo { width: 38px; height: 38px; border-radius: 11px; background: linear-gradient(150deg, #2a9dff, #0a6cff 55%, #5e5ce6); display: grid; place-items: center; box-shadow: 0 6px 18px rgba(10,132,255,.35); }
+.brand b { display: block; font-size: 16px; letter-spacing: -.2px; }
+.brand span { display: block; font-size: 11.5px; color: var(--dim); }
+.grow { flex: 1; }
+.pill { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 12px; border-radius: 15px; background: var(--card); color: var(--dim); font-size: 12.5px; white-space: nowrap; text-decoration: none; }
+.pill svg { flex: none; }
+a.pill.fix { color: var(--text); cursor: pointer; }
+a.pill.fix:hover { background: var(--card2); }
+.conn i { width: 8px; height: 8px; border-radius: 50%; background: var(--dim2); }
+.conn.ok { color: var(--text); } .conn.ok i { background: var(--green); box-shadow: 0 0 0 4px rgba(48,209,88,.18); }
+.conn.wait i { background: var(--orange); animation: pulse 1.1s infinite; }
+.conn.bad { color: #ffb4ae; } .conn.bad i { background: var(--red); animation: pulse 1.1s infinite; }
+@keyframes pulse { 50% { opacity: .25; } }
+.btn { height: 32px; padding: 0 15px; border-radius: 16px; background: var(--card2); font-weight: 600; font-size: 13px; transition: background .15s, transform .08s; }
+.btn:hover { background: var(--card3); }
+.btn:active { transform: scale(.97); }
+.btn.primary { background: var(--blue); color: #fff; }
+.btn.primary:hover { background: #2a94ff; }
+.btn:disabled { opacity: .4; cursor: default; }
+.btn.small { height: 28px; padding: 0 12px; font-size: 12px; }
+.link { color: var(--blue); font-size: 12.5px; }
+.link:hover { text-decoration: underline; }
+.batt { width: 25px; height: 12px; border: 1.5px solid currentColor; border-radius: 3.5px; position: relative; padding: 1.5px; opacity: .9; }
+.batt::after { content: ''; position: absolute; right: -4px; top: 3px; width: 2px; height: 4px; border-radius: 0 1px 1px 0; background: currentColor; }
+.batt b { display: block; height: 100%; border-radius: 1.5px; background: var(--green); width: 0; transition: width .4s; }
+
+/* ---- layout ---- */
+main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(380px, 1.15fr) minmax(320px, 1fr) minmax(310px, .92fr); gap: 16px; padding: 16px; }
+.card { background: rgba(28,28,30,.92); border: 1px solid rgba(255,255,255,.05); border-radius: var(--r); padding: 18px; min-height: 0; display: flex; flex-direction: column; box-shadow: 0 10px 40px rgba(0,0,0,.35); }
+.cardhead { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+.cardhead h2 { font-size: 17px; letter-spacing: -.2px; }
+.cardhead small { display: block; color: var(--dim); font-size: 12px; }
+@media (max-width: 1180px) { main { grid-template-columns: 1fr 1fr; overflow-y: auto; } .ctl { grid-column: 1 / -1; min-height: 520px; } }
+.tabbar { display: none; }
+@media (max-width: 760px) {
+  body { padding-top: env(safe-area-inset-top); }
+  header { height: 54px; padding: 0 12px; gap: 8px; }
+  .logo { width: 32px; height: 32px; border-radius: 9px; }
+  .brand b { font-size: 15px; }
+  .brand span { max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  header .pill.opt { display: none; }
+  .conn { min-width: 0; max-width: 34vw; padding: 0 10px; }
+  .conn span { overflow: hidden; text-overflow: ellipsis; }
+  #helpbtn { display: none; }
+  main { display: block; overflow-y: auto; padding: 10px 10px calc(72px + env(safe-area-inset-bottom)); -webkit-overflow-scrolling: touch; }
+  .card { display: none; min-height: 100%; }
+  body[data-pane=radio] .radio, body[data-pane=msgs] .msgs, body[data-pane=ctl] .ctl { display: flex; }
+  .msgs, .ctl { height: 100%; }
+  .freq { font-size: 50px; }
+  .chname { font-size: 24px; }
+  #gauge { height: 210px; }
+  input, .tune input, .composer input { font-size: 16px; }
+  .tabbar { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; height: calc(58px + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom); background: rgba(22,22,24,.94); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); border-top: 1px solid rgba(255,255,255,.08); }
+  .tabbar button { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 10.5px; font-weight: 600; color: #8e8e93; position: relative; }
+  .tabbar button.on { color: var(--blue); }
+  .tabbar button.dot::after { content: ''; position: absolute; top: 8px; left: calc(50% + 9px); width: 9px; height: 9px; border-radius: 5px; background: var(--red); }
+  #toast { bottom: calc(76px + env(safe-area-inset-bottom)); }
+}
+
+/* ---- radio card ---- */
+.radio { gap: 6px; overflow-y: auto; }
+.tags { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; min-height: 26px; }
+.tag { height: 24px; padding: 0 10px; border-radius: 12px; background: var(--card2); color: var(--dim); font-size: 12px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; }
+.tag.rx { background: rgba(48,209,88,.16); color: var(--green); }
+.tag.tx { background: rgba(255,69,58,.2); color: var(--red); }
+.tag.rx::before, .tag.tx::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.tag.blue { background: rgba(10,132,255,.18); color: #5eb0ff; }
+.tag.orange { background: rgba(255,159,10,.17); color: var(--orange); }
+.chname { font-size: 26px; font-weight: 700; letter-spacing: -.4px; margin-top: 8px; min-height: 34px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.freqrow { display: flex; align-items: baseline; gap: 10px; }
+.freq { font-size: 58px; font-weight: 300; letter-spacing: -1.5px; font-variant-numeric: tabular-nums; line-height: 1.05; }
+.unit { color: var(--dim); font-size: 18px; font-weight: 500; }
+.iconbtn { width: 34px; height: 34px; border-radius: 17px; display: grid; place-items: center; color: var(--dim); transition: background .15s, color .15s; flex: none; }
+.iconbtn:hover { background: var(--card2); color: var(--text); }
+.iconbtn.on { color: var(--yellow); }
+body:not(.live) .radio .live-dim { opacity: .35; }
+.gaugebox { position: relative; margin-top: 4px; }
+#gauge { display: block; width: 100%; height: 236px; }
+.meterline { display: flex; align-items: baseline; gap: 14px; justify-content: center; margin-top: -2px; }
+.meterline b { font-size: 26px; font-weight: 700; letter-spacing: -.3px; font-variant-numeric: tabular-nums; min-width: 92px; text-align: right; }
+.meterline span { color: var(--dim); font-variant-numeric: tabular-nums; }
+#spark { display: block; width: 100%; height: 46px; margin-top: 8px; border-radius: 10px; background: rgba(255,255,255,.025); }
+.sparkcap { display: flex; justify-content: space-between; color: var(--dim2); font-size: 11px; margin-top: 3px; }
+.tune { display: flex; gap: 8px; margin-top: 12px; }
+.tune input { flex: 1; min-width: 0; height: 40px; border-radius: 12px; border: 1px solid transparent; background: var(--card2); padding: 0 14px; font-size: 15px; outline: none; font-variant-numeric: tabular-nums; }
+.tune input:focus { border-color: var(--blue); }
+.tune .btn { height: 40px; border-radius: 12px; }
+.step { width: 40px; height: 40px; border-radius: 12px; background: var(--card2); display: grid; place-items: center; }
+.step:hover { background: var(--card3); }
+.chips { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 10px; }
+.chip { position: relative; height: 30px; padding: 0 12px; border-radius: 15px; background: var(--card2); font-size: 12.5px; display: inline-flex; align-items: center; gap: 6px; }
+.chip:hover { background: var(--card3); }
+.chip em { font-style: normal; color: var(--dim); font-variant-numeric: tabular-nums; }
+.chip .x { display: none; position: absolute; top: -6px; right: -6px; width: 18px; height: 18px; border-radius: 9px; background: var(--card3); color: var(--text); font-size: 11px; line-height: 18px; text-align: center; }
+.chip:hover .x { display: block; }
+.chip.active { background: rgba(10,132,255,.22); color: #8cc6ff; }
+
+/* ---- messages ---- */
+.msgs { padding: 0; overflow: hidden; }
+.msgs .cardhead { padding: 16px 18px 12px; margin: 0; border-bottom: 1px solid rgba(255,255,255,.06); }
+.avatar { width: 38px; height: 38px; border-radius: 19px; background: linear-gradient(160deg, #9aa0a6, #5f6368); display: grid; place-items: center; font-weight: 700; font-size: 14px; flex: none; }
+.chat { flex: 1; overflow-y: auto; padding: 14px 16px; display: flex; flex-direction: column; gap: 3px; user-select: text; }
+.empty { margin: auto; text-align: center; color: var(--dim); max-width: 260px; font-size: 13px; }
+.empty big { display: block; font-size: 40px; margin-bottom: 6px; opacity: .6; }
+.when { text-align: center; color: var(--dim); font-size: 11.5px; margin: 12px 0 6px; font-weight: 500; }
+.row { display: flex; }
+.row.out { justify-content: flex-end; }
+.bubble { max-width: 76%; padding: 8px 13px; border-radius: 19px; font-size: 14.5px; line-height: 1.35; word-wrap: break-word; white-space: pre-wrap; }
+.in .bubble { background: #3a3a3c; border-bottom-left-radius: 6px; }
+.out .bubble { background: var(--blue); border-bottom-right-radius: 6px; }
+.out.failed .bubble { background: #34343a; color: #c7c7cc; }
+.cap { text-align: right; color: var(--dim); font-size: 11px; margin: 2px 4px 6px; }
+.cap.bad { color: var(--red); }
+.composer { display: flex; align-items: center; gap: 8px; padding: 10px 12px 12px; border-top: 1px solid rgba(255,255,255,.06); }
+.composer .field { flex: 1; display: flex; align-items: center; height: 38px; border-radius: 19px; border: 1px solid var(--card3); padding: 0 6px 0 15px; }
+.composer input { flex: 1; min-width: 0; background: none; border: 0; outline: none; font-size: 14.5px; }
+.composer .field:focus-within { border-color: #4a4a4e; }
+#cnt { color: var(--dim2); font-size: 11px; margin: 0 6px; font-variant-numeric: tabular-nums; }
+.sendbtn { width: 30px; height: 30px; border-radius: 15px; background: var(--blue); display: grid; place-items: center; transition: opacity .15s, transform .08s; }
+.sendbtn:disabled { opacity: .3; cursor: default; }
+.sendbtn:active:not(:disabled) { transform: scale(.92); }
+
+/* ---- control card ---- */
+.ctl { padding: 14px; }
+.seg { flex: none; display: flex; background: var(--card2); border-radius: 10px; padding: 3px; margin-bottom: 14px; }
+.seg button { flex: 1; height: 30px; border-radius: 8px; font-size: 13px; font-weight: 600; color: var(--dim); transition: background .15s, color .15s; }
+.seg button.on { background: #636366; color: #fff; box-shadow: 0 2px 6px rgba(0,0,0,.3); }
+.tab { display: none; flex: 1; min-height: 0; flex-direction: column; }
+.tab.on { display: flex; }
+.pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; }
+.key { height: 52px; border-radius: 14px; background: linear-gradient(180deg, #333336, #2a2a2d); box-shadow: inset 0 1px 0 rgba(255,255,255,.07), 0 2px 0 #111; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 20px; font-weight: 600; transition: transform .06s, background .1s; }
+.key small { font-size: 9.5px; font-weight: 600; color: #8f8f96; letter-spacing: .6px; margin-top: 1px; }
+.key:hover { background: linear-gradient(180deg, #3b3b3f, #313134); }
+.key:active, .key.hit { transform: translateY(1px) scale(.97); background: #48484d; box-shadow: inset 0 1px 0 rgba(255,255,255,.04); }
+.key.ok { color: #fff; } .key.ok small { color: var(--blue); }
+.key.back { color: var(--green); } .key.back small { color: var(--green); }
+.key.nav { font-size: 17px; }
+.key.side { font-size: 16px; }
+.padgap { height: 12px; }
+.screen { display: flex; align-items: center; justify-content: space-between; background: var(--card2); border-radius: 12px; padding: 10px 13px; margin-bottom: 12px; }
+.screen span { color: var(--dim); font-size: 12px; }
+.screen b { font-size: 13.5px; }
+.hints { color: var(--dim2); font-size: 11.5px; text-align: center; margin-top: 12px; line-height: 1.7; }
+kbd { display: inline-block; min-width: 18px; padding: 0 5px; border-radius: 5px; background: var(--card2); color: var(--dim); font: 600 11px/18px inherit; text-align: center; border-bottom: 1px solid #111; }
+.search { display: flex; gap: 8px; margin-bottom: 10px; }
+.search input { flex: 1; min-width: 0; height: 34px; border-radius: 10px; border: 0; background: var(--card2); padding: 0 12px; outline: none; }
+.list { flex: 1; overflow-y: auto; border-radius: 12px; background: rgba(255,255,255,.02); }
+.ch { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-bottom: 1px solid rgba(255,255,255,.05); cursor: pointer; }
+.ch:hover { background: rgba(255,255,255,.04); }
+.ch.active { background: rgba(10,132,255,.16); }
+.ch .n { width: 30px; color: var(--dim2); font-variant-numeric: tabular-nums; font-size: 12px; }
+.ch .nm { flex: 1; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ch .f { color: var(--dim); font-variant-numeric: tabular-nums; font-size: 13px; }
+.ch .ro { font-size: 10px; font-weight: 700; color: var(--orange); background: rgba(255,159,10,.14); padding: 2px 6px; border-radius: 6px; }
+.note { color: var(--dim); font-size: 12.5px; text-align: center; padding: 24px 14px; }
+.log { flex: 1; overflow-y: auto; background: #0b0b0c; border-radius: 12px; padding: 10px 12px; font: 11.5px/1.55 ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace; color: #c7c7cc; user-select: text; }
+.log .out { color: #7cc4ff; } .log .in { color: #b6f5c4; } .log .err { color: #ff8a80; } .log .sys { color: var(--dim); }
+.rawrow { display: flex; gap: 8px; margin-top: 10px; align-items: center; }
+.rawrow input { flex: 1; min-width: 0; height: 32px; border-radius: 9px; border: 0; background: var(--card2); padding: 0 11px; outline: none; font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; }
+.rawrow label { color: var(--dim); font-size: 12px; display: flex; gap: 5px; align-items: center; white-space: nowrap; }
+
+/* ---- firmware update ---- */
+.upd { display: flex; flex-direction: column; gap: 10px; }
+.updrow { display: flex; justify-content: space-between; align-items: center; background: var(--card2); border-radius: 12px; padding: 11px 13px; }
+.updrow span { color: var(--dim); font-size: 12.5px; }
+.updrow b { font-size: 13.5px; text-align: right; }
+.pick { display: flex; align-items: center; justify-content: center; height: 40px; border-radius: 12px; border: 1.5px dashed #4a4a4e; color: var(--text); font-weight: 600; font-size: 13px; cursor: pointer; }
+.pick:hover { border-color: var(--blue); color: #8cc6ff; }
+.note2 { color: var(--dim); font-size: 12px; line-height: 1.5; }
+.updbar { height: 10px; border-radius: 5px; background: var(--card2); overflow: hidden; margin-top: 4px; }
+.updbar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #30d158, #34c759); transition: width .4s; }
+.updstate { font-size: 13px; color: var(--text); min-height: 20px; }
+.updstate.bad { color: var(--red); }
+.btn.danger { background: var(--red); color: #fff; }
+
+/* ---- toast and dialog ---- */
+#toast { position: fixed; left: 50%; bottom: 26px; transform: translate(-50%, 20px); opacity: 0; pointer-events: none; background: rgba(44,44,46,.96); backdrop-filter: blur(20px); padding: 11px 18px; border-radius: 14px; font-size: 13.5px; box-shadow: 0 10px 30px rgba(0,0,0,.5); transition: opacity .2s, transform .2s; max-width: 80vw; }
+#toast.show { opacity: 1; transform: translate(-50%, 0); }
+#toast.bad { color: #ffb4ae; }
+.modal { position: fixed; inset: 0; background: rgba(0,0,0,.55); backdrop-filter: blur(6px); display: grid; place-items: center; z-index: 10; }
+.dialog { width: min(560px, 92vw); max-height: 86vh; overflow-y: auto; background: #1c1c1e; border-radius: 20px; padding: 22px; box-shadow: 0 30px 80px rgba(0,0,0,.6); }
+.dialog h3 { font-size: 18px; margin-bottom: 6px; }
+.dialog p { color: var(--dim); font-size: 13px; margin-bottom: 12px; }
+.dialog table { width: 100%; border-collapse: collapse; font-size: 12.5px; margin-top: 10px; }
+.dialog td, .dialog th { padding: 6px 4px; border-bottom: 1px solid var(--line); text-align: left; }
+.dialog th { color: var(--dim); font-weight: 600; }
+.dialog tr.new td { color: var(--green); font-weight: 600; }
+.dialog .acts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+::-webkit-scrollbar { width: 9px; height: 9px; }
+::-webkit-scrollbar-thumb { background: #3a3a3c; border-radius: 5px; border: 2px solid transparent; background-clip: content-box; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <div class="logo"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l5 4.5-5 4.5 5 4.5-5 4.5V3zM6.5 8l5.5 4M6.5 16l5.5-4"/></svg></div>
+    <div><b>UV-32 Link</b><span id="fw">Bluetooth remote for your radio</span></div>
+  </div>
+  <div id="conn" class="pill conn"><i></i><span id="conntext">Not connected</span></div>
+  <div class="grow"></div>
+  <a id="gpspill" class="pill opt" target="_blank" rel="noopener" title="Radio position">
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a7 7 0 00-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 00-7-7zm0 9.5A2.5 2.5 0 1112 6.5a2.5 2.5 0 010 5z"/></svg>
+    <span id="gpstext">GPS —</span></a>
+  <div class="pill opt" id="batpill" title="Radio battery"><span class="batt"><b id="battfill"></b></span><span id="battext">—</span></div>
+  <button id="connect" class="btn primary">Connect</button>
+  <button id="disconnect" class="btn hide">Disconnect</button>
+  <button id="helpbtn" class="iconbtn" title="Can't find the radio?"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9.5"/><path d="M9.3 9.2a2.8 2.8 0 015.4 1c0 1.9-2.7 2.4-2.7 4"/><circle cx="12" cy="17.4" r=".6" fill="currentColor"/></svg></button>
+</header>
+
+<main>
+  <!-- the radio -->
+  <section class="card radio">
+    <div class="tags">
+      <span id="modetag" class="tag">—</span>
+      <span id="rxtag" class="tag">Standby</span>
+      <span id="scantag" class="tag orange hide">Scanning</span>
+      <span id="dualtag" class="tag blue hide">Dual watch</span>
+      <span class="grow"></span>
+      <span id="sqltag" class="tag">SQL —</span>
+    </div>
+    <div class="chname live-dim" id="chname">Not connected</div>
+    <div class="freqrow live-dim">
+      <div class="freq" id="freq">—.————</div><span class="unit" id="unit">MHz</span>
+      <span class="grow"></span>
+      <button id="star" class="iconbtn" title="Save this frequency as a favourite"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.8l2.8 5.7 6.3.9-4.6 4.4 1.1 6.3L12 17.2l-5.6 2.9 1.1-6.3L2.9 9.4l6.3-.9z"/></svg></button>
+    </div>
+    <div class="gaugebox live-dim"><canvas id="gauge"></canvas></div>
+    <div class="meterline live-dim"><b id="sunits">S0</b><span id="dbm">— dBm</span><span id="peaktxt">peak —</span></div>
+    <canvas id="spark" class="live-dim"></canvas>
+    <div class="sparkcap"><span>last minute</span><span id="sparknow"></span></div>
+    <div class="tune">
+      <button class="step" data-key="down" title="Down (channel or step)"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M4 7h16l-8 11z"/></svg></button>
+      <input id="fin" placeholder="Frequency, e.g. 462.5625" inputmode="decimal" autocomplete="off">
+      <button id="go" class="btn primary">Tune</button>
+      <button class="step" data-key="up" title="Up (channel or step)"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M4 17h16l-8-11z"/></svg></button>
+    </div>
+    <div class="chips" id="favs"></div>
+  </section>
+
+  <!-- messages -->
+  <section class="card msgs">
+    <div class="cardhead">
+      <div class="avatar" id="avatar">UV</div>
+      <div><h2 id="msgtitle">Messages</h2><small id="msgsub">Radio texts on the frequency you are on</small></div>
+      <span class="grow"></span>
+      <button id="bell" class="iconbtn" title="Desktop alerts for new messages"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8.5a6 6 0 10-12 0c0 7-3 8.5-3 8.5h18s-3-1.5-3-8.5M13.7 20.5a2 2 0 01-3.4 0"/></svg></button>
+      <button id="clear" class="btn small">Clear</button>
+    </div>
+    <div class="chat" id="chat"></div>
+    <div class="composer">
+      <div class="field"><input id="msgin" maxlength="50" placeholder="Text message" autocomplete="off"><span id="cnt">0/50</span>
+        <button id="send" class="sendbtn" title="Send (Enter)" disabled><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5.5 11.5L12 5l6.5 6.5"/></svg></button></div>
+    </div>
+  </section>
+
+  <!-- remote, channels, console -->
+  <section class="card ctl">
+    <div class="seg" id="seg"><button data-tab="remote" class="on">Remote</button><button data-tab="chans">Channels</button><button data-tab="update">Update</button><button data-tab="console">Console</button></div>
+    <div class="tab on" id="tab-remote">
+      <div class="screen"><span>Radio screen</span><b id="scrname">—</b></div>
+      <div class="pad">
+        <button class="key ok" data-key="ok">≡<small>OK</small></button>
+        <button class="key nav" data-key="up">▲</button>
+        <button class="key back" data-key="back">⌂<small>BACK</small></button>
+        <button class="key side" data-key="p1">P1</button>
+        <button class="key nav" data-key="down">▼</button>
+        <button class="key side" data-key="p2">P2</button>
+      </div>
+      <div class="padgap"></div>
+      <div class="pad">
+        <button class="key" data-key="1">1</button><button class="key" data-key="2">2<small>ABC</small></button><button class="key" data-key="3">3<small>DEF</small></button>
+        <button class="key" data-key="4">4<small>GHI</small></button><button class="key" data-key="5">5<small>JKL</small></button><button class="key" data-key="6">6<small>MNO</small></button>
+        <button class="key" data-key="7">7<small>PQRS</small></button><button class="key" data-key="8">8<small>TUV</small></button><button class="key" data-key="9">9<small>WXYZ</small></button>
+        <button class="key" data-key="*">✱<small>A / B</small></button><button class="key" data-key="0">0</button><button class="key" data-key="#">#<small>SCAN</small></button>
+      </div>
+      <div class="hints"><kbd>↑</kbd> <kbd>↓</kbd> arrows &nbsp; <kbd>Enter</kbd> OK &nbsp; <kbd>Esc</kbd> back<br><kbd>0</kbd>–<kbd>9</kbd> <kbd>*</kbd> <kbd>#</kbd> keys &nbsp; <kbd>[</kbd> P1 &nbsp; <kbd>]</kbd> P2</div>
+    </div>
+    <div class="tab" id="tab-chans">
+      <div class="search"><input id="chq" placeholder="Search channels" autocomplete="off"><button id="chreload" class="btn small">Reload</button></div>
+      <div class="list" id="chlist"></div>
+    </div>
+    <div class="tab" id="tab-update">
+      <div class="upd">
+        <div class="updrow"><span>On the radio</span><b id="updradio">not connected</b></div>
+        <div class="updrow"><span>Update file</span><b id="updfile">none chosen</b></div>
+        <label class="pick" id="updpick">Choose firmware file…<input type="file" id="updinput" accept=".html,.htm,.bin" hidden></label>
+        <div class="note2">Pick the <b>uv32-fw.html</b> file you get for each new version (a .bin works too). The radio updates over Bluetooth in about 3 minutes: keep the PC near the radio, battery above 30%. If it gets cut off, the radio waits safely and you can finish with the cable.</div>
+        <div class="updbar"><i id="updfill"></i></div>
+        <div id="updstate" class="updstate"></div>
+        <button id="updgo" class="btn primary" disabled>Start update</button>
+      </div>
+    </div>
+    <div class="tab" id="tab-console">
+      <div class="log" id="log"></div>
+      <div class="rawrow"><input id="raw" placeholder="Command, e.g. S or K16" autocomplete="off"><button id="sendraw" class="btn small">Send</button>
+        <label><input type="checkbox" id="showst"> status</label></div>
+    </div>
+  </section>
+</main>
+
+<nav class="tabbar" id="tabbar">
+  <button data-pane="radio" class="on"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4.5 16a8 8 0 0115 0"/><path d="M12 16l4-6"/><circle cx="12" cy="16" r="1.4" fill="currentColor"/></svg>Radio</button>
+  <button data-pane="msgs"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/></svg>Messages</button>
+  <button data-pane="ctl"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="5" y="3" width="14" height="18" rx="3"/><path d="M9 8h0M12 8h0M15 8h0M9 12h0M12 12h0M15 12h0M9 16h0M12 16h0M15 16h0" stroke-width="2.6"/></svg>Controls</button>
+</nav>
+<div id="toast"></div>
+
+<div id="help" class="modal hide">
+  <div class="dialog">
+    <h3>Can't find the radio?</h3>
+    <p>On the radio: Settings → Bluetooth → set it On (Status says Searching). Then press <b>Connect</b> here and pick it. If the list shows many devices, this finds yours: scan once with the radio's Bluetooth <b>Off</b>, then again with it <b>On</b>. The new one is the radio.</p>
+    <div class="acts"><button class="btn" id="scan1">1 · Scan, radio Bluetooth Off</button><button class="btn" id="scan2">2 · Scan, radio Bluetooth On</button><button class="btn" id="anydev">Show every device</button><span class="grow"></span><button class="btn primary" id="helpclose">Done</button></div>
+    <p id="scanstate" style="margin-top:10px"></p>
+    <div id="scantable"></div>
+  </div>
+</div>
+
+<script>
+'use strict';
+// Serial-over-Bluetooth services the radio's module may use. Chrome only shows services named here.
+const SERVICES = [0xffe0, 0xfff0, 0xff00, 0xffb0, 0xffc0, 0xffd0, 0xffe5, 0xae00, 0xae30, 0xfee7, 0x18f0, 0xe0ff, 0x1910,
+  '6e400001-b5a3-f393-e0a9-e50e24dcca9e', '49535343-fe7d-4ae5-8fa9-9fafd205e455'];
+// The radio's key codes (firmware 6.0: "K<code>" presses that key)
+const KEY = { back: 0, ok: 1, '3': 4, '6': 5, '9': 6, '#': 7, '2': 8, '5': 9, '8': 10, '0': 11, '1': 12, '4': 13, '7': 14, '*': 15, up: 16, down: 17, p2: 18, p1: 19 };
+const SCREENS = ['Home', 'Settings', 'Spectrum', 'Apps', 'GPS', 'Range test', 'Waypoints', 'Messages', 'DTMF', 'Satellites', 'Offset', 'Repeaters', 'Hardware', 'Frequency counter', 'Clock', 'Tools', 'Heard log', 'Morse', 'Registers', 'Radio check', 'Channel menu', 'Brightness', 'S-meter offset', 'Diagnostics'];
+const $ = id => document.getElementById(id);
+const enc = new TextEncoder();
+const bytesOf = dv => String.fromCharCode.apply(null, new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength));   // one character per byte
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('uv32.' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('uv32.' + k, JSON.stringify(v)); } catch (e) {} }
+};
+
+let dev = null, rxc = null, txc = null, bufs = {}, queue = Promise.resolve();
+let notifs = [], writes = [], talking = false, heardHello = 0, probeI = 0, probeT = null, rawLogged = 0, probeStart = 0, warned = false, noise = [];
+let linked = false, byUser = false, retryT = null, trying = false, lastHeard = 0, lastStatus = 0;
+let st = null;                                   // the radio's latest status
+const ota = { img: null, ver: '', crc: 0, pages: 0, state: 'idle', gen: 0, t0: 0, armed: 0, last: -1, radioVer: '', waiting: null, fails: 0, refused: false };
+// The file an update started with (length, CRC32, version), kept until the radio reports it running: after a reload
+// the radio's updater still checks against that file, so resuming with any other one could never finish.
+function otaStarted() { const o = store.get('ota', null); return o && o.len && o.crc !== undefined ? o : null; }
+function otaWrongFile() {                         // the picked file is not the one the radio is waiting for
+  const o = otaStarted();
+  return o && ota.img && (o.len !== ota.img.length || o.crc !== ota.crc) ? o : null;
+}
+function otaRefuse(o) {
+  ota.state = 'idle';
+  updUI('That is not the file this update started with (' + (o.ver ? 'firmware ' + o.ver + ', ' : '') + o.len.toLocaleString() +
+        ' bytes). The radio can only finish with that one: choose it again.', true);
+}
+const OTA_PACE = 24;                             // ms per 20-byte piece: the chip passes 960 bytes a second to the radio
+const pend = [];                                 // commands waiting for OK / ERR
+let chans = [], chLoading = false, chT = null, chTried = false;
+let msgs = store.get('msgs', []);
+let favs = store.get('favs', [{ hz: 146520000, label: '2 m calling' }, { hz: 446000000, label: '70 cm calling' },
+                              { hz: 462562500, label: 'GMRS 1' }, { hz: 162550000, label: 'NOAA WX1' }]);
+let notifyOn = store.get('notify', false), unread = 0;
+const hist = [];                                 // signal level, twice a second, one minute
+let needle = 0, target = 0, peak = 0, peakT = 0;
+
+// ---------------------------------------------------------------- little helpers
+function log(s, cls) {
+  if (cls === 'st' && !$('showst').checked) return;
+  const l = $('log'), d = document.createElement('div');
+  d.className = cls || '';
+  d.textContent = new Date().toLocaleTimeString([], { hour12: false }) + '  ' + s;
+  const atEnd = l.scrollHeight - l.scrollTop - l.clientHeight < 40;
+  l.appendChild(d);
+  while (l.childNodes.length > 500) l.removeChild(l.firstChild);
+  if (atEnd) l.scrollTop = l.scrollHeight;
+}
+let toastT;
+function toast(msg, kind) {
+  const t = $('toast'); t.textContent = msg; t.className = 'show ' + (kind || '');
+  clearTimeout(toastT); toastT = setTimeout(() => { t.className = ''; }, 3400);
+}
+const mhz = hz => (hz / 1e6).toFixed(4);
+function parseFreq(s) {                          // "462.5625", "146.52", "462562500" -> Hz
+  s = String(s).trim().replace(/\s*mhz$/i, '').replace(',', '.');
+  if (!/^\d+(\.\d+)?$/.test(s)) return 0;
+  let v = parseFloat(s);
+  if (v < 1000) v = Math.round(v * 1e6); else if (v < 1e6) v = Math.round(v * 1e3);
+  return v >= 18e6 && v <= 999e6 ? Math.round(v) : 0;
+}
+function sText(v) {                              // radio level -> S units (S9 = level 134 = -73 dBm, 6 dB per S)
+  if (v < 38) return 'S0';
+  if (v < 134) return 'S' + Math.floor((v - 26) / 12);
+  const over = Math.round((v - 134) / 20) * 10;
+  return over ? 'S9+' + over : 'S9';
+}
+const dBm = v => Math.round(v / 2 - 140);
+
+// ---------------------------------------------------------------- connection
+function setConn(kind, text) {
+  $('conn').className = 'pill conn ' + kind;
+  $('conntext').textContent = text;
+  document.body.classList.toggle('live', kind === 'ok');
+}
+function refresh() {
+  const busy = linked || retryT;
+  $('connect').classList.toggle('hide', !!busy);
+  $('disconnect').classList.toggle('hide', !busy);
+  $('send').disabled = !linked || !$('msgin').value.trim();
+  $('go').disabled = !linked;
+  $('sendraw').disabled = !linked;
+  if (typeof updUI === 'function' && $('updgo')) updUI();
+}
+
+async function connect(all) {
+  if (!navigator.bluetooth) { toast('This browser has no Bluetooth: open this file in Chrome or Edge', 'bad'); return; }
+  const name = store.get('name', '');
+  try {
+    const d = await navigator.bluetooth.requestDevice(name && !all ? { filters: [{ name }], optionalServices: SERVICES }
+                                                                     : { acceptAllDevices: true, optionalServices: SERVICES });
+    useDevice(d);
+    await open();
+  } catch (e) {
+    if (e.name !== 'NotFoundError') { log('!! ' + e.message, 'err'); toast(e.message, 'bad'); }
+    else if (name && !all) toast('Radio not in the list? Use the ? button to see every device.');
+    if (!linked && !retryT) setConn('', 'Not connected');
+  }
+  refresh();
+}
+
+function useDevice(d) {
+  if (dev && dev !== d) { byUser = true; try { dev.gatt.disconnect(); } catch (e) {} }
+  dev = d; byUser = false;
+  if (!d._uv32) { d.addEventListener('gattserverdisconnected', lost); d._uv32 = true; }
+}
+
+const short = u => /^0000[0-9a-f]{4}-0000-1000-8000-00805f9b34fb$/.test(u) ? u.slice(4, 8) : u.slice(0, 8);
+const propsOf = p => ['read', 'write', 'writeWithoutResponse', 'notify', 'indicate'].filter(k => p[k]).join(',');
+const hexOf = dv => Array.from(new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength)).slice(0, 24).map(x => x.toString(16).padStart(2, '0')).join(' ');
+function rank(c) {                               // the usual serial "send" characteristics first, the one that worked last time before all
+  const u = c.uuid;
+  if (u === store.get('tx', '')) return 0;
+  const pref = ['6e400002', '0000ffe1', '0000fff2', '0000ae01', '49535343-8841', '0000ffe9', '0000fff1', '0000ffb1', '0000ffc1', '0000ffd1', '0000ae03', '0000fff3', '0000ffe2'];
+  const i = pref.findIndex(x => u.startsWith(x));
+  return i >= 0 ? 1 + i : u.startsWith('0000fec') ? 90 : 50;
+}
+
+async function open() {                          // connect, listen on every notify characteristic, then find the one the radio hears
+  setConn('wait', (retryT ? 'Reconnecting to ' : 'Connecting to ') + (dev.name || 'radio') + '…');
+  rxc = txc = null; notifs = []; writes = []; talking = false; heardHello = 0; rawLogged = 0; probeStart = 0; warned = false; clearTimeout(probeT);
+  const gatt = await dev.gatt.connect();
+  const svcs = await gatt.getPrimaryServices();
+  for (const s of svcs) {
+    let cs = [];
+    try { cs = await s.getCharacteristics(); } catch (e) { log('service ' + short(s.uuid) + ': ' + e.message, 'err'); continue; }
+    for (const c of cs) {
+      log('service ' + short(s.uuid) + '  char ' + short(c.uuid) + '  ' + propsOf(c.properties), 'sys');
+      if (c.properties.notify || c.properties.indicate) notifs.push(c);
+      if (c.properties.writeWithoutResponse || c.properties.write) writes.push(c);
+    }
+  }
+  if (!notifs.length || !writes.length) {
+    log('!! ' + (dev.name || 'device') + ' has no serial channel', 'err');
+    setConn('bad', 'That device is not the radio');
+    byUser = true; try { dev.gatt.disconnect(); } catch (e) {}
+    return;
+  }
+  writes.sort((a, b) => rank(a) - rank(b));
+  for (const c of notifs) {                      // the radio's lines come out of one of these
+    const key = c.uuid;
+    c.addEventListener('characteristicvaluechanged', ev => take(bytesOf(ev.target.value), key, ev.target.value));
+    try { await c.startNotifications(); } catch (e) { log('  could not listen on ' + short(c.uuid) + ': ' + e.message, 'err'); }
+  }
+  rxc = notifs[0];
+  linked = true; lastHeard = lastStatus = Date.now(); bufs = {}; pend.length = 0;
+  clearInterval(retryT); retryT = null;
+  store.set('name', dev.name || '');
+  setConn('ok', 'Connected · ' + (dev.name || 'UV-32'));
+  log('-- connected to ' + (dev.name || '(no name)') + ': listening on ' + notifs.length + ', ' + writes.length + ' ways to send', 'sys');
+  if (!st) $('chname').textContent = 'Talking to the radio…';
+  refresh();
+  if (ota.state === 'running') { log('-- update in progress: waiting for the radio to ask for the next page', 'sys'); updUI('Link back: carrying on…'); return; }
+  probeI = 0; probe();
+}
+
+function probe() {                               // keep saying "?" until the radio answers: firmware 6.1 tries serial speeds meanwhile
+  clearTimeout(probeT);
+  if (!linked || heardHello || ota.state === 'running') return;
+  const data = writes.filter(c => c.properties.notify || c.properties.indicate), list = data.length ? data : writes;
+  txc = list[probeI % list.length];
+  if (probeI < list.length) log('-- sending on ' + short(txc.uuid) + '; matching speed with the radio', 'sys');
+  probeI++;
+  if (!probeStart) probeStart = Date.now();
+  if (!st || !talking) $('chname').textContent = 'Matching speed with the radio…';
+  send('?', probeI > list.length);
+  if (!warned && Date.now() - probeStart > 30000) {
+    warned = true;
+    log('!! no answer after 30 s (the radio needs firmware 6.1 to match speeds)', 'err');
+    toast('Still no answer. The radio needs firmware 6.1, which finds the Bluetooth speed by itself.', 'bad');
+  }
+  probeT = setTimeout(probe, 350);
+}
+
+function locked() {                              // the radio answered: this is the way in
+  clearTimeout(probeT);
+  store.set('tx', txc.uuid);
+  log('-- the radio answers; sending on ' + short(txc.uuid), 'sys');
+  if (dev.name) cmd('N' + dev.name, 'N');        // the radio shows this name in Settings > Bluetooth
+  send('S');
+  chTried = false;
+  setTimeout(loadChannels, 500);
+}
+
+function lost() {                                // the link dropped: say so at once, then keep trying to come back
+  const was = linked;
+  ota.gen++;                                     // stop sending a page into a dead link
+  if (ota.state === 'running') updUI('Link lost: reconnecting, the update carries on where it stopped…', true);
+  if (ota.state === 'done') updUI('The radio is restarting with the new firmware…');
+  linked = false; rxc = txc = null; pend.length = 0; clearTimeout(probeT);
+  if (byUser) { setConn('', 'Disconnected'); log('-- disconnected', 'sys'); refresh(); drawStatus(); return; }
+  setConn('bad', 'Disconnected · radio off or out of range');
+  log('-- link lost, reconnecting', 'sys');
+  if (was) toast('Radio disconnected', 'bad');
+  clearInterval(retryT); retryT = setInterval(tryAgain, 3000);
+  refresh(); drawStatus();
+}
+async function tryAgain() {
+  if (linked || byUser || !dev) { clearInterval(retryT); retryT = null; refresh(); return; }
+  if (trying) return;
+  trying = true;
+  try { await open(); } catch (e) { setConn('bad', 'Radio not reachable · still trying'); }
+  finally { trying = false; refresh(); }
+}
+function disconnect() {
+  byUser = true; clearInterval(retryT); retryT = null;
+  if (dev && dev.gatt.connected) dev.gatt.disconnect(); else { setConn('', 'Not connected'); refresh(); }
+}
+async function remembered() {                    // Chrome may let us reopen the radio picked last time without asking
+  try {
+    if (!navigator.bluetooth || !navigator.bluetooth.getDevices) return;
+    const name = store.get('name', ''), list = await navigator.bluetooth.getDevices();
+    const d = list.find(x => name && x.name === name);
+    if (!d || linked) return;
+    useDevice(d);
+    setConn('wait', 'Looking for ' + (d.name || 'the radio') + '…');
+    retryT = setInterval(tryAgain, 4000); refresh(); tryAgain();
+  } catch (e) {}
+}
+
+setInterval(() => {                              // silence for 5 s: probably switched off; older firmware needs asking
+  if (!linked || ota.state === 'running') return;
+  const now = Date.now();
+  for (const p of pend) if (p.kind === 'T' && !p.done && now - p.t > 8000 && p.extra.state === 'sending') {   // no word back: not sent
+    p.done = true; p.extra.state = 'failed'; saveMsgs(); drawMsgs();
+    toast('The radio did not take the message. Try again in a moment.', 'bad');
+  }
+  if (now - lastHeard > 5000) setConn('bad', 'Radio not answering');
+  if (now - lastStatus > 2200) send('S');
+}, 1000);
+
+function send(line, quiet) {                     // in 20-byte pieces, one after another
+  if (!txc || ota.state === 'running') return false;
+  const data = enc.encode(line + '\n'), c = txc;
+  queue = queue.then(async () => {
+    for (let i = 0; i < data.length; i += 20) {
+      const part = data.slice(i, i + 20);
+      if (c.properties.writeWithoutResponse) await c.writeValueWithoutResponse(part); else await c.writeValue(part);
+    }
+  }).catch(e => log('!! send: ' + e.message, 'err'));
+  if (line !== 'S' && !quiet) log('› ' + line, 'out');
+  return true;
+}
+function cmd(line, kind, extra) {                // a command answered by OK or ERR
+  if (!send(line)) { toast('Not connected to the radio', 'bad'); return false; }
+  pend.push({ kind, extra, t: Date.now() });
+  return true;
+}
+
+function take(s, key, raw) {
+  if (linked && Date.now() - lastHeard > 5000) setConn('ok', 'Connected · ' + ((dev && dev.name) || 'UV-32'));
+  lastHeard = Date.now();
+  if (!talking && rawLogged < 40 && raw) {       // until the radio makes sense, show exactly what arrives
+    rawLogged++;
+    log('‹ raw ' + short(key) + ': ' + hexOf(raw) + '  "' + s.replace(/[^\x20-\x7e]/g, '·') + '"', 'sys');
+  }
+  let b = (bufs[key] || '') + s, i;
+  while ((i = b.search(/[\r\n]/)) >= 0) {
+    const line = b.slice(0, i).trim(); b = b.slice(i + 1);
+    if (line) handle(line);
+  }
+  bufs[key] = b.length > 600 ? '' : b;
+}
+
+function resync() {                             // junk again: the radio lost the speed (or never had it); ask until it answers
+  if (!linked || !heardHello || ota.state === 'running') return;
+  log('-- junk from the radio: matching speed again', 'sys');
+  heardHello = 0; probeI = 0; probeStart = 0; warned = false;
+  probe();
+}
+function handle(line) {
+  if (/[^\x20-\x7e]/.test(line)) {             // junk: the radio and its Bluetooth chip are not at the same speed
+    const now = Date.now();
+    noise = noise.filter(t => now - t < 4000); noise.push(now);
+    if (noise.length >= 2) resync();
+    const k = Math.max(line.lastIndexOf('S;'), line.lastIndexOf('#UV32'), line.lastIndexOf('c;'));
+    if (k > 0 && !/[^\x20-\x7e]/.test(line.slice(k))) handle(line.slice(k));   // a good line stuck to the junk
+    return;
+  }
+  if (ota.state === 'running' || ota.state === 'starting') {     // the radio's updater asks for pages
+    if (/^N[0-9A-F]{3}$/.test(line)) { ota.state = 'running'; otaServe(parseInt(line.slice(1), 16)); return; }
+    if (line === 'D' && ota.state === 'running') { otaDone(); return; }
+    if (line === 'E' && ota.state === 'running') {
+      if (++ota.fails >= 2) {                    // the radio starts over for ever: stop, and say what gets it out
+        ota.state = 'idle'; ota.gen++; ota.img = null;   // keep store 'ota': the radio still waits for that same file
+        log('!! the radio found the whole program did not check out twice; stopped', 'err');
+        updUI('The radio\'s check failed twice, so the update stopped. The radio is waiting in its updater: choose the firmware file again, ' +
+              'or turn the radio off and load the firmware with the cable flasher.', true);
+        refresh(); return;
+      }
+      log('!! the radio found the whole program did not check out; sending it again', 'err'); updUI('Check failed: sending again from the start…', true); return;
+    }
+  } else if (/^N[0-9A-F]{3}$/.test(line)) {      // a radio left half way through an update (this page was reloaded)
+    ota.waiting = parseInt(line.slice(1), 16);
+    if (ota.img) {
+      const wrong = otaWrongFile();
+      if (wrong) { if (!ota.refused) otaRefuse(wrong); ota.refused = true; return; }   // asked again every 1.5 s: say it once
+      ota.fails = 0; ota.state = 'running'; ota.t0 = Date.now(); log('-- the radio is waiting in its updater: carrying on', 'sys'); otaServe(ota.waiting);
+    }
+    else updUI('The radio is waiting for the rest of an update: choose the same firmware file and it carries on.', true);
+    return;
+  }
+  if (/^(S;|c;|#UV32|R|OK$|ERR$|K$|X$)/.test(line)) talking = true;
+  if (!heardHello && /^#UV32 fw \d+\.\d+[a-z]?$/.test(line)) { heardHello = Date.now(); locked(); }
+  if (line.startsWith('S;')) { log('‹ ' + line, 'st'); status(line.split(';')); return; }
+  if (line.startsWith('c;')) { chanLine(line.split(';')); return; }
+  if (line.startsWith('#st')) return;
+  log('‹ ' + line, 'in');
+  if (line.startsWith('#UV32 fw')) {
+    ota.radioVer = line.slice(9).replace(/\s*Bluetooth$/, '').trim();
+    $('fw').textContent = 'Radio firmware ' + ota.radioVer;
+    otaVerSeen();
+    return;
+  }
+  if (line[0] === '#') return;
+  if (line[0] === 'R') { msgIn(line.slice(1)); return; }
+  if (line === 'K' || line === 'X') { msgDone(line === 'K'); return; }
+  if (line === 'OK' || line === 'ERR') { ack(line === 'OK'); return; }
+}
+
+function ack(ok) {
+  while (pend.length && Date.now() - pend[0].t > 10000) pend.shift();
+  const p = pend.shift();
+  if (!p) return;
+  if (p.kind === 'T') {
+    p.extra.state = ok ? 'sent' : 'failed';
+    if (!ok) toast("The radio couldn't send here (no transmit on this frequency, or it is busy)", 'bad');
+    saveMsgs(); drawMsgs();
+  } else if (p.kind === 'U') {
+    if (ok) { ota.state = 'running'; ota.t0 = Date.now(); updUI('The radio is ready: sending…'); }
+    else { ota.state = 'idle'; updUI('The radio said no: battery too low, or it is still matching speed. Try again in a moment.', true); refresh(); }
+  } else if (!ok && (p.kind === 'F' || p.kind === 'G')) toast("The radio couldn't go there", 'bad');
+}
+
+// ---------------------------------------------------------------- status
+function status(f) {                             // S;hz;name;bars;open;tx;battery;lat,lon;mode;chan+1;level;sql;scan;dual;screen
+  lastStatus = Date.now();
+  const s = {
+    hz: +f[1] || 0, name: f[2] || '', bars: +f[3] || 0, open: f[4] === '1', tx: f[5] === '1', bat: +f[6] || 0, gps: f[7] || '',
+    mode: f[8] || '', chan: +(f[9] || 0), lvl: f[10] !== undefined && f[10] !== '' ? +f[10] : null,
+    sql: f[11] !== undefined && f[11] !== '' ? +f[11] : null, scan: f[12] === '1', dual: f[13] === '1',
+    screen: f[14] !== undefined && f[14] !== '' ? +f[14] : null
+  };
+  if (!s.mode) s.mode = s.name === 'FM radio' ? 'F' : '';
+  if (s.lvl === null) s.lvl = s.bars <= 9 ? (s.bars ? 26 + 12 * s.bars : 0) : 134 + 20 * (s.bars - 9);
+  st = s;
+  target = s.mode === 'F' ? 0 : s.lvl;
+  hist.push({ v: target, open: s.open, tx: s.tx });
+  if (hist.length > 120) hist.shift();
+  drawStatus();
+  drawSpark();
+}
+
+function drawStatus() {
+  const s = st;
+  if (!s || !linked) {
+    $('rxtag').className = 'tag'; $('rxtag').textContent = linked ? 'Standby' : 'Offline';
+    if (!linked) target = 0;
+    if (!s) return;
+  }
+  const fm = s.mode === 'F';
+  $('freq').textContent = fm ? (s.hz / 1e6).toFixed(1) : mhz(s.hz);
+  $('chname').textContent = s.name || 'VFO';
+  const c = s.chan ? chans.find(x => x.idx === s.chan - 1) : null;
+  $('modetag').textContent = fm ? 'FM radio' : s.mode === 'C' ? 'CH ' + (c ? c.num : s.chan) : s.mode === 'V' ? 'VFO' : '—';
+  $('modetag').className = 'tag ' + (s.mode === 'C' ? 'blue' : '');
+  if (linked) {
+    $('rxtag').textContent = s.tx ? 'Transmitting' : (s.open && !fm) ? 'Receiving' : fm ? 'Broadcast FM' : 'Standby';
+    $('rxtag').className = 'tag ' + (s.tx ? 'tx' : s.open && !fm ? 'rx' : '');
+  }
+  $('scantag').classList.toggle('hide', !s.scan);
+  $('dualtag').classList.toggle('hide', !s.dual);
+  $('sqltag').textContent = s.sql === null ? 'SQL —' : s.sql ? 'SQL ' + s.sql : 'SQL open';
+  $('sunits').textContent = fm ? '—' : sText(target);
+  $('dbm').textContent = fm ? 'FM broadcast' : dBm(target) + ' dBm';
+  $('battfill').style.width = Math.max(0, Math.min(100, s.bat)) + '%';
+  $('battfill').style.background = s.bat <= 20 ? 'var(--red)' : s.bat <= 40 ? 'var(--orange)' : 'var(--green)';
+  $('battext').textContent = s.bat + '%';
+  if (s.gps) {
+    const [la, lo] = s.gps.split(',').map(v => +v / 1e5);
+    $('gpstext').textContent = la.toFixed(4) + ', ' + lo.toFixed(4);
+    $('gpspill').href = 'https://www.google.com/maps?q=' + la.toFixed(5) + ',' + lo.toFixed(5);
+    $('gpspill').className = 'pill opt fix';
+    $('gpspill').title = 'Open the radio\'s position in Google Maps';
+  } else {
+    $('gpstext').textContent = 'GPS no fix';
+    $('gpspill').removeAttribute('href'); $('gpspill').className = 'pill opt';
+  }
+  $('scrname').textContent = s.screen === null ? 'needs firmware 6.0' : (SCREENS[s.screen] || 'Screen ' + s.screen);
+  $('msgsub').textContent = fm ? 'Texts work on radio frequencies, not FM broadcast' : 'Texts on ' + mhz(s.hz) + ' MHz' + (s.name && s.name !== 'VFO' ? ' · ' + s.name : '');
+  $('star').classList.toggle('on', favs.some(x => x.hz === s.hz));
+  for (const el of document.querySelectorAll('.chip')) el.classList.toggle('active', +el.dataset.hz === s.hz);
+  for (const el of document.querySelectorAll('.ch')) el.classList.toggle('active', +el.dataset.idx === s.chan - 1);
+}
+
+// ---------------------------------------------------------------- the S-meter (same scale as the radio's app)
+const G = { w: 0, h: 0, dpr: 1, face: null, drawn: '' };
+function ang(v) {                               // level -> needle angle, 140 deg (left) to 40 deg (right)
+  let f;
+  if (v <= 26) f = 0; else if (v <= 134) f = (v - 26) * 600 / 108; else f = 600 + Math.min(120, v - 134) * 400 / 120;
+  return (140 - f * 0.1) * Math.PI / 180;
+}
+function geo() { const R = Math.min(G.w / 2 - 22, G.h - 40); return { cx: G.w / 2, cy: G.h - 16, R }; }
+function sizeCanvas(c) {
+  const r = c.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  c.width = Math.max(1, Math.round(r.width * dpr)); c.height = Math.max(1, Math.round(r.height * dpr));
+  return { w: r.width, h: r.height, dpr };
+}
+function makeFace() {
+  const c = document.createElement('canvas');
+  c.width = Math.round(G.w * G.dpr); c.height = Math.round(G.h * G.dpr);
+  const x = c.getContext('2d');
+  if (!x) return null;
+  x.scale(G.dpr, G.dpr);
+  const { cx, cy, R } = geo(), P = (a, r) => [cx + r * Math.cos(a), cy - r * Math.sin(a)];
+  x.lineCap = 'round';
+  x.lineWidth = 3; x.strokeStyle = 'rgba(255,255,255,.88)';
+  x.beginPath(); x.arc(cx, cy, R, -ang(26), -ang(134)); x.stroke();
+  x.strokeStyle = '#ff453a';
+  x.beginPath(); x.arc(cx, cy, R, -ang(134), -ang(254)); x.stroke();
+  const labels = { 38: '1', 62: '3', 86: '5', 110: '7', 134: '9', 174: '+20', 214: '+40', 254: '+60' };
+  for (let v = 38; v <= 254; v += v < 134 ? 12 : 20) {
+    const a = ang(v), big = labels[v] !== undefined, [x0, y0] = P(a, R - (big ? 14 : 8)), [x1, y1] = P(a, R - 1);
+    x.lineWidth = big ? 2.5 : 1.5; x.strokeStyle = v > 134 ? '#ff453a' : 'rgba(255,255,255,.8)';
+    x.beginPath(); x.moveTo(x0, y0); x.lineTo(x1, y1); x.stroke();
+    if (big) {
+      const [lx, ly] = P(a, R - 30);
+      x.fillStyle = v > 134 ? '#ff6961' : '#e5e5ea';
+      x.font = '600 13px -apple-system, "Segoe UI", system-ui, sans-serif';
+      x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.fillText(labels[v], lx, ly);
+    }
+  }
+  x.fillStyle = '#636366'; x.font = '600 10px -apple-system, "Segoe UI", system-ui, sans-serif'; x.textAlign = 'center';
+  x.fillText('S UNITS', cx, cy - R * 0.42);
+  return c;
+}
+function drawGauge(force) {
+  const c = $('gauge'), x = c.getContext('2d');
+  if (!x) return;
+  const key = needle.toFixed(1) + '|' + Math.round(peak) + '|' + (st && st.open ? 1 : 0);
+  if (!force && key === G.drawn) return;
+  G.drawn = key;
+  if (!G.face) G.face = makeFace();
+  x.setTransform(1, 0, 0, 1, 0, 0);
+  x.clearRect(0, 0, c.width, c.height);
+  if (G.face) x.drawImage(G.face, 0, 0);
+  x.scale(G.dpr, G.dpr);
+  const { cx, cy, R } = geo(), P = (a, r) => [cx + r * Math.cos(a), cy - r * Math.sin(a)];
+  if (peak > 30) {                               // the peak: a small mark outside the arc
+    const a = ang(peak), [p0x, p0y] = P(a, R + 4), [p1x, p1y] = P(a, R + 12);
+    x.strokeStyle = '#ffd60a'; x.lineWidth = 3; x.lineCap = 'round';
+    x.beginPath(); x.moveTo(p0x, p0y); x.lineTo(p1x, p1y); x.stroke();
+  }
+  const a = ang(needle), [nx, ny] = P(a, R - 20), [tx, ty] = P(a + Math.PI, 14);
+  x.shadowColor = 'rgba(255,159,10,.55)'; x.shadowBlur = 10;
+  x.strokeStyle = '#ff9f0a'; x.lineWidth = 3.2; x.lineCap = 'round';
+  x.beginPath(); x.moveTo(tx, ty); x.lineTo(nx, ny); x.stroke();
+  x.shadowBlur = 0;
+  x.fillStyle = '#2c2c2e'; x.strokeStyle = '#4a4a4e'; x.lineWidth = 2;
+  x.beginPath(); x.arc(cx, cy, 9, 0, Math.PI * 2); x.fill(); x.stroke();
+  x.fillStyle = st && st.open && linked ? '#30d158' : '#ff9f0a';
+  x.beginPath(); x.arc(cx, cy, 3.5, 0, Math.PI * 2); x.fill();
+}
+function drawSpark() {
+  const c = $('spark'), x = c.getContext('2d');
+  if (!x || !c._w) return;
+  x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, c.width, c.height); x.scale(c._dpr, c._dpr);
+  const w = c._w, h = c._h, n = 120, y = v => h - 4 - Math.min(1, Math.max(0, (v - 26) / 228)) * (h - 10);
+  if (hist.length < 2) return;
+  const x0 = w - (hist.length - 1) * (w / (n - 1));
+  for (let i = 0; i < hist.length; i++) {        // green where the squelch was open, red while sending
+    const p = hist[i];
+    if (p.open || p.tx) { x.fillStyle = p.tx ? 'rgba(255,69,58,.16)' : 'rgba(48,209,88,.14)'; x.fillRect(x0 + i * (w / (n - 1)) - w / (n - 1) / 2, 0, w / (n - 1) + .5, h); }
+  }
+  const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, 'rgba(10,132,255,.45)'); g.addColorStop(1, 'rgba(10,132,255,0)');
+  x.beginPath(); x.moveTo(x0, h);
+  hist.forEach((p, i) => x.lineTo(x0 + i * (w / (n - 1)), y(p.v)));
+  x.lineTo(w, h); x.closePath(); x.fillStyle = g; x.fill();
+  x.beginPath(); hist.forEach((p, i) => (i ? x.lineTo : x.moveTo).call(x, x0 + i * (w / (n - 1)), y(p.v)));
+  x.strokeStyle = '#0a84ff'; x.lineWidth = 1.6; x.stroke();
+  $('sparknow').textContent = st ? 'now ' + dBm(hist[hist.length - 1].v) + ' dBm' : '';
+}
+function resize() {
+  const g = sizeCanvas($('gauge')); G.w = g.w; G.h = g.h; G.dpr = g.dpr; G.face = null; drawGauge(true);
+  const s = sizeCanvas($('spark')), c = $('spark'); c._w = s.w; c._h = s.h; c._dpr = s.dpr; drawSpark();
+}
+function frame() {
+  needle += (target - needle) * 0.16;
+  const now = performance.now();
+  if (target >= peak) { peak = target; peakT = now; }
+  else if (now - peakT > 2000) peak = Math.max(target, peak - 0.6);
+  if (st) $('peaktxt').textContent = 'peak ' + sText(peak);
+  drawGauge(false);
+  requestAnimationFrame(frame);
+}
+
+// ---------------------------------------------------------------- tuning and favourites
+function tune() {
+  const hz = parseFreq($('fin').value);
+  if (!hz) { toast('Type a frequency between 18 and 999 MHz, e.g. 462.5625', 'bad'); return; }
+  if (cmd('F' + hz, 'F')) { $('fin').value = ''; $('fin').blur(); }
+}
+function drawFavs() {
+  const box = $('favs'); box.innerHTML = '';
+  favs.forEach((f, i) => {
+    const b = document.createElement('button');
+    b.className = 'chip'; b.dataset.hz = f.hz; b.title = 'Tune to ' + mhz(f.hz) + ' MHz';
+    b.innerHTML = '<span></span><em></em><span class="x" title="Remove">✕</span>';
+    b.children[0].textContent = f.label; b.children[1].textContent = mhz(f.hz).replace(/0+$/, '').replace(/\.$/, '');
+    b.onclick = e => {
+      if (e.target.classList.contains('x')) { favs.splice(i, 1); store.set('favs', favs); drawFavs(); drawStatus(); return; }
+      cmd('F' + f.hz, 'F');
+    };
+    box.appendChild(b);
+  });
+}
+function starNow() {
+  if (!st || !st.hz || st.mode === 'F') { toast('Connect to the radio first'); return; }
+  const i = favs.findIndex(x => x.hz === st.hz);
+  if (i >= 0) favs.splice(i, 1); else favs.push({ hz: st.hz, label: st.name && st.name !== 'VFO' ? st.name : mhz(st.hz) });
+  store.set('favs', favs); drawFavs(); drawStatus();
+}
+
+// ---------------------------------------------------------------- messages
+function saveMsgs() { store.set('msgs', msgs.slice(-200).map(m => ({ side: m.side, text: m.text, t: m.t, state: m.state }))); }
+function fmtWhen(t) {
+  const d = new Date(t), now = new Date(), time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  if (d.toDateString() === now.toDateString()) return 'Today ' + time;
+  const y = new Date(now); y.setDate(now.getDate() - 1);
+  if (d.toDateString() === y.toDateString()) return 'Yesterday ' + time;
+  return d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }) + ' ' + time;
+}
+function drawMsgs() {
+  const c = $('chat'); c.innerHTML = '';
+  if (!msgs.length) {
+    c.innerHTML = '<div class="empty"><big>💬</big>Texts sent and heard on the radio\'s frequency show up here, both sides, like iMessage.</div>';
+    return;
+  }
+  let prev = 0;
+  const lastOut = [...msgs].reverse().find(m => m.side === 'out');
+  for (const m of msgs) {
+    if (m.t - prev > 15 * 60000) { const w = document.createElement('div'); w.className = 'when'; w.textContent = fmtWhen(m.t); c.appendChild(w); }
+    prev = m.t;
+    const row = document.createElement('div'), b = document.createElement('div');
+    row.className = 'row ' + m.side + (m.state === 'failed' ? ' failed' : '');
+    b.className = 'bubble'; b.textContent = m.text; b.title = new Date(m.t).toLocaleString();
+    row.appendChild(b); c.appendChild(row);
+    if (m.side === 'out' && (m === lastOut || m.state === 'failed')) {
+      const cap = document.createElement('div');
+      cap.className = 'cap' + (m.state === 'failed' ? ' bad' : '');
+      cap.textContent = { sending: 'Sending…', sent: 'Sent', delivered: 'Delivered', failed: '! Not Delivered' }[m.state] || '';
+      c.appendChild(cap);
+    }
+  }
+  c.scrollTop = c.scrollHeight;
+}
+function sendMsg() {
+  const t = $('msgin').value.trim().replace(/[^\x20-\x7e]/g, '?');
+  if (!t) return;
+  if (!linked) { toast('Connect to the radio first', 'bad'); return; }
+  if (ota.state === 'running' || ota.state === 'starting') { toast('The radio is updating', 'bad'); return; }
+  if (st && st.mode === 'F') { toast('Switch the radio off FM broadcast first', 'bad'); return; }
+  const m = { side: 'out', text: t, t: Date.now(), state: 'sending' };
+  msgs.push(m);
+  if (cmd('T' + t, 'T', m)) { $('msgin').value = ''; count(); } else m.state = 'failed';   // not handed to the radio: say so
+  saveMsgs(); drawMsgs();
+}
+function msgIn(text) {
+  msgs.push({ side: 'in', text, t: Date.now() });
+  saveMsgs(); drawMsgs(); chime();
+  if (document.body.dataset.pane !== 'msgs' && getComputedStyle($('tabbar')).display !== 'none') document.querySelector('#tabbar [data-pane=msgs]').classList.add('dot');
+  if (document.hidden) { unread++; document.title = '(' + unread + ') UV-32 Link'; }
+  try {
+    if (notifyOn && document.hidden && 'Notification' in window && Notification.permission === 'granted')
+      new Notification('UV-32 message', { body: text, silent: true });
+  } catch (e) {}
+}
+function msgDone(ok) {                           // the other radio answered (K) or not (X)
+  const m = [...msgs].reverse().find(x => x.side === 'out' && (x.state === 'sent' || x.state === 'sending'));
+  if (!m) return;
+  m.state = ok ? 'delivered' : 'failed';
+  saveMsgs(); drawMsgs();
+}
+function count() { const n = $('msgin').value.length; $('cnt').textContent = n + '/50'; refresh(); }
+let ac;
+function chime() {                               // two soft notes
+  try {
+    ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+    const t0 = ac.currentTime + 0.02;
+    [[1046.5, 0], [1568, 0.13]].forEach(([f, d]) => {
+      const o = ac.createOscillator(), g = ac.createGain();
+      o.type = 'sine'; o.frequency.value = f;
+      g.gain.setValueAtTime(0, t0 + d); g.gain.linearRampToValueAtTime(0.22, t0 + d + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0008, t0 + d + 0.42);
+      o.connect(g).connect(ac.destination); o.start(t0 + d); o.stop(t0 + d + 0.45);
+    });
+  } catch (e) {}
+}
+async function toggleBell() {
+  if (!notifyOn) {
+    if (!('Notification' in window)) { toast('Desktop alerts are not available here; the chime still plays', 'bad'); return; }
+    let p = Notification.permission;
+    if (p !== 'granted') p = await Notification.requestPermission();
+    notifyOn = p === 'granted';
+    toast(notifyOn ? 'Desktop alerts on for new messages' : 'The browser blocked desktop alerts; the chime still plays', notifyOn ? '' : 'bad');
+  } else { notifyOn = false; toast('Desktop alerts off'); }
+  store.set('notify', notifyOn);
+  $('bell').classList.toggle('on', notifyOn);
+}
+let clearArm = 0;
+function clearMsgs() {
+  if (Date.now() - clearArm > 3000) { clearArm = Date.now(); $('clear').textContent = 'Clear all?'; setTimeout(() => { $('clear').textContent = 'Clear'; }, 3000); return; }
+  msgs = []; saveMsgs(); drawMsgs(); $('clear').textContent = 'Clear'; clearArm = 0;
+}
+
+// ---------------------------------------------------------------- remote keys
+function press(k) {
+  if (!(k in KEY)) return;
+  if (!linked) { toast('Connect to the radio first'); return; }
+  if (ota.state === 'running') { toast('The radio is updating'); return; }
+  send('K' + KEY[k]);
+  for (const el of document.querySelectorAll('[data-key="' + CSS.escape(k) + '"]')) {
+    el.classList.add('hit'); setTimeout(() => el.classList.remove('hit'), 140);
+  }
+}
+document.addEventListener('keydown', e => {
+  const t = e.target;
+  if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+  if (e.ctrlKey || e.metaKey || e.altKey || !$('help').classList.contains('hide')) return;
+  if (t && t.tagName === 'BUTTON' && (e.key === 'Enter' || e.key === ' ')) return;
+  const map = { ArrowUp: 'up', ArrowDown: 'down', Enter: 'ok', Escape: 'back', Backspace: 'back', '[': 'p1', ']': 'p2', '*': '*', '#': '#' };
+  const k = map[e.key] || (/^[0-9]$/.test(e.key) ? e.key : null);
+  if (!k) return;
+  e.preventDefault();
+  press(k);
+});
+
+// ---------------------------------------------------------------- channels
+function loadChannels() {
+  if (!linked || chLoading) return;
+  chans = []; chLoading = true; chTried = true; drawChans();
+  send('C0');
+  clearTimeout(chT); chT = setTimeout(chDone, 6000);
+}
+function chDone() { chLoading = false; clearTimeout(chT); drawChans(); drawStatus(); }
+function chanLine(f) {
+  if (f[1] === 'more') { send('C' + f[2]); clearTimeout(chT); chT = setTimeout(chDone, 6000); drawChans(); return; }
+  if (f[1] === 'end') { chDone(); return; }
+  chans.push({ idx: +f[1], num: +f[2], hz: +f[3], name: f[4] || '', flags: +(f[5] || 0) });
+}
+function drawChans() {
+  const box = $('chlist'), q = $('chq').value.trim().toLowerCase();
+  box.innerHTML = '';
+  if (!chans.length) {
+    box.innerHTML = '<div class="note">' + (!linked ? 'Connect to the radio to see its channels.' : chLoading ? 'Loading channels…'
+      : chTried ? 'No channel list came back. The radio needs firmware 6.0 for this.' : '') + '</div>';
+    return;
+  }
+  const shown = chans.filter(c => !q || c.name.toLowerCase().includes(q) || mhz(c.hz).includes(q) || String(c.num) === q);
+  for (const c of shown) {
+    const r = document.createElement('div');
+    r.className = 'ch' + (st && st.chan - 1 === c.idx ? ' active' : '');
+    r.dataset.idx = c.idx;
+    r.innerHTML = '<span class="n"></span><span class="nm"></span>' + (c.flags & 2 ? '<span class="ro">RX</span>' : '') + '<span class="f"></span>';
+    r.children[0].textContent = c.num; r.children[1].textContent = c.name; r.lastChild.textContent = mhz(c.hz);
+    r.title = (c.flags & 2 ? 'Listen only. ' : '') + 'Go to channel ' + c.num;
+    r.onclick = () => cmd('G' + c.idx, 'G');
+    box.appendChild(r);
+  }
+  if (chLoading) box.insertAdjacentHTML('beforeend', '<div class="note">Loading more…</div>');
+}
+
+// ---------------------------------------------------------------- firmware update over Bluetooth
+function crc32(b) {
+  let c = 0xFFFFFFFF;
+  for (let i = 0; i < b.length; i++) { c ^= b[i]; for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xEDB88320 & -(c & 1)); }
+  return (c ^ 0xFFFFFFFF) >>> 0;
+}
+function crc16x(b) {                             // the flash page's own check (CRC16/XMODEM)
+  let c = 0;
+  for (let i = 0; i < b.length; i++) { c ^= b[i] << 8; for (let k = 0; k < 8; k++) c = c & 0x8000 ? ((c << 1) ^ 0x1021) & 0xFFFF : (c << 1) & 0xFFFF; }
+  return c;
+}
+function verIn(img) {                            // "UV32 fw 8.5e" inside the program ("UV-32 fw 6.3" before 7.4)
+  const t = String.fromCharCode.apply(null, img.subarray(0, Math.min(img.length, 200000)));
+  const m = t.match(/UV-?32 fw (\d+\.\d+[a-z]?)/);
+  return m ? m[1] : '';
+}
+function updUI(msg, bad) {
+  if (msg !== undefined) { $('updstate').textContent = msg; $('updstate').className = 'updstate' + (bad ? ' bad' : ''); }
+  $('updradio').textContent = linked ? (ota.radioVer ? 'firmware ' + ota.radioVer : 'connected') : 'not connected';
+  $('updfile').textContent = ota.img ? (ota.ver ? 'firmware ' + ota.ver + ' · ' : '') + ota.img.length.toLocaleString() + ' bytes' : 'none chosen';
+  const busy = ota.state === 'running' || ota.state === 'starting';
+  $('updgo').disabled = !ota.img || !linked || !heardHello || busy;
+  $('updgo').textContent = busy ? 'Updating…' : Date.now() - ota.armed < 4000 ? 'Click again to start' : 'Start update';
+  $('updgo').classList.toggle('danger', Date.now() - ota.armed < 4000 && !busy);
+}
+async function updPick(f) {
+  try {
+    const buf = new Uint8Array(await f.arrayBuffer());
+    let img;
+    if (/\.bin$/i.test(f.name)) img = buf;
+    else {
+      const text = new TextDecoder().decode(buf);
+      const m = text.match(/const PROGRAM = \{ b64: "([A-Za-z0-9+\/=]+)", len: (\d+), crc: 0x([0-9A-Fa-f]{4})/);
+      if (!m) throw new Error('There is no radio firmware inside that file.');
+      img = Uint8Array.from(atob(m[1]), ch => ch.charCodeAt(0));
+      if (img.length !== +m[2] || crc16x(img) !== parseInt(m[3], 16)) throw new Error('The firmware inside that file is damaged.');
+    }
+    const sp = (img[0] | img[1] << 8 | img[2] << 16 | img[3] << 24) >>> 0;
+    const ver = verIn(img);
+    if (img.length < 4096 || img.length > 0x1E000 || (sp & 0x2FFE0000) !== 0x20000000 || !ver) throw new Error('That is not UV-32 firmware.');
+    ota.img = img; ota.ver = ver; ota.crc = crc32(img); ota.pages = Math.ceil(img.length / 1024); ota.refused = false;
+    $('updfill').style.width = '0%';
+    if (ota.waiting !== null && linked) {
+      const wrong = otaWrongFile();
+      if (wrong) { otaRefuse(wrong); ota.refused = true; return; }
+      ota.fails = 0; ota.state = 'running'; ota.t0 = Date.now(); otaServe(ota.waiting); return;
+    }
+    updUI(ota.radioVer && ota.radioVer === ver ? 'The radio already has ' + ver + ' (you can still send it again).' : 'Ready: about ' + Math.ceil(ota.pages * 1.4 / 60) + ' minutes.');
+  } catch (e) { ota.img = null; updUI(e.message, true); }
+}
+function updStart() {
+  if (!ota.img) return;
+  if (!linked || !heardHello) { updUI('Connect to the radio first (and wait until it answers).', true); return; }
+  if (st && st.bat && st.bat < 30) { updUI('The radio battery is at ' + st.bat + '%: charge it above 30% first.', true); return; }
+  if (ota.radioVer && parseFloat(ota.radioVer) < 6.3) { updUI('The radio has firmware ' + ota.radioVer + ': put 6.3 on it once with the cable, then updates can go over Bluetooth.', true); return; }
+  if (Date.now() - ota.armed > 4000) { ota.armed = Date.now(); updUI(); setTimeout(() => updUI(), 4100); return; }
+  ota.armed = 0; ota.state = 'starting'; ota.last = -1; ota.t0 = Date.now(); ota.fails = 0;
+  store.set('ota', { len: ota.img.length, crc: ota.crc, ver: ota.ver, t: Date.now() });
+  clearTimeout(probeT);
+  cmd('U' + ota.img.length + ',' + ota.crc.toString(16).toUpperCase().padStart(8, '0'), 'U');
+  log('-- update: ' + ota.img.length + ' bytes, ' + ota.pages + ' pages, crc ' + ota.crc.toString(16), 'sys');
+  updUI('Asking the radio to get ready…');
+  setTimeout(() => { if (ota.state === 'starting') { ota.state = 'idle'; updUI('No answer from the radio. Check it is connected and try again.', true); refresh(); } }, 6000);
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function otaServe(pg) {                    // the radio asked for page pg: A5 5A, page number, 1024 bytes, CRC32
+  if (!ota.img || pg >= ota.pages) return;
+  const my = ++ota.gen, f = new Uint8Array(1032);
+  f[0] = 0xA5; f[1] = 0x5A; f[2] = pg & 255; f[3] = pg >> 8;
+  f.fill(0xFF, 4, 1028); f.set(ota.img.subarray(pg * 1024, pg * 1024 + 1024), 4);
+  const c = crc32(f.subarray(4, 1028));
+  f[1028] = c & 255; f[1029] = c >>> 8 & 255; f[1030] = c >>> 16 & 255; f[1031] = c >>> 24;
+  if (pg === ota.last) log('-- page ' + pg + ' again', 'sys');
+  ota.last = pg;
+  const left = Math.round((Date.now() - ota.t0) / Math.max(1, pg) * (ota.pages - pg) / 1000);
+  $('updfill').style.width = (100 * pg / ota.pages).toFixed(1) + '%';
+  updUI('Page ' + (pg + 1) + ' of ' + ota.pages + (pg > 2 ? ' · about ' + Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0') + ' left' : '') + '. Keep the radio on.');
+  for (let i = 0; i < f.length; i += 20) {
+    if (my !== ota.gen || !txc || !linked) return;
+    try {
+      const part = f.slice(i, i + 20);
+      if (txc.properties.writeWithoutResponse) await txc.writeValueWithoutResponse(part); else await txc.writeValue(part);
+    } catch (e) { log('!! update: ' + e.message, 'err'); return; }
+    await sleep(OTA_PACE);
+  }
+}
+function otaDone() {
+  ota.state = 'done'; ota.gen++; ota.fails = 0; store.set('ota', null);
+  $('updfill').style.width = '100%';
+  const s = Math.round((Date.now() - ota.t0) / 1000);
+  log('-- update finished in ' + s + ' s; the radio restarts', 'sys');
+  updUI('Done in ' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') + '. The radio restarts with the new firmware; reconnecting…');
+}
+function otaVerSeen() {                          // after the restart: did the new one come up?
+  if (ota.state === 'done' && ota.ver) {
+    ota.state = 'idle';
+    updUI(ota.radioVer === ota.ver ? 'The radio is now on firmware ' + ota.ver + '. ✓' : 'The radio came back with firmware ' + ota.radioVer + '.', ota.radioVer !== ota.ver);
+    if (ota.radioVer === ota.ver) toast('Firmware ' + ota.ver + ' is on the radio');
+  } else updUI();
+}
+
+// ---------------------------------------------------------------- find my radio (two scans)
+const scans = [null, null];
+async function scan(n) {
+  if (!navigator.bluetooth || !navigator.bluetooth.requestLEScan) {
+    $('scanstate').innerHTML = 'Scanning needs one Chrome setting: open <b>chrome://flags/#enable-experimental-web-platform-features</b>, set it to Enabled and relaunch.<br>Without it: press Show every device with the radio\'s Bluetooth Off, note the list, cancel, turn it On and look again. The new entry is the radio.';
+    return;
+  }
+  const seen = new Map();
+  const onAd = ev => {
+    const old = seen.get(ev.device.id) || {};
+    seen.set(ev.device.id, { name: ev.device.name || ev.name || old.name || '', rssi: Math.max(ev.rssi ?? -127, old.rssi ?? -127) });
+  };
+  try {
+    const sc = await navigator.bluetooth.requestLEScan({ acceptAllAdvertisements: true });
+    navigator.bluetooth.addEventListener('advertisementreceived', onAd);
+    for (let t = 8; t > 0; t--) { $('scanstate').textContent = 'Scanning… ' + t; await new Promise(r => setTimeout(r, 1000)); }
+    sc.stop(); navigator.bluetooth.removeEventListener('advertisementreceived', onAd);
+  } catch (e) { $('scanstate').textContent = 'Scan failed: ' + e.message; return; }
+  scans[n] = seen;
+  $('scanstate').textContent = 'Scan ' + (n + 1) + ': ' + seen.size + ' devices';
+  const rows = [...(scans[1] || scans[0]).entries()].map(([id, d]) => ({ id, ...d, isNew: !!(scans[0] && scans[1] && !scans[0].has(id)) }))
+    .sort((a, b) => (b.isNew - a.isNew) || (b.rssi - a.rssi));
+  $('scantable').innerHTML = '<table><tr><th></th><th>Name</th><th>Signal</th><th></th></tr>' + rows.map(r =>
+    '<tr class="' + (r.isNew ? 'new' : '') + '"><td>' + (r.isNew ? 'NEW' : '') + '</td><td>' + (r.name ? r.name.replace(/[<&]/g, '') : '(no name)') + '</td><td>' + r.rssi + ' dBm</td><td>' +
+    (r.name ? '<button class="btn small" data-name="' + r.name.replace(/["<&]/g, '') + '">Connect</button>' : '') + '</td></tr>').join('') + '</table>';
+  for (const b of $('scantable').querySelectorAll('button')) b.onclick = async () => {
+    try {
+      const d = await navigator.bluetooth.requestDevice({ filters: [{ name: b.dataset.name }], optionalServices: SERVICES });
+      $('help').classList.add('hide'); useDevice(d); await open();
+    } catch (e) { if (e.name !== 'NotFoundError') toast(e.message, 'bad'); }
+    refresh();
+  };
+}
+
+// ---------------------------------------------------------------- wiring
+$('connect').onclick = () => connect(false);
+$('disconnect').onclick = disconnect;
+$('helpbtn').onclick = () => $('help').classList.remove('hide');
+$('helpclose').onclick = () => $('help').classList.add('hide');
+$('help').onclick = e => { if (e.target === $('help')) $('help').classList.add('hide'); };
+$('anydev').onclick = () => { $('help').classList.add('hide'); connect(true); };
+$('scan1').onclick = () => scan(0);
+$('scan2').onclick = () => scan(1);
+$('go').onclick = tune;
+$('fin').onkeydown = e => { if (e.key === 'Enter') tune(); if (e.key === 'Escape') e.target.blur(); };
+$('star').onclick = starNow;
+$('send').onclick = sendMsg;
+$('msgin').oninput = count;
+$('msgin').onkeydown = e => { if (e.key === 'Enter') sendMsg(); if (e.key === 'Escape') e.target.blur(); };
+$('bell').onclick = toggleBell;
+$('clear').onclick = clearMsgs;
+$('chq').oninput = drawChans;
+$('updinput').onchange = e => { if (e.target.files[0]) updPick(e.target.files[0]); e.target.value = ''; };
+$('updgo').onclick = updStart;
+$('chreload').onclick = () => { if (!linked) toast('Connect to the radio first'); else { chLoading = false; loadChannels(); } };
+$('sendraw').onclick = () => { const v = $('raw').value.trim(); if (v) { send(v); $('raw').value = ''; } };
+$('raw').onkeydown = e => { if (e.key === 'Enter') $('sendraw').click(); };
+for (const b of document.querySelectorAll('[data-key]')) b.addEventListener('click', () => press(b.dataset.key));
+document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('button'); if (b) b.blur(); });   // keys keep working after a click
+for (const b of document.querySelectorAll('#seg button')) b.onclick = () => {
+  for (const x of document.querySelectorAll('#seg button')) x.classList.toggle('on', x === b);
+  for (const t of document.querySelectorAll('.tab')) t.classList.toggle('on', t.id === 'tab-' + b.dataset.tab);
+  if (b.dataset.tab === 'chans' && linked && !chans.length && !chLoading) loadChannels();
+};
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { unread = 0; document.title = 'UV-32 Link'; } });
+document.body.dataset.pane = 'radio';
+for (const b of document.querySelectorAll('#tabbar button')) b.onclick = () => {      // the phone's tab bar
+  document.body.dataset.pane = b.dataset.pane;
+  for (const x of document.querySelectorAll('#tabbar button')) x.classList.toggle('on', x === b);
+  if (b.dataset.pane === 'msgs') { b.classList.remove('dot'); $('chat').scrollTop = $('chat').scrollHeight; }
+  if (b.dataset.pane === 'radio') resize();
+  if (b.dataset.pane === 'ctl' && linked && !chans.length && !chLoading) loadChannels();
+};
+window.addEventListener('resize', resize);
+$('bell').classList.toggle('on', notifyOn);
+setConn('', 'Not connected');
+drawFavs(); drawMsgs(); drawChans(); refresh(); updUI(); resize(); requestAnimationFrame(frame);
+remembered();
+</script>
+</body>
+</html>
