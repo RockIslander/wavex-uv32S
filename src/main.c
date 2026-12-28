@@ -1034,11 +1034,6 @@ static uint8_t sc_ok[(SC_MAX + 7u) / 8u];
 static uint32_t vtone, vrx, tsq, tone_lost, menu_top;   /* VFO transmit code (vtone) and receive code (vrx, 7.5e): 0 none, 1-50 CTCSS, 51-154 DCS;
                                                             tsq: channels listen for their own code */
 static uint32_t vc_n, vc_arr, sq_note;
-static uint32_t ap_call, ap_ssid, ap_iv;
-static uint8_t ap_fi;                              /* 8.1b: APRS frequency by region, saved in w[3] bits 12-14 */
-static const uint32_t ap_fq[7] = { 14439000u, 14480000u, 14517500u, 14457500u, 14464000u, 14557000u, 43250000u };
-static const char *const ap_fn[7] = { "N America", "Europe", "Australia", "New Zealand", "Japan/China", "Brazil", "Europe 70 cm" };   /* 8.5d: 432.500 */
-#define AP_F (ap_fq[ap_fi < 7u ? ap_fi : 0])
 static uint32_t tick_seed, tx_plain_, up_s, prio, scan_n, scan_back, trip;
 /* Screen light: goes off after a while without a key, to save the battery. bl_i: 0 = 30 s, 1 = 60 s,
    2 = always on, 3 = 15 s. The first key press in the dark only brings the light back. */
@@ -1061,7 +1056,7 @@ static void diag_key(uint32_t k);
 static void pal_load(void);
 static void hw_release(void);
 /* 8.5e: My position, typed in the GPS app (P2) or taken from a fix there: used when there is no GPS fix
-   (APRS beacons, nearest repeaters). In 1/10000 minute of arc like g_lati; kept in the offsets page from
+   (nearest repeaters). In 1/10000 minute of arc like g_lati; kept in the offsets page from
    POS_WORD (four words: latitude + 54000000, longitude + 108000000, high half first; 0xFFFF = none). */
 #define POS_WORD 232u
 #define LOCK_WORD 236u                             /* 8.5e (#21): 1 = keys locked */
@@ -1116,7 +1111,7 @@ static uint8_t cp4819, chip_set, chip_id19, rf_band;
 #define CHIP_WORD 226u                             /* 1 = the set-up of 8.4 on a 4819 radio; anything else = Auto */
 static uint8_t vo_dot;                             /* VOR: the shortest tone heard, in 10 ms (0 = 100 ms) */
 static uint8_t tx_off, usb_on, vo_st, vo_code, vo_n, aud_lv, wf_row, dmr_on, dmr_n, dmr_k, tl_i;
-static uint16_t dmr_last, sm_ref, sm_avg;   /* aud_lv: Settings > Audio, 0 Normal 1 Low 2 High (8.0h) */  /* USB set-up in force; VOR ident decoder (8.0h) */
+static uint16_t dmr_last;   /* aud_lv: Settings > Audio, 0 Normal 1 Low 2 High (8.0h) */  /* USB set-up in force; VOR ident decoder (8.0h) */
 static char vo_txt[8];
 static uint32_t sq_fac, sq_op;                     /* Settings > Sq: 1 = the factory's squelch; its "open" reading here */
 static uint32_t wx_f, wx_best, wx_at, wx_last;
@@ -1411,7 +1406,7 @@ static uint32_t is_am(void)
 }
 
 /* Keep the AU exception on the physical voice PTT path. Other callers
-   (text, DTMF, APRS, satellite and VOX) use the ordinary TX gate. */
+   (text, DTMF, satellite and VOX) use the ordinary TX gate. */
 static uint32_t voice_tx_ok(void)
 {
 #if WX_AU_CB
@@ -1982,7 +1977,7 @@ static void roger_out(void)
             n = stu_nr;
             nt = xr(STU_BASE + 0x98u, n * 4u, 0);
         }
-        rf_write(0x70, 0xC200);                    /* tone 1 on, gain 66 (as the APRS sender) */
+        rf_write(0x70, 0xC200);                    /* tone 1 on, gain 66 */
         for (uint32_t i = 0; i < n; i++, nt += 2) {
             if (nt[0]) {
                 rf_write(0x71, udiv(nt[0] * 103244u + 5000u, 10000u, &r));   /* Hz x 10.3244 */
@@ -2273,7 +2268,6 @@ __attribute__((unused)) static void bt_rename(void);
 static void bt_check(void);
 static void menu_draw(void);
 static void on_key(uint32_t k);
-static void sm_open(void);
 static void fc_open(void);
 static void ck_open(void);
 static void ck_key(uint32_t k);
@@ -2288,9 +2282,6 @@ static void rg2_key(uint32_t k);
 static void hl_heard(uint32_t open);
 static uint16_t hl_pk;
 static uint32_t ck_ring;
-static void sm_update(void);
-static void sm_title(void);
-static uint32_t sm_peak;
 static void half_disc(uint32_t cx, uint32_t cy, uint32_t r, uint32_t color, uint32_t full);
 /* The module's serial speed is not the cable's (the radio's lines came out as single junk bytes): find it.
    While a computer is linked and nothing sensible has come in, the speeds are tried in turn; two "?" or "S"
@@ -3436,7 +3427,7 @@ static void set_pack(uint16_t *w)
     w[0] = (uint16_t)((SET_M93 + 1u + other.txp) | (other.rxm << 8) | (other.step << 11));
     w[1] = (uint16_t)(sql | (step_i << 4) | (theme << 8) | (ab << 12) | ((vrx >> 5) << 13));
     w[2] = (uint16_t)(m | ((((uint32_t)other.zone ^ zone) & 3u) << 2) | (other.mode << 4) | (((((uint32_t)other.zone ^ zone) >> 2) & 3u) << 6) | (cid << 8) | (dual << 9) | (roger << 10) | (big_text << 12) | (gps_keep << 13) | (txp << 14));
-    w[3] = (uint16_t)((ch & 0x3FFu) | (vfo1 << 10) | (scan_fast << 11) | ((uint32_t)ap_fi << 12) | ((uint32_t)(tx_off && !RX_LOCK) << 15));   /* 8.5: only a TX off chosen in Settings is kept: a listen-only build no longer leaves TX off for the next build; bit 10 = 1VFO display, bit 11 = Fast scan */
+    w[3] = (uint16_t)((ch & 0x3FFu) | (vfo1 << 10) | (scan_fast << 11) | ((uint32_t)(tx_off && !RX_LOCK) << 15));   /* 8.5: only a TX off chosen in Settings is kept: a listen-only build no longer leaves TX off for the next build; bit 10 = 1VFO display, bit 11 = Fast scan */
     w[4] = (uint16_t)((other.ch & 0xFFu) | (busy_lock << 8) | (tail_on << 9) | (vox_lv << 10) | (at_off << 13) | (wide_rx << 14) | ((rxm >> 2) << 15));
     w[5] = (uint16_t)(fm | ((vrx & 31u) << 11));   /* 7.5e: the receive code rides in the spare bits */
     w[6] = (uint16_t)fa;
@@ -3444,9 +3435,9 @@ static void set_pack(uint16_t *w)
     w[8] = (uint16_t)fb;
     w[9] = (uint16_t)((fb >> 16) | ((other.ch >> 8) << 12) | ((prio >> 8) << 14));
     w[10] = (uint16_t)(tz12 | ((fmw_off ^ 1u) << 5) | ((rxm & 3u) << 6) | ((saver_off ^ 1u) << 8) | (scan_grp << 9) | (wx_on << 12) | (sq_fac << 13) | ((uint32_t)knob_zones << 14) | (burst << 15));
-    w[11] = (uint16_t)((prio & 0xFFu) | (ap_ssid << 8) | (ap_iv << 12));
-    w[13] = (uint16_t)ap_call;
-    w[14] = (uint16_t)(ap_call >> 16);
+    w[11] = (uint16_t)(prio & 0xFFu);
+    w[13] = 0;
+    w[14] = 0;
     w[12] = (uint16_t)(vtone | (tsq << 8) | (bl_i << 9) | (no_speak << 11) | (bt_on << 12) | ((uint32_t)aud_lv << 13));
     for (uint32_t i = 0; i < 15; i++)
         sum += w[i];
@@ -3518,10 +3509,6 @@ static void set_load(void)
     wx_on = (w[10] >> 12) & 1u;
     sq_fac = (w[10] >> 13) & 1u;
     if (((w[11] & 0xFFu) | ((w[9] >> 14) << 8)) <= NCHAN) prio = (w[11] & 0xFFu) | ((w[9] >> 14) << 8);
-    ap_ssid = (w[11] >> 8) & 15u;
-    if ((w[11] >> 12) <= 5u) ap_iv = w[11] >> 12;
-    if (w[13] != 0xFFFFu || w[14] != 0xFFFFu) ap_call = w[13] | (uint32_t)w[14] << 16;
-    if (ap_call >= 2565726409u) ap_call = 0;
     if ((w[12] & 0xFFu) <= 50u + NDCS && (w[12] >> 15) == 0) {
         aud_lv = (uint8_t)((w[12] >> 13) & 3u);
         no_speak = (w[12] >> 11) & 1u;
@@ -3533,7 +3520,6 @@ static void set_load(void)
     if ((w[3] & 0x3FFu) < NCHAN) ch = w[3] & 0x3FFu;
     vfo1 = (w[3] >> 10) & 1u;
     scan_fast = (uint8_t)((w[3] >> 11) & 1u);
-    ap_fi = (uint8_t)((w[3] >> 12) & 7u);
     tx_off = (uint8_t)((w[3] >> 15) | RX_LOCK);
     if (((w[4] & 0xFFu) | (((w[9] >> 12) & 3u) << 8)) < NCHAN) other.ch = (w[4] & 0xFFu) | (((w[9] >> 12) & 3u) << 8);
     busy_lock = (w[4] >> 8) & 1u;
@@ -3661,13 +3647,11 @@ static void set_flush(void)
 }
 
 static void ab_switch(void);
-/* ---- tools: signal hunter and spectrum ----------------------------------------------------------- */
-enum { SCR_HOME, SCR_MENU, SCR_HUNT, SCR_SPEC, SCR_APPS, SCR_GPS, SCR_RANGE, SCR_WPT, SCR_TEXT, SCR_DTMF, SCR_SAT, SCR_APRS, SCR_SMTR, SCR_OFFS, SCR_RPT, SCR_HW, SCR_FC, SCR_CLK, SCR_TOOLS, SCR_LOG, SCR_CW, SCR_REG, SCR_CHK, SCR_CHM, SCR_BRI, SCR_MOFF, SCR_DIAG };   /* values of in_menu: which screen is up */
+/* ---- tools: scope (spectrum) --------------------------------------------------------------------- */
+enum { SCR_HOME, SCR_MENU, SCR_SPEC, SCR_APPS, SCR_GPS, SCR_RANGE, SCR_WPT, SCR_TEXT, SCR_DTMF, SCR_SAT, SCR_OFFS, SCR_RPT, SCR_HW, SCR_FC, SCR_CLK, SCR_TOOLS, SCR_LOG, SCR_CW, SCR_REG, SCR_CHK, SCR_CHM, SCR_BRI, SCR_MOFF, SCR_DIAG };   /* values of in_menu: which screen is up */
 static void set_mode(uint32_t m);
 static void home_draw(void);
 static void move(uint32_t up);
-static uint16_t hunt_peak;
-static uint8_t hunt_div;
 #define SP_BINS 110u
 #define SP_X    10u
 #define SP_TOP  96u
@@ -3706,53 +3690,6 @@ static void dbm_text(uint32_t at, uint32_t level)        /* "-103 dBm" into ln *
     } else
         ln_num(at + 1, half - 160u, 3, ' ');
     ln_str(at + 5, "dBm");
-}
-
-static void hunt_static(void)
-{
-    tool_bar("Hunt");
-    freq_line(freq, 40, C_CYAN);
-    hint(10, 296, "Up/Down: tune  OK: new peak");
-}
-
-static void hunt_open(void)
-{
-    if (mode == M_FM)
-        set_mode(before_fm);
-    in_menu = SCR_HUNT;
-    hunt_peak = 0;
-    hunt_div = 0;
-    hunt_static();
-}
-
-/* Called after every signal reading (20 ms); redraws five times a second. */
-static void hunt_update(void)
-{
-    uint32_t w, p, half, v = s_meter_value(rssi);
-    if (v > hunt_peak)
-        hunt_peak = v;
-    if (++hunt_div < 10u)
-        return;
-    hunt_div = 0;
-    half = v >> 1;                                 /* the big number: dBm without its minus sign */
-    ln_clear(7);
-    ln[1] = half < 160u ? '-' : ' ';
-    ln_num(2, half < 160u ? 160u - half : half - 160u, 3, ' ');
-    text_l(&F_BIG, 22, 76, ln, C_ACCENT, C_BG);
-    text(&F_MED, 180, 104, "dBm", C_DIM, C_BG);
-    w = v > 40u ? v - 40u : 0;                     /* bar: 40 .. 260 across 220 pixels */
-    if (w > 220u) w = 220u;
-    p = hunt_peak > 40u ? hunt_peak - 40u : 0;
-    if (p > 219u) p = 219u;
-    lcd_rect(10, 150, w, 44, w > 130u ? C_RED : C_GREEN);
-    lcd_rect(10 + w, 150, 220u - w, 44, C_SEG);
-    lcd_rect(10, 146, 222, 4, C_BG);               /* clear where an earlier peak mark stuck out */
-    lcd_rect(10, 194, 222, 4, C_BG);
-    lcd_rect(10 + p, 146, 2, 52, C_TEXT);          /* peak mark */
-    ln_clear(20);
-    ln_str(0, "Peak");
-    dbm_text(5, hunt_peak);
-    text(&F_MED, 10, 210, ln, C_TEXT, C_BG);
 }
 
 static void rf_hop(uint32_t f)                     /* quick retune for the sweep: frequency only */
@@ -3850,203 +3787,6 @@ static void spec_step(void)
 static void t_close(void);
 static void t_open(void);
 static void t_bg_arm(void);
-/* ---- S-meter: a big needle meter, like the ones on old base stations --------------------------------
-   Scale as the bars on home use it (s_of): S1 at 38, six dB an S unit to S9 at 134, then +10 dB every 20
-   up to +40 at 214. S0-S9 take the first 60 % of the arc, +10 to +40 the rest. Angles in 1/4096 turn,
-   from 140 degrees (left end) to 40 degrees (right end); sine from the speech table, in between too. */
-#define SM_CX 120u
-#define SM_CY 232u
-#define SM_LEN 116u
-static int32_t tts_sin(uint32_t i);               /* the speech sine, further down */
-static uint32_t sm_ang, sm_hold, sm_shown;
-static int32_t sm_sin(uint32_t a)                  /* -127..127 */
-{
-    uint32_t i = (a >> 4) & 255u, f = a & 15u;
-    int32_t s0 = tts_sin(i), s1 = tts_sin((i + 1u) & 255u);
-    return s0 + (((s1 - s0) * (int32_t)f) >> 4);
-}
-static uint32_t sm_angle(uint32_t v)               /* receive level to needle angle */
-{
-    uint32_t f, r;
-    if (v <= 26u)
-        f = 0;
-    else if (v <= 134u)
-        f = udiv((v - 26u) * 600u, 108, &r);
-    else
-        f = 600u + udiv((v - 134u > 80u ? 80u : v - 134u) * 400u, 80, &r);
-    return 1593u - udiv(f * 1138u, 1000, &r);
-}
-static void sm_point(uint32_t a, uint32_t rad, uint32_t *x, uint32_t *y)
-{
-    int32_t c = sm_sin(a + 1024u), s = sm_sin(a);
-    *x = (uint32_t)((int32_t)SM_CX + (((int32_t)rad * c * 258) >> 15));
-    *y = (uint32_t)((int32_t)SM_CY - (((int32_t)rad * s * 258) >> 15));
-}
-static void sm_ray(uint32_t a, uint32_t r0, uint32_t r1, uint32_t color, uint32_t w)   /* a line along a radius */
-{
-    uint32_t x0, y0, x1, y1;
-    int32_t dx, dy, sx, sy, err;
-    sm_point(a, r0, &x0, &y0);
-    sm_point(a, r1, &x1, &y1);
-    dx = (int32_t)x1 - (int32_t)x0; dy = (int32_t)y1 - (int32_t)y0;
-    sx = dx < 0 ? -1 : 1; sy = dy < 0 ? -1 : 1;
-    if (dx < 0) dx = -dx;
-    if (dy < 0) dy = -dy;
-    err = dx - dy;
-    for (;;) {                                     /* Bresenham */
-        lcd_rect(x0, y0, w, w, color);
-        if (x0 == x1 && y0 == y1)
-            break;
-        int32_t e2 = 2 * err;
-        if (e2 > -dy) { err -= dy; x0 = (uint32_t)((int32_t)x0 + sx); }
-        if (e2 < dx) { err += dx; y0 = (uint32_t)((int32_t)y0 + sy); }
-    }
-}
-static void sm_title(void)
-{
-    uint32_t c = mode == M_CH ? ch + 1u : chan_at(freq), k = 0, r, m;
-    const char *nm = mode == M_FM ? "FM radio" : c ? CH(c - 1u).name : "VFO";
-    ln_clear(26);
-    for (uint32_t i = 0; nm[i] && i < 10u; i++)
-        ln[k++] = nm[i];
-    k += 2u;
-    m = udiv(freq, 100000, &r);
-    ln_num(k, m, 3, ' ');
-    ln[k + 3u] = '.';
-    ln_num(k + 4u, udiv(r, 10, &m), 4, '0');
-    ln[k + 8u] = 0;
-    lcd_rect(0, 28, WIDTH, 22, C_BG);
-    text_c(&F_MED, 28, ln, C_TEXT, C_BG);
-}
-static void sm_open(void)
-{
-    static const uint8_t lab[7] = { 38, 62, 86, 110, 134, 174, 214 };
-    static const char *const txt[7] = { "1", "3", "5", "7", "9", "+20", "+40" };
-    uint32_t x, y, v;
-    in_menu = SCR_SMTR;
-    lcd_clear();
-    status_top(s_level());
-    sm_title();
-    rcard(4, 56, 232, 196, C_TILE);
-    for (uint32_t i = 0; i < 7u; i++) {             /* the numbers */
-        uint32_t w = slen(txt[i]) * 8u;
-        sm_point(sm_angle(lab[i]), 146, &x, &y);
-        x = x < w / 2u + 6u ? 6u : x + w / 2u > 234u ? 234u - w : x - w / 2u;
-        text(&F_S8, x, y - 8u, txt[i], lab[i] > 134u ? C_RED : C_TEXT, C_TILE);
-    }
-    for (uint32_t a = 455; a <= 1593u; a += 3u) {  /* the arc: white to S9, red above */
-        sm_point(a, 134, &x, &y);
-        lcd_rect(x, y, 2, 3, a > sm_angle(134) ? C_TEXT : C_RED);
-    }
-    for (uint32_t v = 38; v <= 214u; v += v < 134u ? 12u : 20u) {   /* ticks: long ones where there is a number */
-        uint32_t big = 0;
-        for (uint32_t i = 0; i < 7u; i++)
-            big |= lab[i] == v;
-        sm_ray(sm_angle(v), big ? 122u : 127u, 133, v > 134u ? C_RED : C_TEXT, 2);
-    }
-    v = s_meter_value(rssi);
-    sm_ang = sm_angle(v);
-    sm_avg = (uint16_t)(v << 3);
-    sm_ref = 0;
-    sm_peak = sm_hold = 0;
-    sm_shown = 0xFFFFu;
-    sm_ray(sm_ang, 14, SM_LEN, C_ORNG, 3);
-    half_disc(SM_CX, SM_CY, 9, 0x4208u, 1);
-    sm_update();
-}
-/* The bottom line of the S-meter screen: what the squelch works from, five times a second: the reading
-   (register 0x67), the chip's noise and glitch figures (0x65, 0x63) and the chip's own decision (0x0C bit 1;
-   it means something only with Sq = Factory, which gives the chip its thresholds). */
-static void sm_numbers(void)
-{
-    static uint32_t n;
-    if (++n < 10u || mode == M_FM)
-        return;
-    n = 0;
-    ln_clear(28);
-    if (rx_tone() || rx_dcs()) {                   /* 9.0c: with a receive tone or code: the chip's flags and the code it reads */
-        static const uint8_t rg[4] = { 0x0C, 0x68, 0x69, 0x6A };
-        for (uint32_t k = 0; k < 4u; k++) {
-            uint32_t c = rf_read(rg[k]);
-            for (uint32_t i = 0; i < 4u; i++)
-                ln[k * 7u + i] = "0123456789ABCDEF"[(c >> (12u - 4u * i)) & 15u];
-        }
-    } else {
-        ln_str(0, "sig");
-        ln_num(4, s_meter_value(rssi), 3, ' ');
-        ln_str(9, "nz");
-        ln_num(12, rf_read(0x65) & 0x7Fu, 3, ' ');
-        if (vox_lv) {                              /* 9.0f: with VOX on, the microphone level VOX compares (0-255): the
-                                                      highest of the last second or so, in place of the glitch count */
-            static uint8_t mic_pk;
-            uint32_t m = adc_sample(1) & 0xFFu;
-            mic_pk = (uint8_t)(m >= mic_pk ? m : mic_pk - 1u);
-            ln_str(17, "mic");
-            ln_num(21, mic_pk, 3, ' ');
-        } else {
-            ln_str(17, "gl");
-            ln_num(20, rf_read(0x63) & 0xFFu, 3, ' ');
-        }
-        ln_str(25, (rf_read(0x0C) & 2u) ? "ON" : "--");
-    }
-    text(&F_S8, 8, 301, ln, sq_fac ? C_TEXT : C_DIM, C_BG);
-}
-static void sm_update(void)
-{
-    uint32_t v = mode == M_FM ? 0 : s_meter_value(rssi), t = sm_angle(v), na, r, s, show;
-    sm_numbers();
-    na = sm_ang + (t > sm_ang ? udiv(t - sm_ang + 2u, 3, &r) : 0u) - (t < sm_ang ? udiv(sm_ang - t + 2u, 3, &r) : 0u);
-    if (na != sm_ang && (na > sm_ang + 5u || na + 5u < sm_ang || na == t)) {     /* move the needle */
-        sm_ray(sm_ang, 14, SM_LEN, C_TILE, 3);
-        sm_ang = na;
-        sm_ray(sm_ang, 14, SM_LEN, C_ORNG, 3);
-        half_disc(SM_CX, SM_CY, 9, 0x4208u, 1);
-    }
-    if (v > sm_peak) {
-        sm_peak = v;
-        sm_hold = 100;                             /* about two seconds */
-    } else if (sm_hold)
-        sm_hold--;
-    else if (sm_peak)
-        sm_peak = sm_peak > 4u ? sm_peak - 4u : 0;
-    sm_avg = (uint16_t)(sm_avg - (sm_avg >> 3) + v);
-    show = v | (s_of(sm_peak) << 9) | ((uint32_t)is_open << 14) | (sm_ref ? (uint32_t)(sm_avg >> 4) << 15 : 0u);
-    if (show == sm_shown)
-        return;
-    sm_shown = show;
-    ln_clear(16);                                  /* S9+20   -53 dBm */
-    s = s_of(v);
-    ln[0] = 'S';
-    ln[1] = (char)('0' + (s > 9u ? 9u : s));
-    if (s > 9u) { ln[2] = '+'; ln_num(3, (s - 9u) * 10u, 2, '0'); }
-    ln[5] = 0;
-    lcd_rect(0, 255, WIDTH, 24, C_BG);
-    text_c(&F_MED, 255, ln, is_open ? C_GREEN : C_TEXT, C_BG);
-    ln_clear(26);
-    r = v / 2u;                                    /* dBm = level / 2 - 160, as the S-units, Scope and Hunt use
-                                                      (8.5f, #29: this screen said 140, 20 dB too high) */
-    r = r >= 160u ? 0u : 160u - r;
-    ln[0] = '-';
-    ln_num(1, r, r > 99u ? 3u : 2u, '0');
-    na = r > 99u ? 4u : 3u;
-    if (sm_ref) {                                  /* antenna compare (8.1): now against antenna A, in dB */
-        int32_t d = (int32_t)(sm_avg >> 3) - (int32_t)sm_ref, a = d < 0 ? -d : d;
-        ln_str(na, " dBm  vs A ");
-        na += 11u;
-        ln[na] = d < 0 ? '-' : '+';
-        ln_num(na + 1u, (uint32_t)(a + 1) >> 1, (uint32_t)a >= 19u ? 2u : 1u, '0');
-        ln_str(na + ((uint32_t)a >= 19u ? 3u : 2u), " dB");
-    } else {
-        ln_str(na, " dBm   peak S");
-        na += 13u;
-        s = s_of(sm_peak);
-        ln[na] = (char)('0' + (s > 9u ? 9u : s));
-        if (s > 9u) { ln[na + 1u] = '+'; ln_num(na + 2u, (s - 9u) * 10u, 2, '0'); }
-    }
-    lcd_rect(0, 281, WIDTH, 17, C_BG);
-    text_c(&F_S8, 281, ln, C_DIM, C_BG);
-}
-
 static void hw_release(void);
 static void hl_close(void);
 static void tool_close(void)
@@ -4064,7 +3804,7 @@ static void tool_close(void)
     }
     if (in_menu == SCR_TEXT)
         t_close();
-    if ((in_menu == SCR_GPS || in_menu == SCR_WPT || in_menu == SCR_SAT || in_menu == SCR_APRS || in_menu == SCR_RPT || in_menu == SCR_TEXT) && !gps_keep)
+    if ((in_menu == SCR_GPS || in_menu == SCR_WPT || in_menu == SCR_SAT || in_menu == SCR_RPT || in_menu == SCR_TEXT) && !gps_keep)
         gps_stop();
     if (in_menu == SCR_SPEC || in_menu == SCR_RANGE) {
         freq = sp_home;
@@ -4077,27 +3817,6 @@ static void tool_key(uint32_t k, uint32_t back, uint32_t ok, uint32_t up, uint32
 {
     if (k == back) {
         tool_close();
-        return;
-    }
-    if (in_menu == SCR_HUNT) {
-        if (k == up || k == down) {
-            move(k == up);
-            freq_line(freq, 40, C_CYAN);
-            hunt_peak = 0;
-        } else if (k == ok)
-            hunt_peak = 0;
-        return;
-    }
-    if (in_menu == SCR_SMTR) {
-        if (k == up || k == down) {
-            move(k == up);
-            sm_title();
-        } else if (k == ok) {                      /* antenna A saved: what is heard now is shown against it */
-            sm_ref = (uint16_t)((sm_avg >> 3) | (sm_avg >> 3 ? 0u : 1u));
-            sm_shown = 0xFFFFFFFFu;
-            note("Antenna A saved");
-        }
-        sm_peak = 0;                               /* any other key: forget the peak */
         return;
     }
     if (k == up || k == down) {                    /* spectrum: shift by a quarter of the width */
@@ -9495,310 +9214,14 @@ static void st_key(uint32_t k)
 }
 
 
-/* ---- APRS: send your GPS position on 144.390 MHz -----------------------------------------------------
-   Transmit only (the radio's received audio does not reach the processor, so it cannot decode).
-   Bell 202 tones (1200 / 2200 Hz) from the radio chip's tone generator, register 0x71 = Hz x 10.3245,
-   switched every 1/1200 s; AX.25 UI frame with HDLC flags, bit stuffing, NRZI and the X.25 check.
-   Destination APZUV3, path WIDE1-1,WIDE2-1, symbol "/[" (person). Tone set-up as the UV-K5 family does it. */
-static uint32_t ap_last, ap_sent, ap_edit;
-static char ap_buf[7];
-static const uint8_t ap_ivmin[6] = { 0, 1, 2, 5, 10, 30 };
-
-static char ap_ch(uint32_t v) { return v == 0 ? ' ' : v <= 10u ? (char)('0' + v - 1u) : (char)('A' + v - 11u); }
-static void ap_unpack(char *o)
-{
-    uint32_t v = ap_call, r;
-    for (int32_t i = 5; i >= 0; i--) {
-        v = udiv(v, 37, &r);
-        o[i] = ap_ch(r);
-    }
-    o[6] = 0;
-}
-static uint32_t ap_pack(const char *c)
-{
-    uint32_t v = 0;
-    for (uint32_t i = 0; i < 6; i++) {
-        uint32_t d = c[i] >= 'A' && c[i] <= 'Z' ? (uint32_t)(c[i] - 'A') + 11u : c[i] >= '0' && c[i] <= '9' ? (uint32_t)(c[i] - '0') + 1u : 0;
-        v = v * 37u + d;
-    }
-    return v;
-}
-
-/* bit timing from the SysTick counter: 96 MHz, 80000 ticks a bit */
-static uint32_t ap_t, ap_ones, ap_tone;
-static void ap_wait_bit(void)
-{
-    uint32_t left = 80000u;
-    while (left) {
-        uint32_t now = SYST_CVR, d = ap_t >= now ? ap_t - now : ap_t + 96000u - now;
-        if (d >= left) {
-            ap_t = ap_t >= left ? ap_t - left : ap_t + 96000u - left;
-            return;
-        }
-        left -= d;
-        ap_t = now;
-    }
-}
-static void ap_bit(uint32_t b)                    /* NRZI: a 0 changes the tone, a 1 keeps it */
-{
-    if (!b)
-        ap_tone ^= 1u;
-    rf_write(0x71, ap_tone ? 22714u : 12389u);
-    ap_wait_bit();
-}
-static void ap_byte(uint32_t v, uint32_t stuff)
-{
-    for (uint32_t i = 0; i < 8; i++, v >>= 1) {
-        ap_bit(v & 1u);
-        if (!stuff)
-            ap_ones = 0;
-        else if (v & 1u) {
-            if (++ap_ones == 5u) {
-                ap_bit(0);
-                ap_ones = 0;
-            }
-        } else
-            ap_ones = 0;
-    }
-}
-
-static int32_t ap_lat, ap_lon;
-static uint32_t ap_pos(void)                       /* 8.5e: the position a beacon sends: the fix, else my position */
-{
-    if (g_fix) { ap_lat = g_lati; ap_lon = g_loni; return 1; }
-    if (pos_man) { ap_lat = pos_lat; ap_lon = pos_lon; return 1; }
-    return 0;
-}
-static uint32_t ap_frame(uint8_t *f)
-{
-    static const char dst[] = "APZUV3", p1[] = "WIDE1 ", p2[] = "WIDE2 ";
-    char call[7];
-    uint32_t n = 0, r, lat, lon, d, m;
-    ap_unpack(call);
-    for (uint32_t i = 0; i < 6; i++) f[n++] = (uint8_t)(dst[i] << 1);
-    f[n++] = 0x60;
-    for (uint32_t i = 0; i < 6; i++) f[n++] = (uint8_t)((call[i] ? call[i] : ' ') << 1);
-    f[n++] = (uint8_t)(0x60 | (ap_ssid << 1));
-    for (uint32_t i = 0; i < 6; i++) f[n++] = (uint8_t)(p1[i] << 1);
-    f[n++] = 0x60 | (1u << 1);
-    for (uint32_t i = 0; i < 6; i++) f[n++] = (uint8_t)(p2[i] << 1);
-    f[n++] = 0x60 | (1u << 1) | 1u;
-    f[n++] = 0x03;
-    f[n++] = 0xF0;
-    /* "!DDMM.mmN/DDDMM.mmW[UV-32" */
-    lat = (uint32_t)(ap_lat < 0 ? -ap_lat : ap_lat);
-    lon = (uint32_t)(ap_lon < 0 ? -ap_lon : ap_lon);
-    f[n++] = '!';
-    d = udiv(lat, 600000, &r); m = udiv(r, 100, &r);
-    f[n++] = (uint8_t)('0' + udiv(d, 10, &r)); f[n++] = (uint8_t)('0' + r);
-    f[n++] = (uint8_t)('0' + udiv(m, 1000, &r)); m = r; f[n++] = (uint8_t)('0' + udiv(m, 100, &r)); m = r;
-    f[n++] = '.'; f[n++] = (uint8_t)('0' + udiv(m, 10, &r)); f[n++] = (uint8_t)('0' + r);
-    f[n++] = ap_lat < 0 ? 'S' : 'N';
-    f[n++] = '/';
-    d = udiv(lon, 600000, &r); m = udiv(r, 100, &r);
-    f[n++] = (uint8_t)('0' + udiv(d, 100, &r)); f[n++] = (uint8_t)('0' + udiv(r, 10, &r)); f[n++] = (uint8_t)('0' + r);
-    f[n++] = (uint8_t)('0' + udiv(m, 1000, &r)); m = r; f[n++] = (uint8_t)('0' + udiv(m, 100, &r)); m = r;
-    f[n++] = '.'; f[n++] = (uint8_t)('0' + udiv(m, 10, &r)); f[n++] = (uint8_t)('0' + r);
-    f[n++] = ap_lon < 0 ? 'W' : 'E';
-    f[n++] = '[';
-    for (const char *c = "UV-32 open fw"; *c; c++) f[n++] = (uint8_t)*c;
-    {                                              /* X.25 check, sent low byte first */
-        uint32_t crc = 0xFFFFu;
-        for (uint32_t i = 0; i < n; i++) {
-            crc ^= f[i];
-            for (uint32_t k = 0; k < 8; k++)
-                crc = (crc & 1u) ? (crc >> 1) ^ 0x8408u : crc >> 1;
-        }
-        crc ^= 0xFFFFu;
-        f[n++] = (uint8_t)crc;
-        f[n++] = (uint8_t)(crc >> 8);
-    }
-    return n;
-}
-
-static uint32_t ap_send(void)
-{
-    uint8_t f[96];
-    uint32_t n, save_f = freq, save_m = mode, save_s = scanning, r50;   /* tx_start() ends a scan: it goes on afterwards */
-    if (!ap_pos() || !ap_call)
-        return 0;
-    n = ap_frame(f);
-    freq = AP_F;
-    mode = M_VFO;
-    if (!tx_ok()) {
-        freq = save_f; mode = save_m;
-        return 0;
-    }
-    tx_plain_ = 1;
-    tx_start();
-    tx_plain_ = 0;
-    r50 = rf_read(0x50);                           /* put back afterwards: it also sets the microphone path */
-    rf_write(0x50, 0xBB20);                        /* microphone off while the tones go out */
-    rf_write(0x70, 0xC200);                        /* tone 1 on, gain 66 */
-    rf_write(0x71, 12389);
-    rf_write(0x50, 0x3B20);
-    delay_ms(20);
-    ap_tone = 0;
-    ap_ones = 0;
-    ap_t = SYST_CVR;
-    for (uint32_t i = 0; i < 45; i++)              /* about 300 ms of flags first */
-        ap_byte(0x7E, 0);
-    for (uint32_t i = 0; i < n; i++)
-        ap_byte(f[i], 1);
-    for (uint32_t i = 0; i < 3; i++)
-        ap_byte(0x7E, 0);
-    rf_write(0x70, 0x0000);
-    rf_write(0x50, r50);
-    tx_stop();
-    freq = save_f;
-    mode = save_m;
-    rf_tune();
-    if (save_s) {                                  /* 9.1 (PR #106, Carlos Niebla): a beacon sent during a scan: the
-                                                      scan goes on (up to 9.0 it stayed off) */
-        scanning = 1;
-        scan_hold = scan_wait = 0;
-        scan_sig = 0;
-        if (mode == M_CH)
-            scan_list_build();
-        draw_status();
-    }
-    ap_last = up_s;
-    ap_sent++;
-    return 1;
-}
-
-static void ap_draw(void)
-{
-    char c[7];
-    uint32_t r;
-    tool_bar("APRS");
-    ap_unpack(c);
-    ln_clear(21);
-    ln_str(0, "Call ");
-    if (ap_edit)
-        for (uint32_t i = 0; i < 6; i++) ln[5 + i] = ap_buf[i] ? ap_buf[i] : '_';
-    else if (ap_call)
-        ln_str(5, c);
-    else
-        ln_str(5, "not set");
-    if (!ap_edit && ap_call) {
-        ln_str(12, "-");
-        ln_num(13, ap_ssid, 2, ' ');
-    }
-    text(&F_MED, 6, 40, ln, ap_edit ? C_ACCENT : C_TEXT, C_BG);
-    ln_clear(21);
-    ln_str(0, "Every ");
-    if (ap_iv) { ln_num(6, ap_ivmin[ap_iv], 2, ' '); ln_str(9, "min"); } else ln_str(6, "off (OK sends)");
-    text(&F_MED, 6, 70, ln, C_TEXT, C_BG);
-    ln_clear(21);
-    ln_str(0, g_fix ? "GPS fix" : pos_man ? "My position" : gps_on ? "Waiting for GPS" : "GPS off");
-    text(&F_MED, 6, 100, ln, g_fix || pos_man ? C_GREEN : C_FREQ, C_BG);
-    ln_clear(21);
-    ln_str(0, "Sent ");
-    ln_num(5, ap_sent, 3, ' ');
-    if (ap_sent) {
-        ln_str(9, "last");
-        ln_num(14, udiv(up_s - ap_last, 60, &r), 3, ' ');
-        ln_str(17, "min");
-    }
-    text(&F_MED, 6, 130, ln, C_TEXT, C_BG);
-    freq_line(AP_F, 160, C_CYAN);
-    text(&F_S8, 6, 196, ap_fn[ap_fi < 7u ? ap_fi : 0], C_DIM, C_BG);
-    if (ap_edit) {
-        hint(6, 250, "Keys type, * deletes");
-        hint(6, 267, "OK: save   Back: cancel");
-    } else {
-        hint(6, 216, "*: frequency (region)");
-        hint(6, 233, "OK: send now  #: callsign");
-        hint(6, 250, "P1 P2: SSID");
-        hint(6, 267, "Up/Down: how often");
-        hint(6, 284, "Transmits! Licence needed.");
-    }
-}
-
-static void ap_open(void)
-{
-    if (mode == M_FM)
-        set_mode(before_fm);
-    in_menu = SCR_APRS;
-    ap_edit = 0;
-    if (!gps_on)
-        gps_start();
-    ap_draw();
-}
-
-static void ap_key(uint32_t k)
-{
-    uint32_t d = k < 20u ? digit_of[k] : 0xFFu;
-    if (ap_edit) {
-        uint32_t n = 0;
-        while (n < 6u && ap_buf[n]) n++;
-        if (k == K_BACK) ap_edit = 0;
-        else if (k == K_OK) { ap_call = ap_pack(ap_buf); ap_edit = 0; }
-        else if (k == K_STAR) { if (n) ap_buf[n - 1u] = 0; t_tapkey = 99; }
-        else if (d <= 9u) {
-            const char *set = d == 1u ? "1" : d == 0u ? "0" : t_taps[d];
-            if (t_tapkey == d && n && t_tapleft) {
-                char cur = ap_buf[n - 1u];
-                uint32_t i = 0;
-                while (set[i] && set[i] != cur) i++;
-                ap_buf[n - 1u] = set[i] && set[i + 1u] ? set[i + 1u] : set[0];
-            } else if (n < 6u) {
-                ap_buf[n] = set[0];
-            }
-            t_tapkey = d;
-            t_tapleft = 31;                        /* about a second to press the same key again */
-        }
-        ap_draw();
-        return;
-    }
-    if (k == K_BACK)
-        tool_close();
-    else if (k == K_STAR) {
-        ap_fi = (uint8_t)(ap_fi + 1u < 7u ? ap_fi + 1u : 0);
-        ap_draw();
-    } else if (k == K_HASH) {
-        ap_unpack(ap_buf);
-        for (int32_t i = 5; i >= 0 && ap_buf[i] == ' '; i--) ap_buf[i] = 0;
-        if (!ap_call) ap_buf[0] = 0;
-        ap_edit = 1;
-        t_tapkey = 99;
-        ap_draw();
-    } else if (k == K_OK) {
-        ln_clear(21);
-        ln_str(0, !ap_call ? "Set a callsign first" : !g_fix && !pos_man ? "No fix, no position" : "Sending...");
-        text(&F_MED, 6, 200, ln, C_ACCENT, C_BG);
-        if (ap_send())
-            ap_draw();
-    } else if (k == K_P1 || k == K_P2) {
-        ap_ssid = k == K_P2 ? (ap_ssid + 1u) & 15u : (ap_ssid + 15u) & 15u;
-       
-        ap_draw();
-    } else if (k == K_UP || k == K_DOWN) {
-        ap_iv = k == K_UP ? (ap_iv < 5u ? ap_iv + 1u : 0) : (ap_iv ? ap_iv - 1u : 5u);
-       
-        ap_draw();
-    }
-}
-
-/* Called once a second from the main loop: the automatic beacon (needs the GPS on, for example "GPS: Always on"). */
-static void ap_tick(void)
-{
-    if (t_tapleft > 30u) t_tapleft -= 30u; else t_tapleft = 0;
-    if (ap_iv && ap_call && (g_fix || pos_man) && !txing && !ptt && in_menu != SCR_TEXT && up_s - ap_last >= ap_ivmin[ap_iv] * 60u) {
-        ap_send();
-        if (in_menu == SCR_APRS) ap_draw();
-    }
-}
-
 /* ---- app launcher: two pages of tiles ------------------------------------------------------------- */
 static uint32_t app_i;
 #include "icons.h"
 static const struct { char name[8]; uint16_t color; } apps[] = {           /* label, icon colour */
-    {"RADIO", C_BLUE}, {"SCOPE", C_GREEN}, {"HUNT", C_ORNG}, {"SCAN", C_RED}, {"ZONES", C_CYAN}, {"DUAL", C_ORNG},
+    {"RADIO", C_BLUE}, {"SCOPE", C_GREEN}, {"", 0}, {"SCAN", C_RED}, {"ZONES", C_CYAN}, {"DUAL", C_ORNG},
     {"FM", C_BLUE}, {"GPS", C_BLUE}, {"SETUP", C_DIM}, {"RANGE", C_PURP}, {"", 0}, {"WAYPT", C_GREEN},
     {"", 0}, {"TEXT", C_PURP}, {"", 0}, {"DTMF", C_GREEN}, {"", 0},
-    {"SAT", C_ORNG}, {"APRS", C_GREEN}, {"COMPASS", C_RED}, {"SMETER", C_YEL}, {"REPEAT", C_CYAN}, {"COUNTER", C_ORNG}, {"CLOCK", C_BLUE}, {"TOOLS", C_DIM},
+    {"SAT", C_ORNG}, {"", 0}, {"COMPASS", C_RED}, {"", 0}, {"REPEAT", C_CYAN}, {"COUNTER", C_ORNG}, {"CLOCK", C_BLUE}, {"TOOLS", C_DIM},
     {"", 0}, {"", 0}
 };
 
@@ -9823,23 +9246,24 @@ static uint32_t icon_px(uint32_t g, uint32_t r, uint32_t c)   /* menu_paint: mar
 }
 
 
-/* iPhone-style springboard: 3 x 3 big icons a page, a dock of 4 (RADIO TEXT GPS SETUP) under them.
+/* iPhone-style springboard: 3 x 3 big icons a page, a dock of 3 (RADIO TEXT GPS) under them;
+   SETUP is the first app on the grid (wave-s32). The removed apps keep their numbers.
    app_i is a position: < NG on the grid (order[] gives the app), NG + k is dock slot k. */
 #include "icons36r.h"                       /* 9.1: the icons as runs (gen_icons36_rle.py) */
 #define APG 9u
-static const uint8_t order0[] = {                /* 9.2u: grouped as on the DM-32, two full pages */
-    1, 3, 2, 21, 4, 5, 6, 9, 20,                    /* radio: SCOPE SCAN HUNT / REPEAT ZONES DUAL / FM RANGE SMETER */
-    18, 17, 15, 19, 11, 23, 22, 24                  /* data and tools: APRS SAT DTMF / COMPASS WAYPT CLOCK / COUNTER TOOLS */
+static const uint8_t order0[] = {                /* wave-s32: SETUP first, then the remaining apps */
+    8, 1, 3, 21, 4, 5, 6, 9, 17,                    /* SETUP SCOPE SCAN / REPEAT ZONES DUAL / FM RANGE SAT */
+    15, 19, 11, 23, 22, 24                          /* DTMF COMPASS WAYPT / CLOCK COUNTER TOOLS */
 };
-static uint32_t app_hid(uint32_t h, uint32_t a)    /* 9.2u: ZONES always shows */
+static uint32_t app_hid(uint32_t h, uint32_t a)    /* 9.2u, wave-s32: ZONES and SETUP always show */
 {
-    return a == 4u ? 0 : (h >> a) & 1u;
+    return a == 4u || a == 8u ? 0 : (h >> a) & 1u;
 }
 /* 8.3: the grid holds only the apps the build keeps (no copy in memory: there is no room left there). */
 static uint32_t vis(uint32_t i)                    /* app at visible place i (i = array size: the count) */
 {
     uint32_t h = wxcfg()->hide, n = 0;
-    if ((h & 0x1FFDE6Eu) == 0x1FFDE6Eu)             /* every grid app hidden: TOOLS stays */
+    if ((h & 0x1EA8A6Au) == 0x1EA8A6Au)             /* every grid app hidden: TOOLS stays */
         h &= ~(1u << 24);
     for (uint32_t k = 0; k < sizeof order0; k++)
         if (!app_hid(h, order0[k])) {
@@ -9850,7 +9274,8 @@ static uint32_t vis(uint32_t i)                    /* app at visible place i (i 
     return n;
 }
 #define NG vis(sizeof order0)
-static const uint8_t dock[4] = { 0, 13, 7, 8 };
+static const uint8_t dock[] = { 0, 13, 7 };
+#define NDOCK (sizeof dock / sizeof dock[0])
 static uint32_t app_pg;
 static uint32_t app_page(uint32_t i)
 {
@@ -9893,7 +9318,7 @@ static void apps_tile(uint32_t i)
 {
     uint32_t a = app_of(i), x, y, sz, r, row, pos, n, bg;
     if (i >= NG) {
-        x = 30u + (i - NG) * 50u;
+        x = 54u + (i - NG) * 50u;
         y = 283;
         sz = 32;
     } else {
@@ -9931,8 +9356,8 @@ static void apps_draw(void)
         lcd_rect(x + 1u, 270, 6, 8, c);
         lcd_rect(x, 271, 8, 6, c);
     }
-    rcard(18, 280, 204, 39, C_GROUP);                                   /* the dock */
-    for (uint32_t k = 0; k < 4u; k++)
+    rcard(43, 280, 154, 39, C_GROUP);                                   /* the dock: three icons, centred */
+    for (uint32_t k = 0; k < NDOCK; k++)
         apps_tile(NG + k);
 }
 
@@ -9948,7 +9373,6 @@ static void apps_launch(uint32_t i)
 {
     switch (i) {
     case 1: spec_open(0); break;
-    case 2: hunt_open(); break;
     case 3:                                        /* scan from the home screen */
         if (mode == M_FM)
             set_mode(before_fm);
@@ -9984,9 +9408,7 @@ static void apps_launch(uint32_t i)
     case 13: t_open(); break;
     case 15: dt_open(); break;
     case 17: st_open(); break;
-    case 18: ap_open(); break;
     case 19: gps_open(); gps_show(1); break;      /* compass: the GPS app's compass view */
-    case 20: sm_open(); break;
     case 21: rp_open(); break;
     case 22: fc_open(); break;
     case 23: ck_open(); break;
@@ -10010,14 +9432,14 @@ static void apps_pick(uint32_t i)
 static void apps_side(uint32_t right)              /* Left / Right arrow: along the row; past the edge, the next page, same row */
 {
     uint32_t r, col, pages = udiv(NG + APG - 1u, APG, &r), page = app_page(app_i), pos, row, t;
-    if (app_i >= NG) {                             /* the dock: along its four; past the end, the next / previous page (wraps), */
+    if (app_i >= NG) {                             /* the dock: along its three; past the end, the next / previous page (wraps), */
         r = app_i - NG;                            /* the dock itself stays: the first / last icon */
-        if (right ? r < 3u : r > 0u) {
+        if (right ? r + 1u < NDOCK : r > 0u) {
             apps_pick(NG + (right ? r + 1u : r - 1u));
             return;
         }
         app_pg = right ? (page + 1u < pages ? page + 1u : 0) : (page ? page - 1u : pages - 1u);
-        app_i = NG + (right ? 0u : 3u);
+        app_i = NG + (right ? 0u : NDOCK - 1u);
         apps_draw();
         return;
     }
@@ -10051,9 +9473,9 @@ static void apps_key(uint32_t k)
     else if (k == K_BACK)
         home_draw();
     else if (k == K_KNOB_R)                        /* the knob: one app at a time, line by line, as before */
-        apps_pick(app_i + 1u < NG + 4u ? app_i + 1u : 0);
+        apps_pick(app_i + 1u < NG + NDOCK ? app_i + 1u : 0);
     else if (k == K_KNOB_L)
-        apps_pick(app_i ? app_i - 1u : NG + 3u);
+        apps_pick(app_i ? app_i - 1u : NG + NDOCK - 1u);
     else if (k == K_P2)
         apps_side(1);
     else if (k == K_P1)
@@ -11013,7 +10435,7 @@ static void hl_key(uint32_t k)
 }
 
 /* Morse practice: OK plays five random letters, shown once they have been sent (copy them by ear first);
-   # plays the APRS callsign; * changes the speed. Sound from the speaker only, nothing is transmitted. */
+   * changes the speed. Sound from the speaker only, nothing is transmitted. */
 static uint8_t cw_wpm;                            /* 0 = 15 wpm */
 #define CW_WPM (cw_wpm ? cw_wpm : 15u)
 static void cw_char(uint32_t c)                    /* one letter or digit, then the gap after it */
@@ -11063,7 +10485,7 @@ static void cw_open(void)
     text_c(&F_MED, 26, "Morse", C_TEXT, C_BG);
     cw_draw();
     text_c(&F_S8, 250, "OK: 5 letters to copy", C_DIM, C_BG);
-    text_c(&F_S8, 268, "#: my call   *: speed", C_DIM, C_BG);
+    text_c(&F_S8, 268, "*: speed", C_DIM, C_BG);
     text_c(&F_S8, 286, "Back: home", C_DIM, C_BG);
 }
 static void cw_key(uint32_t k)
@@ -11087,15 +10509,6 @@ static void cw_key(uint32_t k)
         cw_play(g);
         lcd_rect(0, 120, WIDTH, 60, C_BG);
         text_c(&F_MED, 140, g, C_ACCENT, C_BG);
-    } else if (k == K_HASH) {
-        if (!ap_call) {
-            text_c(&F_S8, 190, "Set a callsign in APRS first", C_ORNG, C_BG);
-            return;
-        }
-        ap_unpack(g);
-        lcd_rect(0, 120, WIDTH, 60, C_BG);
-        text_c(&F_MED, 140, g, C_ACCENT, C_BG);
-        cw_play(g);
     }
 }
 
@@ -11358,10 +10771,10 @@ static void cm_set(const char *s)                   /* a value (15 letters at mo
 }
 /* 9.2c: Settings > Keys. The jobs and their codes are Studio's (side_act), in Studio's order; 9.2 adds the ZONES app
    (4) at the end (Studio offers it to radios on 9.2 or later). */
-#define KJ_N 22u
-static const uint8_t kj_code[KJ_N] = { 0, 135, 133, 132, 131, 128, 129, 130, 3, 5, 6, 21, 17, 13, 7, 1, 2, 22, 23, 24, 8, 4 };
+#define KJ_N 21u
+static const uint8_t kj_code[KJ_N] = { 0, 135, 133, 132, 131, 128, 129, 130, 3, 5, 6, 21, 17, 13, 7, 1, 22, 23, 24, 8, 4 };
 static const char kj_names[] = "Default\0Ch / VFO\0Ch menu\0Next zone\0Monitor\0Lock\0Reverse\0Offset\0Scan\0Dual watch\0"
-                               "FM radio\0REPEAT\0SAT\0TEXT\0GPS\0SCOPE\0HUNT\0COUNTER\0CLOCK\0TOOLS\0Settings\0Zones\0Other\0"
+                               "FM radio\0REPEAT\0SAT\0TEXT\0GPS\0SCOPE\0COUNTER\0CLOCK\0TOOLS\0Settings\0Zones\0Other\0"
                                "Lower\0Top\0Lower held\0Top held";
 static uint8_t kj_dirty;
 #define kj_str(n) pk(kj_names, n)
@@ -12250,7 +11663,7 @@ static NI void cm_key(uint32_t k)
 #define TL_H 42u
 static void tl_row(uint32_t i)
 {
-    static const uint8_t g[TL_N] = { 2, 13, 15, 1, 0, 8 };   /* icons: HUNT, TEXT, DTMF, SCOPE, RADIO, SETUP */
+    static const uint8_t g[TL_N] = { 2, 13, 15, 1, 0, 8 };   /* icons: Heard log, TEXT, DTMF, SCOPE, RADIO, SETUP */
     static const uint16_t c[TL_N] = { C_ORNG, C_PURP, C_GREEN, C_CYAN, C_BLUE, C_DIM };
     uint32_t my = TL_Y + i * TL_H;
     row_draw(my, g[i], c[i], pk("Heard log\0Morse\0Registers\0Diagnostics\0Radio check\0Website link", i), "", i == tl_i ? C_SELR : C_TILE, 0);
@@ -12338,9 +11751,7 @@ static void on_key(uint32_t k)
         else if (in_menu == SCR_WPT) wp_key(k);
         else if (in_menu == SCR_DTMF) dt_key(k);
         else if (in_menu == SCR_SAT) st_key(k);
-        else if (in_menu == SCR_APRS) ap_key(k);
         else if (in_menu == SCR_TEXT) t_key(k);
-        else if (in_menu == SCR_SMTR) tool_key(k, K_BACK, K_OK, K_UP, K_DOWN, K_P1, K_P2);
         else if (in_menu == SCR_OFFS) of_key(k);
         else if (in_menu == SCR_RPT) rp_key(k);
         else if (in_menu == SCR_CLK) ck_key(k);
@@ -12746,7 +12157,7 @@ static void listen(void)
             draw_info();
         }
     }
-    if (dual && !scanning && !mon && sql && in_menu != SCR_HUNT && other_freq() != rxf()) {   /* 9.0d: not when the other
+    if (dual && !scanning && !mon && sql && other_freq() != rxf()) {   /* 9.0d: not when the other
                                                       side is on this same frequency: with no tone or code of its own
                                                       it took over every signal this side's code had just kept out */
         if (is_open) {
@@ -13288,7 +12699,7 @@ void main_c(void)
             } else {
                 static const uint16_t bl_lim[4] = { 1875, 3750, 0, 937 };      /* in key scans of 16 ms */
                 bl_swallow = 0;
-                if (bl_lim[bl_i] && !bl_dark && in_menu != SCR_SPEC && in_menu != SCR_HUNT && in_menu != SCR_RANGE && in_menu != SCR_SMTR
+                if (bl_lim[bl_i] && !bl_dark && in_menu != SCR_SPEC && in_menu != SCR_RANGE
                     && in_menu != SCR_GPS && in_menu != SCR_WPT && in_menu != SCR_SAT
                     && (is_open ? (bl_idle = 0) : ++bl_idle) >= bl_lim[bl_i]) {   /* 8.5e: on while a signal is heard, then the usual time */
                     bl_dark = 1;
@@ -13421,11 +12832,7 @@ void main_c(void)
                         vo_step();
                     wx_step();
                     ps_step();
-                    if (in_menu == SCR_HUNT)
-                        hunt_update();
-                    else if (in_menu == SCR_SMTR)
-                        sm_update();
-                    else if (in_menu == SCR_MOFF)
+                    if (in_menu == SCR_MOFF)
                         moff_update();
                 }
             }
@@ -13458,7 +12865,6 @@ void main_c(void)
                 up_s++;
                 if (theme == THEME_AU_LIGHT && in_menu == SCR_HOME && !nb_left)
                     light_clock();
-                ap_tick();
                 if (!txing && !ptt && in_menu != SCR_SPEC && in_menu != SCR_RANGE && in_menu != SCR_TEXT)
                     set_tick();
                 if (!bt_link) {

@@ -79,7 +79,7 @@ Settings \> Channel \> Display switches between **2VFO** (default: the radio rea
 | Change transmit power | Hold <kbd>P2</kbd>: Low, Mid, High. Or Settings \> Channel \> TX power. Side A and side B each keep their own (9.4). |
 | Listen to FM broadcast radio | Press the lower side key. Press it again to leave. |
 | Open the apps | <kbd>OK</kbd>. |
-| Open Settings | <kbd>OK</kbd>, then <kbd>Down</kbd> to the row of four icons at the bottom, <kbd>P2</kbd> to the gear (SETUP), <kbd>OK</kbd>. |
+| Open Settings | <kbd>OK</kbd>, then <kbd>OK</kbd> on SETUP, the first app (or press <kbd>1</kbd>). |
 | Turn dual watch on or off | Hold <kbd>P1</kbd>, or the DUAL app. |
 | Set a repeater offset | Hold <kbd>&#35;</kbd>, type the offset in kHz, <kbd>Up</kbd> for +, <kbd>Down</kbd> for -, <kbd>OK</kbd> saves. <kbd>0</kbd> is Off, <kbd>&#35;</kbd> is automatic. |
 | Set a CTCSS tone or DCS code | Settings \> FM \> CTCSS or DCS: on the VFO it sets the VFO, on a channel it opens that channel's editor on the tone. |
@@ -236,15 +236,15 @@ With FM watch on, a call on your other side stops the music while it lasts.
 ## The apps
 
 <table>
-<tr><td align="center" valign="top" width="220"><img src="guide/apps1.png" width="200" alt="Apps, page 1."><br><sub>Apps, page 1.</sub></td><td align="center" valign="top" width="220"><img src="guide/apps3.png" width="200" alt="Apps, page 2, and the four in the row at the bottom."><br><sub>Apps, page 2, and the four in the row at the bottom.</sub></td></tr>
+<tr><td align="center" valign="top" width="220"><img src="guide/apps1.png" width="200" alt="Apps, page 1."><br><sub>Apps, page 1.</sub></td><td align="center" valign="top" width="220"><img src="guide/apps3.png" width="200" alt="Apps, page 2, and the three in the dock at the bottom."><br><sub>Apps, page 2, and the three in the dock at the bottom.</sub></td></tr>
 </table>
 
-<kbd>OK</kbd> on the home screen opens the apps: two pages of nine, and a row of four at the bottom (RADIO, TEXT, GPS, SETUP). 9.2 groups them as on the DM-32, with ZONES.
+<kbd>OK</kbd> on the home screen opens the apps: two pages of nine, and a dock of three at the bottom (RADIO, TEXT, GPS). SETUP is the first app on page 1. 9.2 groups them as on the DM-32, with ZONES.
 
 - <kbd>1</kbd>-<kbd>9</kbd>: open that app on this page. <kbd>0</kbd>: the next page.
 - <kbd>Up</kbd> / <kbd>Down</kbd> / <kbd>P1</kbd> / <kbd>P2</kbd>: move; <kbd>OK</kbd> opens; <kbd>Back</kbd>: home.
-- Page 1, the radio: SCOPE, SCAN, HUNT, REPEAT, ZONES, DUAL, FM, RANGE, SMETER.
-- Page 2, data and tools: APRS, SAT, DTMF, COMPASS, WAYPT, CLOCK, COUNTER, TOOLS.
+- Page 1, the radio and settings: SETUP, SCOPE, SCAN, REPEAT, ZONES, DUAL, FM, RANGE, SAT.
+- Page 2, data and tools: DTMF, COMPASS, WAYPT, CLOCK, COUNTER, TOOLS.
 - **ZONES**: your zones ([Zones](#zones)); <kbd>Back</kbd>: home.
 
 [Build your radio](https://wavexradio.com/build) can leave apps out, so your pages may hold fewer. <kbd>Back</kbd> leaves any app.
@@ -261,17 +261,6 @@ The band around the frequency you are on, as bars and a waterfall.
 - <kbd>P1</kbd> / <kbd>P2</kbd>: narrower or wider (kHz per bar).
 - <kbd>OK</kbd>: go and listen to the strongest bar, on the VFO.
 
-### HUNT
-
-<table>
-<tr><td align="center" valign="top" width="220"><img src="guide/hunt.png" width="200" alt="HUNT: one frequency, big and live."><br><sub>HUNT: one frequency, big and live.</sub></td></tr>
-</table>
-
-The strength of one frequency in dBm, big, with the peak, for finding a transmitter.
-
-- <kbd>Up</kbd> / <kbd>Down</kbd>: tune.
-- <kbd>OK</kbd>: reset the peak.
-
 ### SCAN, DUAL and FM
 
 SCAN starts a scan on the home screen ([Scanning](#scan)). DUAL turns dual watch on or off. FM opens the [FM radio](#fm).
@@ -287,22 +276,6 @@ The five repeaters nearest you by GPS, with offset, tone, distance and direction
 - <kbd>Up</kbd> / <kbd>Down</kbd>: choose.
 - <kbd>P1</kbd> / <kbd>P2</kbd>: all, 2 m or 70 cm.
 - <kbd>OK</kbd>: tune it in on the VFO, with its offset and tone.
-
-### APRS
-
-<table>
-<tr><td align="center" valign="top" width="220"><img src="guide/aprs.png" width="200" alt="APRS before a call sign is set."><br><sub>APRS before a call sign is set.</sub></td></tr>
-</table>
-
-Sends your GPS position as an APRS beacon. It transmits: you need a licence and your call sign.
-
-- <kbd>&#35;</kbd>: type your call sign (keys like a phone keypad, <kbd>&#42;</kbd> deletes, <kbd>OK</kbd> keeps it).
-- <kbd>P1</kbd> / <kbd>P2</kbd>: the SSID.
-- <kbd>OK</kbd>: send a beacon now.
-- <kbd>Up</kbd> / <kbd>Down</kbd>: how often it sends by itself (Off, or 1 to 30 minutes).
-- <kbd>&#42;</kbd>: the frequency for your region.
-
-It needs a GPS fix, or a position typed in the GPS app (<kbd>P2</kbd> there). Messages: "Set a callsign first", "No fix, no position".
 
 ### SAT
 
@@ -326,21 +299,9 @@ GPS shows status, satellites, position, altitude, speed, heading and time. COMPA
 
 - <kbd>OK</kbd>: switch between the GPS page and the compass.
 - <kbd>P1</kbd>: set the trip distance to 0.
-- <kbd>P2</kbd>: type **My position** (used by APRS, REPEAT and TEXT when there is no fix).
+- <kbd>P2</kbd>: type **My position** (used by REPEAT and TEXT when there is no fix).
 
 The GPS is on while these apps are open. Settings \> GPS = Always keeps it on (the clock and the GPS line on the home screen need it).
-
-### SMETER
-
-<table>
-<tr><td align="center" valign="top" width="220"><img src="guide/smeter.png" width="200" alt="SMETER with a needle and peak."><br><sub>SMETER with a needle and peak.</sub></td></tr>
-</table>
-
-A needle S-meter with the peak and the reading in dBm, using the same calibration as the home meter (Settings \> Look & sound \> S-meter sets the noise-floor offset).
-
-- <kbd>Up</kbd> / <kbd>Down</kbd>: tune.
-- <kbd>OK</kbd>: save this reading as antenna A, then compare another antenna with it.
-- Any other key: clear the peak.
 
 ### RANGE
 
@@ -408,7 +369,7 @@ Both keep going when you leave. The timer rings on any screen; any key stops it.
 <kbd>Up</kbd> / <kbd>Down</kbd> pick, <kbd>OK</kbd> opens, <kbd>Back</kbd> leaves.
 
 - **Heard log**: every signal that held the squelch open for a second or more. <kbd>Up</kbd> / <kbd>Down</kbd>: older or newer.
-- **Morse**: practice by ear. <kbd>OK</kbd> plays five letters and then shows them; <kbd>&#35;</kbd> plays your APRS call sign; <kbd>&#42;</kbd> the speed. Nothing is transmitted.
+- **Morse**: practice by ear. <kbd>OK</kbd> plays five letters and then shows them; <kbd>&#42;</kbd> the speed. Nothing is transmitted.
 - **Registers**: the radio chip's registers, read only. <kbd>Up</kbd> / <kbd>Down</kbd>: eight at a time.
 - **Diagnostics**: live numbers for a fault report, read only. Firmware and radio chip version, frequency, mode and side, raw and calibrated signal readings, S level and dBm, noise, glitch and battery ADC, squelch state and threshold, RX tone or code read and TX tone or code set, chip registers (four rows of three), and the scan hop rate and main-loop pass time (`HOP x.x/s PASS xx.xxms`; green while scanning). <kbd>OK</kbd> or <kbd>Back</kbd>: back to TOOLS.
 - **Radio check**: with the cable in, it sends a hardware report to the [Radio check](https://wavexradio.com/check) page.
@@ -617,13 +578,6 @@ Reverse needs a repeater offset on this channel or VFO frequency. Hold <kbd>&#35
 <summary>REPEAT says &quot;No list loaded&quot;, SAT says &quot;No passes loaded&quot;</summary>
 
 Send the lists from [Repeaters](https://wavexradio.com/repeaters) and [Satellites](https://wavexradio.com/satellites). "All past: get new ones" in SAT: send new passes.
-
-</details>
-
-<details>
-<summary>APRS: &quot;Set a callsign first&quot; or &quot;No fix, no position&quot;</summary>
-
-Press <kbd>&#35;</kbd> in APRS and type your call sign. Go outside for a GPS fix, or type My position in the GPS app (<kbd>P2</kbd>).
 
 </details>
 

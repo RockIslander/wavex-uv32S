@@ -16,13 +16,13 @@ Everything WaveX adds to the Baofeng UV-32, as of firmware 9.4. Website: [wavexr
 - **Busy lock** (Settings): no transmitting while the channel is busy. **Tail** (Settings): 55 Hz / DCS turn-off tail when you let go, and other radios' tails are cut off. **VOX** (Settings): Off, 1 (loud voice) to 5 (soft voice); it reads the microphone level the way Baofeng's firmware does and ignores key and knob clicks. **Beep** (Settings): a key beep, a talk permit chirp before you transmit, or both. **1750 Hz** burst (Settings). **Caller ID** (Settings): MDC1200 IDs of stations heard.
 - **Roger** (Settings → Roger): Off, Beep, or MDC1200 PTT ID with your own ID (Settings → MDC ID).
 - **Two squelch types** (Settings → Sq). **Factory**, the default: the radio chip decides from signal strength and noise with the factory's thresholds for each band, the way the stock firmware does; level 1–3 is usual. **Classic**: by signal strength alone, as in 6.8.
-- **S-meter (wave-s32).** An always-on 36-segment S-meter with S1–S9 and S9+20/+40, a dBm scale, and the S reading (`S9+20`) at the bottom left; 1VFO has a larger meter. Settings → Look & sound → S-meter sets the noise-floor offset (0–60 dB, default 42) against a live reading; the squelch is not changed. A red voice audio bar sits inside the meter while receive audio is open (FM radio shows its signal level). The full-screen needle SMETER app keeps peak hold and the chip's raw numbers; with a receive tone or code set, its line shows what the chip reports about the tone or code. The calibration applies to the home meter, status bars, HUNT, SCOPE, RANGE, Heard log and Bluetooth readings.
+- **S-meter (wave-s32).** An always-on 36-segment S-meter with S1–S9 and S9+20/+40, a dBm scale, and the S reading (`S9+20`) at the bottom left; 1VFO has a larger meter. Settings → Look & sound → S-meter sets the noise-floor offset (0–60 dB, default 42) against a live reading; the squelch is not changed. A red voice audio bar sits inside the meter while receive audio is open (FM radio shows its signal level). The calibration applies to the home meter, status bars, SCOPE, RANGE, Heard log and Bluetooth readings.
 - **Dual watch.** Watches the other side; a call there takes the radio over and it comes back about 5 s after the call ends. The side you pick with `*` stays yours (9.3).
 - **Tones of a channel in Settings (9.3).** Settings → FM → CTCSS / DCS shows the channel's own and opens the channel editor on that row; on the VFO it sets the VFO.
 - **Side keys on the radio (9.2).** Settings → Keys & knob → Keys: each side button's press and hold, from Studio's job list plus ZONES. `#` gives the default layout.
 - **Big line (9.2).** Settings → Look & sound → Big line: Freq, or Name (a channel's name large, its frequency above).
 - **1VFO display (wave-s32).** Settings → Channel → Display: 2VFO (default) or 1VFO. 1VFO fills the screen with one tall card: name, large frequency, chips, meter and detail line, with no other-side card.
-- **Settings in groups (9.2):** Bluetooth, Channel, FM, Look & sound, Scan & more, GPS & time, Keys & knob. The apps are on two pages (radio, then data and tools). Settings → Scan & more → Speed picks Normal or Fast scan.
+- **Settings in groups (9.2):** Bluetooth, Channel, FM, Look & sound, Scan & more, GPS & time, Keys & knob. The apps are on two pages (radio, then data and tools), with SETUP first and a dock of RADIO, TEXT and GPS. Settings → Scan & more → Speed picks Normal or Fast scan.
 - **9.1:** Settings → Step 8.33 kHz (air band), Settings → Units (mi / km), Settings → Roger → Both, Settings → DTMF RX (Show / Off), battery percent and the transmit power (LO / MID / HI) on the home screen, the DTMF app sends a typed string, key 1 types @ in messages.
 - **Fast scan (wave-s32).** `#` scans channels of the zone shown or VFO steps with a prebuilt list, a look every 4 passes (8 ms) in Normal and 2 passes (4 ms) in Fast (Settings → Scan & more → Speed). The home screen shows SCANNING while hopping and the full readout (with S-meter) on a signal; it stays three seconds after the signal ends. A **priority channel** is still looked at often; zones, skips, scan groups and **Back** to skip work as before. No scan banks were added and zones did not change.
 - **Key lock.** Hold `*`. The talk button still works.
@@ -33,8 +33,8 @@ Everything WaveX adds to the Baofeng UV-32, as of firmware 9.4. Website: [wavexr
 ## New in 8.5e
 - **Mic Auto** (Settings → Mic: 1-5, then Auto): the radio chip's voice compressor while transmitting. The mic starts at 4.
 - **Brightness** page (Settings → Brightness, 5-100% with the knob), and the light comes on with a received signal.
-- **My position** typed in the GPS app (P2) for APRS and repeaters without a fix.
-- **FM broadcast seek and scan** (P2 / P1 / #), **APRS on 432.500 MHz**, half-hour time zones, key lock remembered.
+- **My position** typed in the GPS app (P2) for repeaters without a fix.
+- **FM broadcast seek and scan** (P2 / P1 / #), half-hour time zones, key lock remembered.
 
 ## New in 8.5a
 
@@ -65,7 +65,7 @@ Everything WaveX adds to the Baofeng UV-32, as of firmware 9.4. Website: [wavexr
 
 ## New in 8.3
 
-- **Build your radio** at [wavexradio.com/build](https://wavexradio.com/build): presets Full, Listen-only and Lite, or tick apps one by one. The flasher writes the choices into the firmware ("WXCF" block); hidden apps are left off the app screen, RADIO / TEXT / GPS / SETUP stay in the dock.
+- **Build your radio** at [wavexradio.com/build](https://wavexradio.com/build): presets Full, Listen-only and Lite, or tick apps one by one. The flasher writes the choices into the firmware ("WXCF" block); hidden apps are left off the app screen; SETUP and ZONES always show, and RADIO / TEXT / GPS stay in the dock.
 - **Transmit choice** in the build: ham bands and GMRS (default), listen only (locked; Settings → TX shows "Locked"), or the radio's factory transmit range after a disclaimer (136–174, 220–260, 400–520 MHz; Settings → TX shows "Wide").
 - **Diagnostics** (TOOLS → Diagnostics): live fault-report numbers, read only: firmware and chip version, frequency and side, signal readings, squelch, RX/TX tones or codes, radio chip registers, and scan hop rate / main-loop pass time.
 - **Radio check** (TOOLS → Radio check): a hardware report over the cable once a second, read by [wavexradio.com/check](https://wavexradio.com/check).
@@ -82,8 +82,8 @@ Everything WaveX adds to the Baofeng UV-32, as of firmware 9.4. Website: [wavexr
 
 - **Wide RX** (Settings): VFO receive 14–660 and 894–1850 MHz (cell bands skipped). **USB** receive (Settings → Modulation). Auto AM also on 225–400 MHz.
 - **1.25 m transmit** (222–225 MHz, experimental: check the 2nd harmonic first). **VOR ident** decoded on 108–118 MHz.
-- **Settings → Audio**: receive level Normal / Low / High. **APRS**: `*` picks the frequency for your region.
-- **SCOPE** waterfall, **S-meter** antenna compare (OK saves antenna A), **DMR** tag on home, **TOOLS** app: Heard log, Morse practice, Antenna test, Registers.
+- **Settings → Audio**: receive level Normal / Low / High.
+- **SCOPE** waterfall, **DMR** tag on home, **TOOLS** app: Heard log, Morse practice, Registers.
 
 ## Repeaters
 
@@ -108,10 +108,12 @@ Everything WaveX adds to the Baofeng UV-32, as of firmware 9.4. Website: [wavexr
 
 ## Apps (OK on the home screen)
 
+SETUP is the first app on page 1; the dock holds RADIO, TEXT and GPS.
+
 | App | What it does |
 |---|---|
+| SETUP | Settings. |
 | SCOPE | Spectrum view around the current frequency. |
-| HUNT | Signal hunter: strength of one frequency, big and live, for finding a transmitter. |
 | SCAN | Scan the channel list. |
 | REPEAT | The five repeaters nearest to you by GPS; OK tunes it in. |
 | RANGE | Range scanner: sweeps a band over and over and lists where signals were found. |
@@ -121,13 +123,10 @@ Everything WaveX adds to the Baofeng UV-32, as of firmware 9.4. Website: [wavexr
 | COMPASS | Direction of travel from GPS (while moving). |
 | WAYPT | Six saved places with distance and direction from where you are. |
 | SAT | Satellite passes (sent from wavexradio.com/satellites for your location): next passes, countdown, pointing, Doppler-corrected receive, and on the FM satellites transmit on the uplink with its tone. |
-| APRS | Sends your GPS position as an APRS beacon on 144.390 MHz. |
 | TEXT | Messages between radios with the radio chip's data modem: chat bubbles, delivery ticks, retries, new-message chime, optional spoken messages. OK with nothing typed sends your position. |
 | DTMF | Type digits, OK sends them; digits heard from other stations are shown too (also on the home screen). |
 | CLOCK | Stopwatch, and a countdown timer that rings anywhere. |
 | COUNTER | Reads the frequency of a radio keyed up close by; OK copies it to the VFO. |
-| SMETER | Needle S-meter. |
-| SETUP | Settings. |
 
 ## Bluetooth
 
@@ -139,7 +138,7 @@ Everything WaveX adds to the Baofeng UV-32, as of firmware 9.4. Website: [wavexr
 
 ## Look and feel
 
-- iPhone-style cards and pills, 3×3 app launcher with a dock, status bar with clock, signal and battery.
+- iPhone-style cards and pills, 3×3 app launcher with a three-icon dock, status bar with clock, signal and battery.
 - Colour themes, normal or large text, backlight timer, spoken feedback (Settings → Speak).
 - Boot logo and jingle, or your own picture, colours and sounds from Studio (8.5).
 - All settings saved to flash a few seconds after the last change.

@@ -2,9 +2,10 @@
 
 ## wave-s32
 - **Games removed.** All games and the GAMES app are gone, and the Games key job is gone too. The app numbers stay stable.
+- **APRS, HUNT and SMETER apps removed.** The three apps and their app menu entries are gone; the app numbers stay stable and the HUNT key job is gone. The home S-meter and its settings stay. **SETUP** is now the first app on page 1, and the dock has three icons (RADIO, TEXT, GPS).
 - **Faster scanning routines.** A prebuilt scan list, a look every 4 passes (8 ms) in Normal and 2 passes (4 ms) in Fast, a fast tune (`rf_hop` with a write-cached squelch), the SCANNING tile, three seconds on a signal, a live meter on a held signal and throttled meter repaints while hopping. Settings → Scan & more → Speed. No scan banks were added and zones did not change.
 - **1VFO / 2VFO display.** Settings → Channel → Display. 1VFO uses one full-height card with the large frequency, chips, meter and detail line; 2VFO stays the default. The choice is saved in settings.
-- **Signal meter.** An always-on 36-segment S/dBm meter with the S reading, noise-floor calibration (Settings → Look & sound → S-meter, 0–60 dB, default 42 dB) and a red voice audio bar (register 0x6F). SCOPE, HUNT, RANGE, the SMETER needle, the Heard log and Bluetooth readings use the calibrated value.
+- **Signal meter.** An always-on 36-segment S/dBm meter with the S reading, noise-floor calibration (Settings → Look & sound → S-meter, 0–60 dB, default 42 dB) and a red voice audio bar (register 0x6F). SCOPE, RANGE, the Heard log and Bluetooth readings use the calibrated value.
 - **Diagnostics page** in TOOLS: live firmware and chip version, frequency and side, raw and calibrated signal reading, noise, glitch, battery ADC, squelch state and threshold, RX/TX tone or code, radio chip registers, and the scan hop rate and main-loop pass time. Read only.
 - **Pager builds removed.** The opt-in POCSAG pager build (`WX_PAGER=1`) and its files are gone; there is one firmware build.
 
@@ -38,7 +39,7 @@
 - **Zones on the radio.** The new **ZONES** app (or Channel menu → Zones) lists No zone and your zones with how many channels each. `#` a new zone (up to 15), `7` rename, `*` twice delete (its channels go to No zone), `0` tick or untick (an unticked zone is skipped by Up / Down and scan in All channels; with every zone unticked, all channels are used). Open a zone for its channels: + Add channels, OK listens, `#` edits, `*` takes one out, P1 / P2 the zone before / after. Zone names made on the radio show on the website. Each side keeps its own zone after power off (#113).
 - **Settings → Keys & knob → Keys:** what each side button does when pressed and when held, from Studio's list of jobs, plus ZONES. It is the same place Studio writes. `#` goes back to the default layout.
 - **Settings → Look & sound → Big line:** Freq or **Name**. Name shows a channel's name large (11 letters fit) with its frequency on the line above; the VFO and the FM radio still show the frequency large (#136).
-- **Organized like WaveX DM-32.** The apps on two pages: the radio (SCOPE, SCAN, HUNT, REPEAT, ZONES, DUAL, FM, RANGE, SMETER), then data and tools (APRS, SAT, DTMF, COMPASS, WAYPT, CLOCK, COUNTER, TOOLS). Settings in groups: Bluetooth, Channel, FM, Look & sound, Scan & more, GPS & time, Keys & knob; every setting keeps its value through the update. Titles and key hints look the same everywhere. Settings → Modulation is now RX mode, Top knob is Keys & knob → Knob, and Antenna test in TOOLS is the SMETER app.
+- **Organized like WaveX DM-32.** The apps on two pages: the radio (SCOPE, SCAN, REPEAT, ZONES, DUAL, FM, RANGE), then data and tools (SAT, DTMF, COMPASS, WAYPT, CLOCK, COUNTER, TOOLS). Settings in groups: Bluetooth, Channel, FM, Look & sound, Scan & more, GPS & time, Keys & knob; every setting keeps its value through the update. Titles and key hints look the same everywhere. Settings → Modulation is now RX mode and Top knob is Keys & knob → Knob.
 - **Squelch 0 on a channel with a receive tone** now says **Sq 0 needs tone** instead of "open": such a channel waits for its tone or code at every squelch level, as on the stock radio.
 - **Monitor:** hold the lower side button on the home screen to turn Monitor on or off (it opens the speaker past any tone or code; the pill shows MON). A short press is still the FM radio, and a job you gave that button in Studio keeps working.
 - **Texts (#155):** the radio that gets a text answers within half a second, even on a noisy channel. Texts to a WaveX DM-32: a receipt that comes the other way up is read, and when none comes the radio says whether anything came back (No reply heard / Not confirmed).
@@ -46,7 +47,6 @@
 - **Dual watch (#130)** stays 1 s on a side after its signal ends (was 3 s) and catches the other side more reliably.
 - **Radios with the 4819 chip:** narrow FM is about 6 dB louder, and the air band (AM) uses the factory's AM set-up on both chips (#148).
 - **Settings → Step: 8.33 kHz** for the air band (#131).
-- **APRS:** a beacon sent during a scan no longer ends the scan (#106, thanks cniebla).
 - **DTMF app:** type a string with 0–9, `*` and `#`, OK sends it; P1 deletes one, P2 clears (#111). **Messages:** key 1 also types @ (#144). Battery percent on the home screen. (#116, thanks RoscoeBones.)
 - **Transmit power on the home screen (#136):** LO, MID or HI at the end of the name line where the radio may transmit; the lower card shows the other side's.
 - **Settings → Units (#134):** mi / mph or km / km/h, for the GPS line, the GPS app, repeaters nearby, waypoints and positions in Messages.
@@ -76,24 +76,21 @@
 - **A channel's own power** applies on that channel only. P2 or Settings → TX power changes it until you change channel (#32).
 - **Frequency entry:** six digits snap to the 6.25 kHz step inside the kHz you typed (145.712 becomes 145.7125), and the fifth decimal is shown.
 - **Flasher and UV-32 Link** (#43, thanks ukbodypilot): a firmware update over Bluetooth that was interrupted resumes safely, and the flasher's channel import lists what it could not use.
-- **S-meter app:** with a receive tone or code set, the bottom line shows what the radio chip reports about it (four groups of digits and letters). Send a photo of it with a fault report about tones or codes.
-- **VOX** now reads the microphone level the way Baofeng's own firmware does. It used the radio chip's own voice detector until now, which heard nothing on some radios. Levels are 1 (a loud voice) to 5 (a soft voice) as before. It waits two seconds after a transmission or a sound of the radio's own, and half a second after a received signal or a key. With VOX on, the bottom line of SMETER shows the microphone level.
+- **VOX** now reads the microphone level the way Baofeng's own firmware does. It used the radio chip's own voice detector until now, which heard nothing on some radios. Levels are 1 (a loud voice) to 5 (a soft voice) as before. It waits two seconds after a transmission or a sound of the radio's own, and half a second after a received signal or a key. With VOX on, the microphone level is shown.
 - Small things: VOX shows in the top bar; the start-up screen shows the version; the top knob set to Zones changes channels when no zones are in use.
 
 ## 8.5f
-- **S-meter app reads the right dBm (#29):** it showed signals 20 dB too strong, so it said -82 dBm where Scope and Hunt said -102. All three now agree.
 - **Settings scrolls without flashing (#28, chrismyers2000):** moving through the list redraws only the rows that change instead of the whole screen. The screens look the same as before.
 - **UV-32 Link page fixed:** firmware updates over Bluetooth said "That is not UV-32 firmware" for every recent firmware file, and the page did not recognise the radio's hello from versions with a letter (8.5e). Both are fixed, and UV-32 Link is now on the website at wavexradio.com/link.
 - **Repeaters page:** reads lists with column names like "Frequency (MHz)", tab-separated files, and GMRS repeaters (they show under the 70 cm band in the REPEAT app).
 
 ## 8.5e
 - **Clearer transmit audio.** While you talk, the radio chip now uses its transmit filter setting, as the factory firmware does. The "Clear" sound mode used to keep its receive setting during transmit, which made voice sound raspy.
-- **Mic Auto.** Settings → Mic now goes 1 to 5, then **Auto**. Auto turns on the radio chip's voice compressor while you transmit: a soft voice is lifted, loud peaks are held below clipping, and quiet room noise isn't boosted. Received audio isn't affected, and APRS, MDC and roger tones skip it. The Mic setting starts at 4. Try Auto and see if you prefer it.
+- **Mic Auto.** Settings → Mic now goes 1 to 5, then **Auto**. Auto turns on the radio chip's voice compressor while you transmit: a soft voice is lifted, loud peaks are held below clipping, and quiet room noise isn't boosted. Received audio isn't affected, and MDC and roger tones skip it. The Mic setting starts at 4. Try Auto and see if you prefer it.
 - **Screen brightness:** Settings → Brightness opens its own page. Use the top knob or Up/Down to set 5% to 100% in steps of 5%. The dimming runs well above the audio range, so it doesn't buzz into the mic.
 - **Screen light on with a signal:** the light comes on when a signal opens the squelch, stays on while it's heard, then goes off after your usual Light time (idea: Z24Guyi).
-- **My position without a GPS fix:** in the GPS app, P2 lets you type your latitude and longitude (# takes the current fix). APRS beacons and the repeater list use it when there is no fix (Andreas).
+- **My position without a GPS fix:** in the GPS app, P2 lets you type your latitude and longitude (# takes the current fix). The repeater list uses it when there is no fix (Andreas).
 - **FM broadcast seek and scan:** in FM radio, P2 seeks up, P1 seeks down, and # scans through the stations, stopping a few seconds on each. Press the same key again, or any other key, to stop (Vitaliy).
-- **APRS on 432.500 MHz** (1200 bps): in the APRS app, * steps through the region frequencies; "Europe 70 cm" has been added (Rafal).
 - **VOX safety (#20):** VOX can no longer start a transmission while a signal is playing in the speaker, or for 2 seconds after a channel change.
 - **Key lock is remembered** after power off (#21).
 - **Half-hour time zones (#17):** Settings → Zone now has Newfoundland time (NST/NDT), UTC+3:30, +4:30, +5:30 and +9:30.
@@ -158,7 +155,7 @@
 - NOAA on older BK4819 radios (issue #3): a separate **8.4 NOAA test** pre-release holds the receiver's gain control at its top step on those radios. Please report back on the issue.
 
 ## 8.3
-- **Build your radio:** pick a preset (Full, Ham, Listen-only, Lite) or tick apps one by one at [wavexradio.com/build](https://wavexradio.com/build). The flasher writes your choices into the firmware as it loads it. Hidden apps are left off the app screen; RADIO, TEXT, GPS and SETUP stay in the dock.
+- **Build your radio:** pick a preset (Full, Ham, Listen-only, Lite) or tick apps one by one at [wavexradio.com/build](https://wavexradio.com/build). The flasher writes your choices into the firmware as it loads it. Hidden apps are left off the app screen; SETUP and ZONES always show, and RADIO, TEXT and GPS stay in the dock.
 - **Transmit choice:** ham bands and GMRS (the default), **listen only** (transmit locked off, Settings shows "Locked"), or, after a disclaimer, the radio's **factory transmit range** (136–174, 220–260, 400–520 MHz; Settings shows "Wide"). You are responsible for being licensed for every frequency you transmit on.
 - **Radio check:** OK → TOOLS → Radio check sends a hardware report over the cable (radio chip, FM chip address, memory chip, battery, transmit mode, build). [wavexradio.com/check](https://wavexradio.com/check) reads it in Chrome or Edge, explains it and makes a ready-made GitHub issue.
 - **Squelch hang time:** the squelch stays open about 0.3 s after a signal dips, so fluttering signals (weak repeaters, nets) no longer chop open and closed.
@@ -183,11 +180,9 @@
 - **1.25 m transmit (222–225 MHz), experimental.** Check your radio's 2nd harmonic (444–450 MHz) with an SDR before using it on air.
 - **VOR ident**: tuned to 108–118 MHz, the station's Morse identifier is decoded and shown.
 - **Audio**: the FM receive filters are set the stock way at start-up (less hiss and treble), and **Settings → Audio** (Normal / Low / High) sets the receive level so the volume knob has more room. High is the old level.
-- **APRS frequency by region**: in the APRS app, `*` picks 144.390 (N America), 144.800 (Europe), 145.175 (Australia), 144.575 (New Zealand), 144.640 (Japan/China) or 145.570 (Brazil).
 - **SCOPE waterfall** under the spectrum bars.
-- **Antenna compare** in the S-meter app: OK saves antenna A, then the difference in dB is shown.
 - **DMR tag**: "DMR" shows instead of FM when a signal comes in 30 ms bursts (experimental; DMR voice cannot be decoded).
-- **TOOLS app**: Heard log (every signal that held the squelch a second or more, kept in the memory chip), Morse practice, Antenna test, Registers (read only).
+- **TOOLS app**: Heard log (every signal that held the squelch a second or more, kept in the memory chip), Morse practice, Registers (read only).
 - **RANGE app**: new bands 1.25 m and MilAir.
 - Tested in an emulator only. Feedback welcome.
 
@@ -215,7 +210,7 @@ Includes 7.5, which was not released on its own.
 ## 7.3
 The first public release since 6.8; it includes everything from 6.9 to 7.3.
 - **Squelch like the stock radio.** A second squelch type, **Factory** (Settings → Sq), is now what a radio starts with: the radio chip decides from signal strength *and* noise, with the factory's thresholds for each band, so level 1–3 stays quiet on every band. The strength-only squelch of 6.8 is still there as **Classic**. Coming from 6.8, the squelch level is set to 2 once, because the same number is much tighter on the new scale.
-- **The meter no longer shows noise as a signal** (Factory type). The S-meter app has a line with the numbers the chip works from (strength, noise, crackle, open or not).
+- **The meter no longer shows noise as a signal** (Factory type).
 - **REPEAT app:** the five repeaters closest to you by GPS with offset, tone, distance and direction; OK tunes it in. The flasher page loads the list from any CSV that has coordinates.
 - **Transmit power:** Low / Mid / High now use the factory's default values (6.8's three steps were much weaker). GMRS channels 1–7 always use Low.
 - **Battery saver** (Settings → Saver, off at first), **scan groups** (All, Ham, GMRS, Air, Other) and **skip with one key** while scanning, **key lock** (hold \*), **reverse** (hold Back), **NOAA weather alert** (experimental).
@@ -249,13 +244,13 @@ The first public release since 6.8; it includes everything from 6.9 to 7.3.
 - Bluetooth settings page, automatic speed matching with the module, remote keypad, channel list and live status for the Link app.
 
 ## 5.x
-- iPhone-style interface, S-meter app, Bluetooth, TEXT chat bubbles and chime, background text listening.
+- iPhone-style interface, Bluetooth, TEXT chat bubbles and chime, background text listening.
 
 ## 4.x
 - New home screen and launcher, compass, 12-hour clock with US time zones.
 
 ## 1.x – 3.x
-- TEXT messaging between radios, word prediction, speech, APRS beacon, satellites, waypoints, range scanner, GPS.
+- TEXT messaging between radios, word prediction, speech, satellites, waypoints, range scanner, GPS.
 
 ## 0.x
 - First builds: receive, transmit with band limits, channels, scan, FM broadcast, GPS.

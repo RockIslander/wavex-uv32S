@@ -4,13 +4,13 @@
 
 # WaveX — custom firmware for the Baofeng UV-32
 
-**A new operating system for a $30 handheld radio.** Typed repeater offsets, auto tone, FM radio that pauses when someone calls you, radio-to-radio texting, satellites, APRS, GPS, a spectrum scope, Bluetooth with a PC app, firmware updates over the air.
+**A new operating system for a $30 handheld radio.** Typed repeater offsets, auto tone, FM radio that pauses when someone calls you, radio-to-radio texting, satellites, GPS, a spectrum scope, Bluetooth with a PC app, firmware updates over the air.
 
 Flash it from your browser. No software to install. The factory loader is never touched.
 
 [![Build](../../actions/workflows/build.yml/badge.svg)](../../actions/workflows/build.yml)
 ![Version](https://img.shields.io/badge/firmware-9.4-2EB7FF)
-![Size](https://img.shields.io/badge/size-120%20of%20120%20KB-orange)
+![Size](https://img.shields.io/badge/size-114%20of%20120%20KB-orange)
 ![MCU](https://img.shields.io/badge/MCU-Cortex--M0%20FT32F072-blue)
 ![License](https://img.shields.io/badge/license-GPL--3.0-green)
 ![Views](https://komarev.com/ghpvc/?username=uv32-wavex-wavex-uv32&label=views&color=8a2be2)
@@ -21,7 +21,7 @@ Flash it from your browser. No software to install. The factory loader is never 
 
 **[▶ Watch the 2-minute video tour](https://www.youtube.com/watch?v=F-BQIUgBTlg)** · **[🎮 Try it in your browser](https://wavexradio.com/try)** · **[🩺 Radio check](https://wavexradio.com/check)** · **[💬 Discord](https://wavexradio.com/discord)** · **[☕ Support](https://ko-fi.com/wavexradio)**
 
-<img src="screenshots/banner.png" alt="WaveX screens: home, apps, FM watch, auto tone, S-meter, settings">
+<img src="screenshots/banner.png" alt="WaveX screens: home, app grid pages, settings, scope, tools">
 
 </div>
 
@@ -52,8 +52,8 @@ The UV-32 has a big colour screen, GPS, Bluetooth, an FM broadcast chip and a ca
 | ✏️ **Channels and zones on the radio** | Hold the top side button on a channel: **Edit channel** (name, frequencies, offset, tones and DCS codes, power, mode, scan, zone), Copy as new, Delete, Save the VFO as a channel. The **ZONES** app makes, renames, ticks and fills up to 15 zones. |
 | 🎨 **Studio** | Your own start-up picture, every colour of the screen, your own start-up tune and roger beep, your call sign on the start-up screen, and what the side buttons do: [wavexradio.com/studio](https://wavexradio.com/studio). The side buttons can also be set on the radio (Settings → Keys & knob → Keys). |
 | 🧭 **Find my group** | One key sends your GPS position as a TEXT; the other radios show how far and which way. |
-| 📍 **GPS, APRS, waypoints** | Position, speed, compass, US time zones with daylight saving, six saved waypoints with distance and direction, and an APRS position beacon (144.390 or your region's frequency). |
-| 📈 **Spectrum scope, signal hunter, range scanner** | See activity across a band, hunt a transmitter by signal strength, sweep a band and list what was found. |
+| 📍 **GPS, waypoints** | Position, speed, compass, US time zones with daylight saving, and six saved waypoints with distance and direction. |
+| 📈 **Spectrum scope, range scanner** | See activity across a band, sweep a band and list what was found. |
 | 🔵 **Bluetooth + PC app** | Live S-meter, frequency and status on your PC, remote keypad, channel list, send and receive texts, and **firmware updates over Bluetooth**. Runs in Chrome; nothing to install. |
 | 📟 **CTCSS, DCS and MDC1200** | Separate receive and transmit tones or DCS codes, auto detect, MDC1200 caller ID and roger, DTMF decoding, squelch tail elimination. |
 | 🔋 **Everyday extras** | VOX, busy-channel lockout, talk timer, stopwatch and countdown timer, frequency counter, battery saver, scan groups with one-key skip, key lock, three power levels, 1750 Hz burst, NOAA weather alert (experimental). |
@@ -63,7 +63,7 @@ The UV-32 has a big colour screen, GPS, Bluetooth, an FM broadcast chip and a ca
 Full list: **[docs/FEATURES.md](docs/FEATURES.md)**
 
 <div align="center">
-<img src="screenshots/repeaters.png" width="200"> <img src="screenshots/fm-watch.png" width="200"> <img src="screenshots/smeter.png" width="200">
+<img src="screenshots/repeaters.png" width="200"> <img src="screenshots/fm-watch.png" width="200">
 </div>
 
 ## Flash it in 2 minutes
@@ -115,7 +115,7 @@ How it fits: plain C, no libraries, no hardware divide (Cortex-M0), `clang -Oz`,
 | | |
 |---|---|
 | ✅ Confirmed on a real radio | Receive, screen, keys, both squelch types and the meter, scan, transmit, FM broadcast, GPS, TEXT between radios, speech, Bluetooth link (9600 baud) and the PC app, update over Bluetooth, the REPEAT list with a GPS fix, DCS receive and the MDC1200 roger (7.4), CTCSS/DCS pages, busy lock, tail, VOX, CLOCK, COUNTER, talk timer, 1750 Hz (8.0); 1.25 m transmit, USB, audio level, waterfall, Heard log, Morse (8.1); FM radio on older radios (8.2); a 243-channel list sent from the website and scanned (8.4); 8.5 on a 4829 radio: receive, transmit, Mic levels, Tail cut, FM radio, saving settings, P1/P2 holds, Studio picture and colours (kept through a reflash); 8.5a on a 4829 radio: Clear sound, microphone steps, narrow FM transmit and receive |
-| 🧪 Tested in an emulator only (feedback welcome) | The new Low / Mid / High power values (not measured), battery saver, scan groups and skip, key lock, reverse, weather alert, air-band AM, tuning in a repeater from REPEAT, FM watch, typed/auto offsets, auto tone, NFM, MDC1200 caller ID, DTMF decoding, auto DCS; Wide RX, VOR ident, APRS region, antenna compare, DMR tag (8.1); TX off, FM radio bars, wrapping app menu (8.2); build choices, radio check (8.3); lists up to the full 1000 channels, crystal trim (8.4); fast scan, 1VFO display, S-meter offset and voice audio bar (wave-s32) |
+| 🧪 Tested in an emulator only (feedback welcome) | The new Low / Mid / High power values (not measured), battery saver, scan groups and skip, key lock, reverse, weather alert, air-band AM, tuning in a repeater from REPEAT, FM watch, typed/auto offsets, auto tone, NFM, MDC1200 caller ID, DTMF decoding, auto DCS; Wide RX, VOR ident, DMR tag (8.1); TX off, FM radio bars, wrapping app menu (8.2); build choices, radio check (8.3); lists up to the full 1000 channels, crystal trim (8.4); fast scan, 1VFO display, S-meter offset and voice audio bar (wave-s32) |
 
 If you try something from the second row, please [open an issue](../../issues/new/choose) with what happened.
 
