@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>WaveX flasher for the Baofeng UV-32</title>
+<title>WaveX wave-s32 flasher for the Baofeng UV-32</title>
 <style>
   :root {
     --bg: #f4f1ea; --panel: #fffdf8; --ink: #1d1b16; --muted: #6b665a;
@@ -57,8 +57,9 @@
 </head>
 <body>
 <main>
-  <h1>WaveX firmware 9.4 for the Baofeng UV-32</h1>
-  <p class="lede">Loads the firmware: channels, squelch, scan, FM broadcast radio and apps. Receive is wide open. Transmit is on the ham bands (2 m, 1.25 m, 70 cm) and GMRS only, unless you choose the factory range under &ldquo;Your build&rdquo;. More at <a href="https://wavexradio.com">wavexradio.com</a>.</p>
+  <h1>WaveX wave-s32 test firmware for the Baofeng UV-32</h1>
+  <p class="lede">Test build from the <code>wave-s32</code> branch of WaveX 9.4: faster scanning, 1VFO/2VFO display, an always-on S-meter with offset and voice audio bar, and TOOLS &rarr; Diagnostics. Games and pager builds are removed. Receive is wide open. Transmit is on the ham bands (2 m, 1.25 m, 70 cm) and GMRS only, unless you choose the factory range under &ldquo;Your build&rdquo;. Source: <a href="https://github.com/RockIslander/wavex-uv32S/tree/wave-s32">github.com/RockIslander/wavex-uv32S (wave-s32)</a>.</p>
+  <p class="note">Other build on this fork: <a href="https://rockislander.github.io/wavex-uv32S/">WaveX Scanner</a> (receive only).</p>
 
   <section class="warnbox">
     <p><b>One way only: there is no way back to the original Baofeng firmware.</b> No factory firmware file for the UV-32 is available to load back, and the radio cannot give a complete copy of its own. Once WaveX is on the radio it stays on WaveX. You can load WaveX again, or a newer version, at any time. If you may ever want the original firmware back, do not load this.</p>
@@ -816,10 +817,10 @@ if (typeof document !== "undefined") {
     try {
       const img = programImage(), a = document.createElement("a");     // the channels and build picked on this page are written in
       a.href = URL.createObjectURL(new Blob([img], { type: "application/octet-stream" }));
-      a.download = "wavex-uv32-9.4-with-my-choices.bin";
+      a.download = "wavex-uv32-9.4-wave-s32-with-my-choices.bin";
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-      note("stBin", "Saved wavex-uv32-9.4-with-my-choices.bin to your Downloads folder. In the Bluetooth app: Update, Choose firmware file, pick that file.", "good");
+      note("stBin", "Saved wavex-uv32-9.4-wave-s32-with-my-choices.bin to your Downloads folder. In the Bluetooth app: Update, Choose firmware file, pick that file.", "good");
     } catch (e) { note("stBin", "Could not make the file: " + ((e && e.message) || String(e)), "bad"); }
   });
   $("btnStart").addEventListener("click", async () => {
