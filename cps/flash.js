@@ -9,7 +9,7 @@
 
   const BAUD = 115200;
   const PKG = 1024;
-  const MIN_BLOCKS = 5;
+  const MIN_BLOCKS = 100;
   const MAX_BLOCKS = 120;
   const KEYS = { 1: [0x4B, 0x44, 0x48, 0x54], 2: [0x52, 0x42, 0x47, 0x49] };
   const TIMING = {
@@ -77,7 +77,7 @@
     const tag = name ? '"' + name + '" ' : '';
     if (!(img instanceof Uint8Array)) throw Err('The firmware file has no readable bytes.');
     if (img.length < MIN_BLOCKS * PKG || img.length > MAX_BLOCKS * PKG) {
-      throw Err('That file is not UV-32 firmware: its size is ' + img.length.toLocaleString() + ' bytes, outside the 5–120 KB program area.');
+      throw Err('That file is not WaveX UV-32 firmware: its size is ' + img.length.toLocaleString() + ' bytes, outside the firmware range (about 100–120 KB).');
     }
     const dv = new DataView(img.buffer, img.byteOffset, img.byteLength);
     const sp = dv.getUint32(0, true), entry = dv.getUint32(4, true);
@@ -110,7 +110,9 @@
     if (img.length !== len || crc16(img) !== crc) throw Err('The firmware inside that HTML file is damaged (length or checksum does not match).');
     const gotSha = await sha256(img);
     if (gotSha && gotSha !== sha) throw Err('The firmware inside that HTML file is damaged (SHA-256 does not match).');
-    return validateImage(img, name);
+    const info = validateImage(img, name);
+    info.sha256 = sha;
+    return info;
   }
 
   async function loadFile(file) {
@@ -129,8 +131,17 @@
   async function loadCatalog(name) {
     const entry = catalog().find(p => p.name === name);
     if (!entry) throw Err('That firmware is not in the bundled git list. Choose a downloaded file instead.');
-    const bytes = b64decode(entry.b64);
+    let bytes;
+    try { bytes = b64decode(entry.b64); } catch (e) { throw Err('The bundled firmware "' + entry.name + '" is damaged (bad base64). Run cps/tools/build_offline.py to rebuild it.'); }
+    if (bytes.length !== entry.len || crc16(bytes) !== entry.crc16) {
+      throw Err('The bundled firmware "' + entry.name + '" is damaged (length or CRC16 does not match the catalog). Run cps/tools/build_offline.py to rebuild it.');
+    }
+    const gotSha = await sha256(bytes);
+    if (gotSha && entry.sha256 && gotSha !== String(entry.sha256).toLowerCase()) {
+      throw Err('The bundled firmware "' + entry.name + '" is damaged (SHA-256 does not match the catalog). Run cps/tools/build_offline.py to rebuild it.');
+    }
     const info = await parseFirmwareBytes(bytes, entry.name);
+    info.sha256 = gotSha || String(entry.sha256 || '').toLowerCase();
     info.label = entry.label;
     info.fromGit = true;
     return info;
@@ -332,11 +343,18 @@
       log('Firmware stored (' + Math.ceil(img.length / PKG) + ' blocks). Waiting for the radio to restart…');
       progress(1, Math.ceil(img.length / PKG), Math.ceil(img.length / PKG));
       status('Firmware stored. Waiting for the radio to restart…');
-      let text = '', chip = '', ready = false;
+      let text = '', chip = '', ready = false, finishStatus = null, fbuf = [];
       const until = performance.now() + TIMING.ready;
       while (!ready && performance.now() < until) {
         const got = await link.read(4096, TIMING.readyStep);
         if (!got.length) continue;
+        fbuf.push(...got);
+        for (let i = 0; i + 8 <= fbuf.length; i++) {
+          if (fbuf[i] !== 0xAA || fbuf[i + 1] !== 0x45 || fbuf[i + 3] || fbuf[i + 4] || fbuf[i + 7] !== 0xEF) continue;
+          if (crc16(fbuf.slice(i + 1, i + 5)) !== ((fbuf[i + 5] << 8) | fbuf[i + 6])) continue;
+          finishStatus = fbuf[i + 2];
+        }
+        if (fbuf.length > 4096) fbuf = fbuf.slice(-7);
         for (const b of got) text += (b >= 0x20 && b < 0x7F) || b === 10 ? String.fromCharCode(b) : '';
         const lines = text.split('\n'); text = lines.pop() || '';
         for (const line of lines) {
@@ -345,6 +363,10 @@
           const said = line.slice(at + 1).trim();
           if (/^chip /.test(said)) { chip = said; ready = true; }
         }
+        if (finishStatus !== null && finishStatus !== 0x06) break;
+      }
+      if (finishStatus !== null && finishStatus !== 0x06) {
+        throw Err('The radio loader refused to finish (status 0x' + finishStatus.toString(16) + '). Keep the radio on and try again.');
       }
       log(ready ? 'Radio restarted: ' + chip : 'Radio did not report back in time; it may still be restarting.');
       return { blocks: Math.ceil(img.length / PKG), ready, chip };

@@ -238,17 +238,20 @@ function docIn(o) {
 }
 let db = null, mem = { loaded: false, work: null, copies: [] }, lsOK = false;
 try { localStorage.setItem('wx-cps-test', '1'); localStorage.removeItem('wx-cps-test'); lsOK = true; } catch (e) {}
+// Copies hold binary blocks; JSON cannot keep Uint8Array, so encode each block as base64 on disk.
+function copyOut(c) { const raw = {}; for (const k of Object.keys(c.raw || {})) raw[k] = c.raw[k] ? b64(c.raw[k]) : null; return Object.assign({}, c, { raw }); }
+function copyIn(c) { const raw = {}; for (const k of Object.keys(c.raw || {})) raw[k] = c.raw[k] ? un64(c.raw[k]) : null; return Object.assign({}, c, { raw }); }
 function memLoad() {
   if (mem.loaded) return;
   mem.loaded = true;
   if (!lsOK) return;
   try { mem.work = JSON.parse(localStorage.getItem('wx-cps-work') || 'null'); } catch (e) {}
-  try { const l = JSON.parse(localStorage.getItem('wx-cps-copies') || '[]'); if (Array.isArray(l)) mem.copies = l; } catch (e) {}
+  try { const l = JSON.parse(localStorage.getItem('wx-cps-copies') || '[]'); if (Array.isArray(l)) mem.copies = l.map(copyIn); } catch (e) {}
 }
 function memSave() {
   if (!lsOK) return;
   try { localStorage.setItem('wx-cps-work', JSON.stringify(mem.work)); } catch (e) {}
-  try { localStorage.setItem('wx-cps-copies', JSON.stringify((mem.copies || []).slice(0, 12))); } catch (e) {}
+  try { localStorage.setItem('wx-cps-copies', JSON.stringify((mem.copies || []).slice(0, 12).map(copyOut))); } catch (e) {}
 }
 // Fallback when IndexedDB is unavailable (some browsers block it on file://): localStorage, or memory.
 function memTx(name, mode, f) {

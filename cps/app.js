@@ -9,6 +9,7 @@ const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
 const save = (name, data, type) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type: type || 'application/octet-stream' })); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
 const day = () => new Date().toISOString().slice(0, 10);
 const SITE = 'https://wavexradio.com', BRANCH = 'wave-s32', REPO = 'https://github.com/RockIslander/wavex-uv32S';
+const fetchT = (url, ms) => { const c = typeof AbortController !== 'undefined' ? new AbortController() : null, t = c ? setTimeout(() => c.abort(), ms || 5000) : 0; return fetch(url, c ? { signal: c.signal } : undefined).finally(() => clearTimeout(t)); };
 
 // ---- small parts ------------------------------------------------------------------------------------------------
 const P = { radio: 'M9 7V3M7 7h10a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1zM9 11h6M9 15h.01M12 15h.01M15 15h.01M9 18h.01M12 18h.01M15 18h.01', list: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01', mast: 'M12 10v11M9 21h6M8 6a4 4 0 1 1 8 0M5.5 8a7 7 0 1 1 13 0', sat: 'M13 7l4 4-3 3-4-4zM10 4l3 3M17 11l3 3M8 14a4 4 0 0 0-4 6h6a4 4 0 0 0-2-6', brush: 'M12 3a9 9 0 1 0 0 18c1.500 0 2-1 1.500-2-.8-1.600.2-3 2-3H18a3 3 0 0 0 3-3c0-5.500-4-10-9-10zM7.500 11h.01M10 7.500h.01M14.500 7.500h.01', chip: 'M8 8h8v8H8zM5 5h14v14H5zM9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3', box: 'M4 4h16v5H4zM5 9v11h14V9M10 13h4', wave: 'M3 12h4l2-6 4 12 2-6h6', book: 'M4 19.500V5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2M6 21h13M9 7h6', up: 'M12 20V9M7 13l5-5 5 5M5 4h14', down: 'M12 4v11M7 10l5 5 5-5M5 20h14', plug: 'M9 3v5M15 3v5M7 8h10v3a5 5 0 0 1-10 0zM12 16v5', undo: 'M9 7L4 12l5 5M4 12h10a6 6 0 0 1 6 6', redo: 'M15 7l5 5-5 5M20 12H10a6 6 0 0 0-6 6', plus: 'M12 5v14M5 12h14', file: 'M7 3h7l5 5v13H7zM14 3v5h5', trash: 'M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14', x: 'M6 6l12 12M18 6L6 18', ext: 'M14 4h6v6M20 4L10 14M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5', pin: 'M12 3v3M12 18v3M3 12h3M18 12h3M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z', play: 'M7 4l13 8-13 8z', copy: 'M9 9h11v11H9zM5 15H4V4h11v1', check: 'M4 12l5 5L20 6', link: 'M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1' };
@@ -175,7 +176,7 @@ function ProblemsTab() {
 // ---- where you are -----------------------------------------------------------------------------------------------------------
 function Where() {
   const l = U.loc || {}, set = (k, v) => { const x = { lat: l.lat, lon: l.lon }; x[k] = C.num(v); if (isFinite(x.lat) && isFinite(x.lon) && Math.abs(x.lat) <= 90 && Math.abs(x.lon) <= 180) setLoc(x.lat, x.lon); else { U.loc = x; draw(); } };
-  return [h('div', { class: 'row' }, h('input', { placeholder: 'US ZIP code', 'aria-label': 'US ZIP code', inputmode: 'numeric', maxlength: 5, class: 'zip', onChange: async e => { const z = e.target.value.trim(); if (!/^\d{5}$/.test(z)) return; try { const r = await fetch('https://api.zippopotam.us/us/' + z), j = await r.json(), p = j.places[0]; setLoc(+p.latitude, +p.longitude); toast(p['place name'] + ', ' + p['state abbreviation']); } catch (x) { toast('ZIP lookup needs internet. Type latitude and longitude instead; they are saved in this browser.', 1); } } }), h('span', { class: 'or' }, 'or'), Inp(l.lat == null || isNaN(l.lat) ? '' : l.lat, v => set('lat', v), { placeholder: 'Latitude', 'aria-label': 'Latitude', class: 'll' }), Inp(l.lon == null || isNaN(l.lon) ? '' : l.lon, v => set('lon', v), { placeholder: 'Longitude', 'aria-label': 'Longitude', class: 'll' }), Btn('pin', 'Use my location', () => navigator.geolocation ? navigator.geolocation.getCurrentPosition(p => setLoc(p.coords.latitude, p.coords.longitude), () => toast('No position from the browser. Type a ZIP code or the numbers.', 1), { timeout: 10000 }) : toast('This browser can\'t tell where it is.', 1), { free: 1 })), h('p', { class: 'fine' }, 'Your position stays in this browser. ZIP lookup uses zippopotam.us when online; latitude and longitude work offline.')];
+  return [h('div', { class: 'row' }, h('input', { placeholder: 'US ZIP code', 'aria-label': 'US ZIP code', inputmode: 'numeric', maxlength: 5, class: 'zip', onChange: async e => { const z = e.target.value.trim(); if (!/^\d{5}$/.test(z)) return; try { const r = await fetchT('https://api.zippopotam.us/us/' + z, 5000), j = await r.json(), p = j.places[0]; setLoc(+p.latitude, +p.longitude); toast(p['place name'] + ', ' + p['state abbreviation']); } catch (x) { toast('ZIP lookup needs internet. Type latitude and longitude instead; they are saved in this browser.', 1); } } }), h('span', { class: 'or' }, 'or'), Inp(l.lat == null || isNaN(l.lat) ? '' : l.lat, v => set('lat', v), { placeholder: 'Latitude', 'aria-label': 'Latitude', class: 'll' }), Inp(l.lon == null || isNaN(l.lon) ? '' : l.lon, v => set('lon', v), { placeholder: 'Longitude', 'aria-label': 'Longitude', class: 'll' }), Btn('pin', 'Use my location', () => navigator.geolocation ? navigator.geolocation.getCurrentPosition(p => setLoc(p.coords.latitude, p.coords.longitude), () => toast('No position from the browser. Type a ZIP code or the numbers.', 1), { timeout: 10000 }) : toast('This browser can\'t tell where it is.', 1), { free: 1 })), h('p', { class: 'fine' }, 'Your position stays in this browser. ZIP lookup uses zippopotam.us when online; latitude and longitude work offline.')];
 }
 const hereOk = () => U.loc && isFinite(U.loc.lat) && isFinite(U.loc.lon);
 
@@ -185,7 +186,7 @@ async function findNear(list, src) {
     U.near = { busy: 1 }; draw();
     let j = window.WX_HH || null, bundled = !!j;
     if (!j) {
-      try { const r = await fetch(SITE + '/dm32/hh.json'); if (!r.ok) throw 0; j = await r.json(); } catch (e) {
+      try { const r = await fetchT(SITE + '/dm32/hh.json', 5000); if (!r.ok) throw 0; j = await r.json(); } catch (e) {
         U.near = null; toast('The bundled repeater directory is missing and the online directory did not answer. Use your own CSV or ZIP.', 1); return;
       }
     }
@@ -211,7 +212,7 @@ function satList() { if (!U.sats) { try { U.sats = JSON.parse(localStorage.getIt
 async function workOut() {
   const use = satList().filter(s => s.on && s.id && s.down); if (!use.length) { toast('Tick at least one satellite with a NORAD number and a downlink.', 1); return; }
   U.sbusy = 'Getting the orbits…'; draw(); const own = WXLists.parseTleText(U.tle || ''), builtin = (window.WX_TLE && window.WX_TLE.sats) || {}, got = [];
-  for (const s of use) { let t = own[s.id] || builtin[s.id]; for (const u of t ? [] : ['https://tle.ivanstanojevic.me/api/tle/' + Math.round(s.id)]) { if (t) break; try { const r = await fetch(u); if (!r.ok) continue; const j = await r.json(); t = [j.line1, j.line2]; if (t && !(t[0] && t[1])) t = null; } catch (e) {} } if (t) got.push(Object.assign({ tle: t }, s)); }
+  for (const s of use) { let t = own[s.id] || builtin[s.id]; for (const u of t ? [] : ['https://tle.ivanstanojevic.me/api/tle/' + Math.round(s.id)]) { if (t) break; try { const r = await fetchT(u, 5000); if (!r.ok) continue; const j = await r.json(); t = [j.line1, j.line2]; if (t && !(t[0] && t[1])) t = null; } catch (e) {} } if (t) got.push(Object.assign({ tle: t }, s)); }
   U.sbusy = '';
   if (!got.length) { U.paste = true; toast('No orbit data for those satellites offline. Paste their TLE lines into the box (from CelesTrak) and try again.', 1); return; }
   const ham = f => (f >= 144 && f <= 148) || (f >= 420 && f <= 450);
@@ -333,8 +334,13 @@ async function fwFlashRun(source) {
       progress: (f, done, total) => { U.fwProg = f; U.fwStatus = 'Writing block ' + done + ' of ' + total + '…'; draw(); },
       log,
     });
-    U.fwDone = 'Firmware loaded: WaveX ' + info.ver + '.' + (res.ready ? ' The radio restarted (' + res.chip + ').' : ' The radio should restart now; look at its screen.');
-    toast('Firmware loaded: WaveX ' + info.ver + '.', 0);
+    if (res.ready) {
+      U.fwDone = 'Firmware loaded: WaveX ' + info.ver + '. The radio restarted (' + res.chip + ').';
+      toast('Firmware loaded: WaveX ' + info.ver + '.', 0);
+    } else {
+      U.fwErr = 'Firmware was written, but the radio did not report that it restarted. Look at the radio screen. If it is off or still in update mode, turn it off, wait two seconds and turn it on normally. If it does not start, flash again over the cable.';
+      toast('Firmware written, but the radio did not report a restart.', 1);
+    }
   } catch (e) {
     U.fwErr = e && e.friendly ? e.message : 'Something went wrong: ' + ((e && e.message) || e);
     toast(U.fwErr, 1);
@@ -352,9 +358,10 @@ function Firmware() {
           Btn('chip', busy ? 'Flashing…' : 'Flash git firmware', () => fwFlashRun('git'), { pri: mode === 'git', off: busy || !prog }))] : h('p', { class: 'warn' }, 'No bundled firmware catalog found. Run cps/tools/build_offline.py.'),
         prog && h('p', { class: 'fine' }, 'WaveX ' + prog.label + ' · ' + prog.len.toLocaleString() + ' bytes · CRC16 0x' + prog.crc16.toString(16).toUpperCase().padStart(4, '0') + ' · SHA-256 ' + prog.sha256.slice(0, 16) + '…' + (prog.current ? ' · Current branch firmware.' : '')),
         h('p', { class: 'fine' }, 'Every firmware image in firmware/ in this repository is listed here, including the wave-s32 9.4 build. It is checked before it is sent.')),
-      Card('2. Downloaded firmware', 'Choose a firmware file you downloaded: a .bin (for example wavex-uv32-9.4.bin) or a WaveX .html flasher page with the firmware inside.',
+      Card('2. Downloaded firmware', 'Choose a firmware file you downloaded: a WaveX .html flasher page or a .bin (for example wavex-uv32-9.4.bin). An .html page carries its own length, CRC and SHA-256. A raw .bin is checked for the UV-32 header, version and size; it has no checksum inside.',
         Row(FileBtn('up', fw ? 'Another firmware file' : 'Choose firmware file', '.bin,.html,.htm', fwChooseFile)),
-        fw ? [h('p', null, h('b', null, fw.name)), h('p', { class: 'fine' }, 'WaveX ' + fw.ver + ' · ' + fw.len.toLocaleString() + ' bytes · CRC16 0x' + fw.crc16.toString(16).toUpperCase().padStart(4, '0') + (fw.sha256 ? ' · SHA-256 ' + fw.sha256.slice(0, 16) + '…' : '')),
+        fw ? [h('p', null, h('b', null, fw.name)), h('p', { class: 'fine' }, 'WaveX ' + fw.ver + ' · ' + fw.len.toLocaleString() + ' bytes · CRC16 0x' + fw.crc16.toString(16).toUpperCase().padStart(4, '0') + (fw.sha256 ? ' · SHA-256 ' + fw.sha256.slice(0, 16) + '…' : ' · no embedded checksum (raw .bin)')),
+          !fw.sha256 && h('p', { class: 'fine' }, 'A raw .bin has no checksum inside. Its header, size and version look right; for an exact check use a git image or a WaveX .html flasher file.'),
           Row(Btn('chip', busy ? 'Flashing…' : 'Flash downloaded file', () => fwFlashRun('file'), { pri: mode === 'file', off: busy }), Btn('x', 'Clear', () => { U.fwFile = null; U.fwMode = 'git'; U.fwErr = ''; U.fwDone = ''; draw(); }, { sm: 1 }))] : h('p', { class: 'fine' }, 'Nothing chosen yet. The file is checked offline; nothing is uploaded.')),
       Card('3. Flash over cable', 'Uses Web Serial in Chrome or Edge. About 15 seconds. Keep the radio on and the cable in until it restarts.',
         Row(Btn('up', busy ? 'Flashing…' : 'Flash firmware', () => fwFlashRun(mode), { pri: 1, off: busy || (mode === 'file' ? !fw : !prog) })),
@@ -378,7 +385,7 @@ const Guide = () => [H('How to use', 'Read, change, write. That is all there is 
   Card('The three steps', null, h('ol', { class: 'steps' }, h('li', null, h('b', null, 'Read'), h('span', null, 'Radio on its home screen, cable in, Read the radio. The radio shows what is being read.')), h('li', null, h('b', null, 'Change'), h('span', null, 'Channels and zones in Codeplug, lists in Repeaters and Satellites, the look in Studio. Undo takes back any step. Nothing is on the radio yet.')), h('li', null, h('b', null, 'Write'), h('span', null, 'Write to radio shows what changes, keeps a copy of what the radio had, writes, checks, and the radio restarts.')))),
   Card('The radio does not answer', null, h('ul', { class: 'df' }, ['Leave it on the home screen: press Back until you see the frequency.', 'Push the cable all the way in. Most problems are a cable that sits half a millimetre out.', 'Close CHIRP, the installer and other tabs that use the cable.', 'The list of cables is empty: install the cable\'s driver (CH340, CP210x or PL2303), then plug it in again.', 'Picked the wrong one? Reload this page and pick again.'].map(t => h('li', null, t)))),
   Card('Use CHIRP with WaveX', 'Prefer CHIRP? It reads and writes your channels and zones with our driver.', Row(Lnk('chirp', 'CHIRP, step by step', '#Chirp', { pri: 1 }))),
-  Card('Offline use', null, h('ul', { class: 'df' }, ['Everything in this CPS is local: no internet connection is needed to edit your codeplug, repeaters, satellites, Studio or firmware.', 'The repeater directory is a bundled HearHam snapshot; orbit data is a bundled TLE snapshot. You can also import your own CSV, ZIP, TLE, picture or project file.', 'On the Firmware page you can flash a firmware from this git branch or any downloaded .bin or WaveX .html flasher file over the cable.', 'Studio\'s live preview runs the wave-s32 firmware locally in this browser.', 'Run cps/tools/build_offline.py to refresh the bundled firmware list and emulator after firmware changes.'].map(t => h('li', null, t)))),
+  Card('Offline use', null, h('ul', { class: 'df' }, ['Everything in this CPS is local: no internet connection is needed to edit your codeplug, repeaters, satellites, Studio or firmware.', 'The repeater directory is a bundled HearHam snapshot; orbit data is a bundled TLE snapshot. You can also import your own CSV, ZIP, TLE, picture or project file.', 'A few optional links (Radio check, AMSAT status, CHIRP download) and ZIP code lookup need the internet. Everything else works offline.', 'On the Firmware page you can flash a firmware from this git branch or any downloaded .bin or WaveX .html flasher file over the cable.', 'Studio\'s live preview runs the wave-s32 firmware locally in this browser.', 'Run cps/tools/build_offline.py to refresh the bundled firmware list and emulator after firmware changes.'].map(t => h('li', null, t)))),
   Card('Settings on the radio', null, h('ul', { class: 'df' }, ['Your work is kept in this browser. Save a project file to be sure.', 'Settings such as squelch, light and roger are changed on the radio itself.', 'Bluetooth works too, only slower: a start-up picture takes a few minutes.', 'The CPS writes lists, Studio, the picture and firmware. It never writes the factory\'s calibration or the update loader.'].map(t => h('li', null, t))))];
 // CHIRP from nothing to a written radio. The drawings are of the places people miss: the model list and the window's title
 const St = (t, ...k) => h('li', null, h('b', null, t), h('div', { class: 'sb' }, ...k));
@@ -425,5 +432,4 @@ C.lastWork().then(w => { if (w && w.doc && w.doc.channels.length && !S.read) { U
 // a list left by the old channel editor, when there is nothing newer
 try { const o = JSON.parse(localStorage.getItem('wx-channels-v1') || 'null'); if (o && Array.isArray(o.list) && o.list.length) { const d = C.docIn({ channels: o.list, zones: o.zones }); if (d.channels.length) U.old = { name: String(o.name || '').slice(0, 40), channels: d.channels, zones: d.zones }; } } catch (e) {}
 draw();
-window.__cps = { U, draw, ask };
 })();

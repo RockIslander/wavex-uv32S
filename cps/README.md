@@ -33,9 +33,9 @@ Some optional links (radio check, AMSAT status, CHIRP download) and the ZIP code
 
 The **Firmware** page has three steps:
 
-1. **Firmware from this git branch** — every valid image in `firmware/` on `wave-s32` (18 images, default `wavex-uv32-9.4.bin`). Each is checked (size, stack pointer, entry point, version, SHA-256) before it is sent.
-2. **Downloaded firmware** — choose a `.bin` or a WaveX `.html` flasher page. The page reads the firmware inside the HTML, checks its length, CRC and SHA-256, and rejects damaged or unknown files.
-3. **Flash over cable** — uses Web Serial (Chrome or Edge), 115200 baud. The update loader is never written, so a failed flash can be repeated. Bluetooth firmware updates are on the local `../link.html` page.
+1. **Firmware from this git branch** — every image in `firmware/` on `wave-s32` (18 images, default `wavex-uv32-9.4.bin`). Each is checked against the bundled catalog (length, CRC16, SHA-256) and for UV-32 stack/entry/version before it is sent.
+2. **Downloaded firmware** — choose a WaveX `.html` flasher page or a `.bin`. An `.html` page carries the firmware's length, CRC and SHA-256, and these are checked before flashing. A raw `.bin` has no checksum inside; it is checked for the UV-32 header, version and size only. For exact verification, use a git image or an `.html` flasher file.
+3. **Flash over cable** — uses Web Serial (Chrome or Edge), 115200 baud. The update loader is never written, so a failed flash can be repeated. After writing, the page waits for the radio to report its restart; if it does not, it shows a warning instead of claiming success. Bluetooth firmware updates are on the local `../link.html` page.
 
 ## Rebuild the bundled data
 
