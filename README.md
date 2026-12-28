@@ -40,7 +40,7 @@ The fork's pages are published on GitHub Pages:
 - [Flasher](https://rockislander.github.io/wavex-uv32S/) (`index.html`)
 - [UV-32 Link](https://rockislander.github.io/wavex-uv32S/link.html) (`link.html`)
 - [My Radio](https://rockislander.github.io/wavex-uv32S/radio.html) (`radio.html`)
-- [wave-s32 test build flasher](https://rockislander.github.io/wavex-uv32S/wave-s32/) (`wave-s32/index.html`)
+- [wave-s32 test build flasher](https://rockislander.github.io/wavex-uv32S/wave-s32/) (`wave-s32/index.html`, `wave-s32/cps/`)
 
 You need: a UV-32, its USB programming cable (Kenwood-style two-pin, CH340), and **Chrome or Edge on a computer**.
 
