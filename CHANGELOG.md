@@ -1,5 +1,13 @@
 # Changelog
 
+## wave-s32
+- **Games removed.** All games and the GAMES app are gone, and the Games key job is gone too. The app numbers stay stable.
+- **Faster scanning routines.** A prebuilt scan list, a look every 4 passes (8 ms) in Normal and 2 passes (4 ms) in Fast, a fast tune (`rf_hop` with a write-cached squelch), the SCANNING tile, three seconds on a signal, a live meter on a held signal and throttled meter repaints while hopping. Settings → Scan & more → Speed. No scan banks were added and zones did not change.
+- **1VFO / 2VFO display.** Settings → Channel → Display. 1VFO uses one full-height card with the large frequency, chips, meter and detail line; 2VFO stays the default. The choice is saved in settings.
+- **Signal meter.** An always-on 36-segment S/dBm meter with the S reading, noise-floor calibration (Settings → Look & sound → S-meter, 0–60 dB, default 42 dB) and a red voice audio bar (register 0x6F). SCOPE, HUNT, RANGE, the SMETER needle, the Heard log and Bluetooth readings use the calibrated value.
+- **Diagnostics page** in TOOLS: live firmware and chip version, frequency and side, raw and calibrated signal reading, noise, glitch, battery ADC, squelch state and threshold, RX/TX tone or code, radio chip registers, and the scan hop rate and main-loop pass time. Read only.
+- **Pager builds removed.** The opt-in POCSAG pager build (`WX_PAGER=1`) and its files are gone; there is one firmware build.
+
 ## 9.4
 - **A new WaveX CPS for the UV-32:** channels, zones, repeaters, satellites, Studio with a live radio beside it, backups and undo on one page, by cable or Bluetooth: [wavexradio.com/uv32/cps](https://wavexradio.com/uv32/cps/). The older pages stay.
 - **CHIRP:** a driver of our own, [`chirp/wavex_uv32.py`](chirp/wavex_uv32.py). It reads and writes channels, tones and zone names on WaveX 9.0 and newer. [How to use it](https://wavexradio.com/uv32/cps/#Chirp).
@@ -28,9 +36,9 @@
   - Every CTCSS tone and DCS code (normal or inverted) on both RX and TX, typed or stepped. A channel keeps one DCS code (the record has room for one); the screen says so when the two follow each other. RX tone can also be Ch squelch (the radio's setting decides).
   - The saved channel is the same 28 bytes the website's channel editor writes. Saving is power-cut safe (the spare sector and a journal), also when a change spans two memory sectors.
 - **Zones on the radio.** The new **ZONES** app (or Channel menu → Zones) lists No zone and your zones with how many channels each. `#` a new zone (up to 15), `7` rename, `*` twice delete (its channels go to No zone), `0` tick or untick (an unticked zone is skipped by Up / Down and scan in All channels; with every zone unticked, all channels are used). Open a zone for its channels: + Add channels, OK listens, `#` edits, `*` takes one out, P1 / P2 the zone before / after. Zone names made on the radio show on the website. Each side keeps its own zone after power off (#113).
-- **Settings → Keys & knob → Keys:** what each side button does when pressed and when held, from Studio's list of jobs, plus ZONES and GAMES. It is the same place Studio writes. `#` goes back to the default layout.
+- **Settings → Keys & knob → Keys:** what each side button does when pressed and when held, from Studio's list of jobs, plus ZONES. It is the same place Studio writes. `#` goes back to the default layout.
 - **Settings → Look & sound → Big line:** Freq or **Name**. Name shows a channel's name large (11 letters fit) with its frequency on the line above; the VFO and the FM radio still show the frequency large (#136).
-- **Organized like WaveX DM-32.** The apps on two pages: the radio (SCOPE, SCAN, HUNT, REPEAT, ZONES, DUAL, FM, RANGE, SMETER), then data and tools (APRS, SAT, DTMF, COMPASS, WAYPT, CLOCK, COUNTER, TOOLS, GAMES). All the games in one **GAMES** app (the ones you ticked in Build your radio). Settings in groups: Bluetooth, Channel, FM, Look & sound, Scan & more, GPS & time, Keys & knob; every setting keeps its value through the update. Titles and key hints look the same everywhere. Settings → Modulation is now RX mode, Top knob is Keys & knob → Knob, and Antenna test in TOOLS is the SMETER app.
+- **Organized like WaveX DM-32.** The apps on two pages: the radio (SCOPE, SCAN, HUNT, REPEAT, ZONES, DUAL, FM, RANGE, SMETER), then data and tools (APRS, SAT, DTMF, COMPASS, WAYPT, CLOCK, COUNTER, TOOLS). Settings in groups: Bluetooth, Channel, FM, Look & sound, Scan & more, GPS & time, Keys & knob; every setting keeps its value through the update. Titles and key hints look the same everywhere. Settings → Modulation is now RX mode, Top knob is Keys & knob → Knob, and Antenna test in TOOLS is the SMETER app.
 - **Squelch 0 on a channel with a receive tone** now says **Sq 0 needs tone** instead of "open": such a channel waits for its tone or code at every squelch level, as on the stock radio.
 - **Monitor:** hold the lower side button on the home screen to turn Monitor on or off (it opens the speaker past any tone or code; the pill shows MON). A short press is still the FM radio, and a job you gave that button in Studio keeps working.
 - **Texts (#155):** the radio that gets a text answers within half a second, even on a noisy channel. Texts to a WaveX DM-32: a receipt that comes the other way up is read, and when none comes the radio says whether anything came back (No reply heard / Not confirmed).
@@ -39,13 +47,13 @@
 - **Radios with the 4819 chip:** narrow FM is about 6 dB louder, and the air band (AM) uses the factory's AM set-up on both chips (#148).
 - **Settings → Step: 8.33 kHz** for the air band (#131).
 - **APRS:** a beacon sent during a scan no longer ends the scan (#106, thanks cniebla).
-- **DTMF app:** type a string with 0–9, `*` and `#`, OK sends it; P1 deletes one, P2 clears (#111). **Messages:** key 1 also types @ (#144). Pac-Man starts slower. Battery percent on the home screen. (#116, thanks RoscoeBones.)
+- **DTMF app:** type a string with 0–9, `*` and `#`, OK sends it; P1 deletes one, P2 clears (#111). **Messages:** key 1 also types @ (#144). Battery percent on the home screen. (#116, thanks RoscoeBones.)
 - **Transmit power on the home screen (#136):** LO, MID or HI at the end of the name line where the radio may transmit; the lower card shows the other side's.
 - **Settings → Units (#134):** mi / mph or km / km/h, for the GPS line, the GPS app, repeaters nearby, waypoints and positions in Messages.
 - **Settings → Roger → Both:** the roger beep when you press the talk button and when you let go.
 - **Settings → DTMF RX:** Show or Off. Off stops DTMF digits popping up during voice calls.
 - **Room:** the letters, the start-up picture, the app icons and the speech tables are stored packed (they look and sound the same; screens full of small text draw a few percent slower), and the build uses a few more size options. The CTCSS words for the radio chip are worked out from the tone instead of a table, so `chans.h` no longer carries one.
-- **Website (goes live with 9.2):** the channel editor keeps a channel's DCS receive polarity, Studio offers ZONES and GAMES for 9.2 radios, the Send to radio button asks before it replaces a list that differs (#154), the CSV import adds by default, the Tone column has TSQL (#143), and a Show filter picks one zone (#139).
+- **Website (goes live with 9.2):** the channel editor keeps a channel's DCS receive polarity, Studio offers ZONES for 9.2 radios, the Send to radio button asks before it replaces a list that differs (#154), the CSV import adds by default, the Tone column has TSQL (#143), and a Show filter picks one zone (#139).
 
 ## 9.0
 - **The two side buttons have changed places.** The top one (the first under the talk button) now switches channels and VFO, and opens the channel menu when held. The lower one turns the FM radio on and off. A button you gave another job in Studio keeps that job, and Studio has a new job, Channels / VFO, if you want the switch back on the lower button.
@@ -106,7 +114,6 @@
 - **Top knob: channels or zones** (Settings → Top knob, thanks rodgrech, #15). With Zones, turning the knob in channel mode steps through your zones instead of the channels.
 - **DTMF while talking** (thanks chrismyers2000, #16). Press 0–9, * or # while holding the talk button: the radio sends that DTMF tone for as long as the key is down, with the microphone muted, and plays it in the speaker too.
 - A channel's saved modulation is applied on the very first tune after switching on (thanks rodgrech, #14).
-- **POCSAG pager, opt-in** (thanks rodgrech, #12 and #13): build with `WX_PAGER=1 sh src/build.sh`. Receive-only, one frequency, 512/1200/2400 baud, alphanumeric, numeric or tone-only, eight RIC aliases, the last six pages kept. The pager takes Tetris's place in that build. It fits again.
 - **Australian UHF CB voice channels, opt-in** (thanks rodgrech, #14): build with `WX_AU_CB=1 sh src/build.sh`.
 - The firmware is about 7 KB smaller: the screen fonts are stored without the blank space around each letter (`src/compact_fonts.py`); the screen is pixel for pixel the same.
 - Website: reading from the radio over Bluetooth works in small pieces (it stopped at 0% with some Bluetooth modules), and the Repeaters page explains that a list with positions is needed first.
@@ -133,7 +140,6 @@
 - Settings are saved as soon as you leave the Settings screen (thanks to lalcaraz), and two seconds after a change otherwise (was five).
 - **P1 held:** dual watch on and off. **P2 held:** transmit power low, mid, high.
 - COUNTER on 70 cm switches the receive path while it looks, and gives the radio back its set-up when closed.
-- Pac-Man is back.
 - Everything from 8.4c: both radio chips (4819 and 4829) set up as found, the chip set up again if it loses its set-up, and COUNTER reading correctly.
 - The flasher no longer loads repeater lists and satellite passes with the firmware, and Setup → Memory backup is gone: the website does both, without a reflash.
 - The link with the website and the layout of the memory chip are described in [docs/HARDWARE.md](docs/HARDWARE.md).
@@ -143,7 +149,6 @@
 - If the radio chip ever loses its set-up, WaveX notices and sets it up again.
 - COUNTER no longer reads about half of all frequencies 327.68 kHz low.
 - The flasher page could write a repeater list saved by an older page over the radio chip's set-up, which left some radios silent. A saved list can no longer do that.
-- Pac-Man was left out of 8.4c to make room.
 
 ## 8.4
 - **1000 channels.** Lists longer than the firmware can hold now live in the radio's memory chip: up to 990 of your own plus the 10 built-in weather and satellite channels. Import a CHIRP export or a repeater directory CSV at [wavexradio.com/channels](https://wavexradio.com/channels), open **OK → TOOLS → Load channels** on the radio and click **Send to radio**. No reflash; every block is read back and checked. "Go back to the built-in list" on the same page removes it again.
@@ -247,7 +252,7 @@ The first public release since 6.8; it includes everything from 6.9 to 7.3.
 - iPhone-style interface, S-meter app, Bluetooth, TEXT chat bubbles and chime, background text listening.
 
 ## 4.x
-- New home screen and launcher, Pac-Man, Tetris, Flappy, compass, 12-hour clock with US time zones.
+- New home screen and launcher, compass, 12-hour clock with US time zones.
 
 ## 1.x – 3.x
 - TEXT messaging between radios, word prediction, speech, APRS beacon, satellites, waypoints, range scanner, GPS.

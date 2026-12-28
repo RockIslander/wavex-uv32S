@@ -16,14 +16,15 @@ Everything WaveX adds to the Baofeng UV-32, as of firmware 9.4. Website: [wavexr
 - **Busy lock** (Settings): no transmitting while the channel is busy. **Tail** (Settings): 55 Hz / DCS turn-off tail when you let go, and other radios' tails are cut off. **VOX** (Settings): Off, 1 (loud voice) to 5 (soft voice); it reads the microphone level the way Baofeng's firmware does and ignores key and knob clicks. **Beep** (Settings): a key beep, a talk permit chirp before you transmit, or both. **1750 Hz** burst (Settings). **Caller ID** (Settings): MDC1200 IDs of stations heard.
 - **Roger** (Settings → Roger): Off, Beep, or MDC1200 PTT ID with your own ID (Settings → MDC ID).
 - **Two squelch types** (Settings → Sq). **Factory**, the default: the radio chip decides from signal strength and noise with the factory's thresholds for each band, the way the stock firmware does; level 1–3 is usual. **Classic**: by signal strength alone, as in 6.8.
-- **S-meter** with S-units and dBm, plus a full-screen needle meter app with peak hold and a line of the chip's raw numbers (strength, noise, crackle, open or not); with a receive tone or code set, that line shows what the chip reports about the tone or code. With the Factory squelch the home-screen meter shows nothing for noise.
+- **S-meter (wave-s32).** An always-on 36-segment S-meter with S1–S9 and S9+20/+40, a dBm scale, and the S reading (`S9+20`) at the bottom left; 1VFO has a larger meter. Settings → Look & sound → S-meter sets the noise-floor offset (0–60 dB, default 42) against a live reading; the squelch is not changed. A red voice audio bar sits inside the meter while receive audio is open (FM radio shows its signal level). The full-screen needle SMETER app keeps peak hold and the chip's raw numbers; with a receive tone or code set, its line shows what the chip reports about the tone or code. The calibration applies to the home meter, status bars, HUNT, SCOPE, RANGE, Heard log and Bluetooth readings.
 - **Dual watch.** Watches the other side; a call there takes the radio over and it comes back about 5 s after the call ends. The side you pick with `*` stays yours (9.3).
 - **Tones of a channel in Settings (9.3).** Settings → FM → CTCSS / DCS shows the channel's own and opens the channel editor on that row; on the VFO it sets the VFO.
-- **Side keys on the radio (9.2).** Settings → Keys & knob → Keys: each side button's press and hold, from Studio's job list plus ZONES and GAMES. `#` gives the default layout.
+- **Side keys on the radio (9.2).** Settings → Keys & knob → Keys: each side button's press and hold, from Studio's job list plus ZONES. `#` gives the default layout.
 - **Big line (9.2).** Settings → Look & sound → Big line: Freq, or Name (a channel's name large, its frequency above).
-- **Settings in groups (9.2):** Bluetooth, Channel, FM, Look & sound, Scan & more, GPS & time, Keys & knob. The apps are on two pages (radio, then data and tools) with all the games in one GAMES app.
+- **1VFO display (wave-s32).** Settings → Channel → Display: 2VFO (default) or 1VFO. 1VFO fills the screen with one tall card: name, large frequency, chips, meter and detail line, with no other-side card.
+- **Settings in groups (9.2):** Bluetooth, Channel, FM, Look & sound, Scan & more, GPS & time, Keys & knob. The apps are on two pages (radio, then data and tools). Settings → Scan & more → Speed picks Normal or Fast scan.
 - **9.1:** Settings → Step 8.33 kHz (air band), Settings → Units (mi / km), Settings → Roger → Both, Settings → DTMF RX (Show / Off), battery percent and the transmit power (LO / MID / HI) on the home screen, the DTMF app sends a typed string, key 1 types @ in messages.
-- **Scan** (`#`) through channels or VFO steps, with a **priority channel**. Settings → Scan picks a group: All, Ham, GMRS, Air or Other. While scanning, Up/Down moves on and **Back** leaves that channel out from now on (Settings → Skips brings them back).
+- **Fast scan (wave-s32).** `#` scans channels of the zone shown or VFO steps with a prebuilt list, a look every 4 passes (8 ms) in Normal and 2 passes (4 ms) in Fast (Settings → Scan & more → Speed). The home screen shows SCANNING while hopping and the full readout (with S-meter) on a signal; it stays three seconds after the signal ends. A **priority channel** is still looked at often; zones, skips, scan groups and **Back** to skip work as before. No scan banks were added and zones did not change.
 - **Key lock.** Hold `*`. The talk button still works.
 - **Battery saver** (Settings → Saver, off at first): after ten quiet seconds the receiver naps between short looks, and the processor sleeps with it (9.4).
 - **Weather alert** (Settings → WX alert, experimental): checks the strongest NOAA weather channel for the alert tone every few quiet seconds.
@@ -64,8 +65,9 @@ Everything WaveX adds to the Baofeng UV-32, as of firmware 9.4. Website: [wavexr
 
 ## New in 8.3
 
-- **Build your radio** at [wavexradio.com/build](https://wavexradio.com/build): presets Full, Ham (no games), Listen-only and Lite, or tick apps one by one. The flasher writes the choices into the firmware ("WXCF" block); hidden apps are left off the app screen, RADIO / TEXT / GPS / SETUP stay in the dock.
+- **Build your radio** at [wavexradio.com/build](https://wavexradio.com/build): presets Full, Listen-only and Lite, or tick apps one by one. The flasher writes the choices into the firmware ("WXCF" block); hidden apps are left off the app screen, RADIO / TEXT / GPS / SETUP stay in the dock.
 - **Transmit choice** in the build: ham bands and GMRS (default), listen only (locked; Settings → TX shows "Locked"), or the radio's factory transmit range after a disclaimer (136–174, 220–260, 400–520 MHz; Settings → TX shows "Wide").
+- **Diagnostics** (TOOLS → Diagnostics): live fault-report numbers, read only: firmware and chip version, frequency and side, signal readings, squelch, RX/TX tones or codes, radio chip registers, and scan hop rate / main-loop pass time.
 - **Radio check** (TOOLS → Radio check): a hardware report over the cable once a second, read by [wavexradio.com/check](https://wavexradio.com/check).
 - **Squelch hang time**: about 0.3 s, so fluttering signals stay open.
 - Repeater list up to 280.
@@ -125,7 +127,6 @@ Everything WaveX adds to the Baofeng UV-32, as of firmware 9.4. Website: [wavexr
 | CLOCK | Stopwatch, and a countdown timer that rings anywhere. |
 | COUNTER | Reads the frequency of a radio keyed up close by; OK copies it to the VFO. |
 | SMETER | Needle S-meter. |
-| PACMAN, TETRIS, SNAKE, FLAPPY | Games. |
 | SETUP | Settings. |
 
 ## Bluetooth

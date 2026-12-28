@@ -4,7 +4,7 @@
 
 # WaveX — custom firmware for the Baofeng UV-32
 
-**A new operating system for a $30 handheld radio.** Typed repeater offsets, auto tone, FM radio that pauses when someone calls you, radio-to-radio texting, satellites, APRS, GPS, a spectrum scope, Bluetooth with a PC app, firmware updates over the air, and Pac-Man.
+**A new operating system for a $30 handheld radio.** Typed repeater offsets, auto tone, FM radio that pauses when someone calls you, radio-to-radio texting, satellites, APRS, GPS, a spectrum scope, Bluetooth with a PC app, firmware updates over the air.
 
 Flash it from your browser. No software to install. The factory loader is never touched.
 
@@ -57,7 +57,8 @@ The UV-32 has a big colour screen, GPS, Bluetooth, an FM broadcast chip and a ca
 | 🔵 **Bluetooth + PC app** | Live S-meter, frequency and status on your PC, remote keypad, channel list, send and receive texts, and **firmware updates over Bluetooth**. Runs in Chrome; nothing to install. |
 | 📟 **CTCSS, DCS and MDC1200** | Separate receive and transmit tones or DCS codes, auto detect, MDC1200 caller ID and roger, DTMF decoding, squelch tail elimination. |
 | 🔋 **Everyday extras** | VOX, busy-channel lockout, talk timer, stopwatch and countdown timer, frequency counter, battery saver, scan groups with one-key skip, key lock, three power levels, 1750 Hz burst, NOAA weather alert (experimental). |
-| 🎮 **Games** | Pac-Man, Tetris, Snake and Flappy, in one GAMES app. On a radio. |
+| 📡 **Fast scan, 1VFO display, S-meter** | Settings → Scan & more → Speed (Normal / Fast), Settings → Channel → Display (2VFO / 1VFO), an always-on 36-segment S-meter with dBm scale, S-meter offset and a red voice audio bar. |
+| 🩺 **Diagnostics** | TOOLS → Diagnostics: live firmware, chip, signal, squelch, tone and register readings, plus scan hop rate and pass time. Read only. |
 
 Full list: **[docs/FEATURES.md](docs/FEATURES.md)**
 
@@ -114,7 +115,7 @@ How it fits: plain C, no libraries, no hardware divide (Cortex-M0), `clang -Oz`,
 | | |
 |---|---|
 | ✅ Confirmed on a real radio | Receive, screen, keys, both squelch types and the meter, scan, transmit, FM broadcast, GPS, TEXT between radios, speech, Bluetooth link (9600 baud) and the PC app, update over Bluetooth, the REPEAT list with a GPS fix, DCS receive and the MDC1200 roger (7.4), CTCSS/DCS pages, busy lock, tail, VOX, CLOCK, COUNTER, talk timer, 1750 Hz (8.0); 1.25 m transmit, USB, audio level, waterfall, Heard log, Morse (8.1); FM radio on older radios (8.2); a 243-channel list sent from the website and scanned (8.4); 8.5 on a 4829 radio: receive, transmit, Mic levels, Tail cut, FM radio, saving settings, P1/P2 holds, Studio picture and colours (kept through a reflash); 8.5a on a 4829 radio: Clear sound, microphone steps, narrow FM transmit and receive |
-| 🧪 Tested in an emulator only (feedback welcome) | The new Low / Mid / High power values (not measured), battery saver, scan groups and skip, key lock, reverse, weather alert, air-band AM, tuning in a repeater from REPEAT, FM watch, typed/auto offsets, auto tone, NFM, MDC1200 caller ID, DTMF decoding, auto DCS; Wide RX, VOR ident, APRS region, antenna compare, DMR tag (8.1); TX off, FM radio bars, wrapping app menu (8.2); build choices, radio check (8.3); lists up to the full 1000 channels, crystal trim (8.4) |
+| 🧪 Tested in an emulator only (feedback welcome) | The new Low / Mid / High power values (not measured), battery saver, scan groups and skip, key lock, reverse, weather alert, air-band AM, tuning in a repeater from REPEAT, FM watch, typed/auto offsets, auto tone, NFM, MDC1200 caller ID, DTMF decoding, auto DCS; Wide RX, VOR ident, APRS region, antenna compare, DMR tag (8.1); TX off, FM radio bars, wrapping app menu (8.2); build choices, radio check (8.3); lists up to the full 1000 channels, crystal trim (8.4); fast scan, 1VFO display, S-meter offset and voice audio bar (wave-s32) |
 
 If you try something from the second row, please [open an issue](../../issues/new/choose) with what happened.
 

@@ -56,6 +56,8 @@ The holds of <kbd>&#35;</kbd>, <kbd>Back</kbd>, <kbd>P1</kbd> and <kbd>P2</kbd> 
 14. **The other side**: what side B (or A) is on. <kbd>&#42;</kbd> swaps.
 15. **GPS line**: speed and time, while the GPS is on.
 
+Settings \> Channel \> Display switches between **2VFO** (default: the radio readout above and the other side below) and **1VFO** (one full-height card: name, large frequency, chips, a larger meter and the detail line, with no other-side card). The S-meter is always on: 36 segments from S1 to S9+40, with the S values above and dBm below, and the S reading (`S9+20`) at the bottom left. In FM radio it follows the FM signal. A red bar in the meter shows the voice audio level while receive audio is open. Settings \> Look & sound \> S-meter sets the noise-floor offset.
+
 <a id="howto"></a>
 
 ## How do I ...
@@ -150,11 +152,12 @@ Zone names made here show on the website's channel editor and My radio. Each sid
 <tr><td align="center" valign="top" width="220"><img src="guide/scan.png" width="200" alt="Scanning: the SCAN pill."><br><sub>Scanning: the SCAN pill.</sub></td></tr>
 </table>
 
-<kbd>&#35;</kbd> on the home screen starts the scan, or the SCAN app. On channels it goes through the channels of the zone shown; on the VFO it steps through frequencies. It stops on a signal and goes on three seconds after the signal ends.
+<kbd>&#35;</kbd> on the home screen starts the scan, or the SCAN app. On channels it goes through the channels of the zone shown; on the VFO it steps through frequencies. A scan uses a prebuilt list and looks every 4 passes (8 ms) on Normal, or 2 passes (4 ms) on Fast (Settings \> Speed). While it hops the home screen says **SCANNING**; on a signal it shows the channel readout and S-meter, and goes on three seconds after the signal ends.
 
 - <kbd>Up</kbd> / <kbd>Down</kbd>: on to the next one now.
 - <kbd>Back</kbd>: leave this channel out of scans ("Skipped"). Settings \> Skips shows how many are left out; <kbd>OK</kbd> there puts them all back.
 - <kbd>&#35;</kbd> or any other key: stop.
+- Settings \> Speed: Normal or Fast scan.
 - Settings \> Scan: only some channels: All, Ham, GMRS, Air or Other.
 - Settings \> Prio: the channel you are on becomes the priority channel; the scan looks at it often. Again turns it off.
 
@@ -236,14 +239,13 @@ With FM watch on, a call on your other side stops the music while it lasts.
 <tr><td align="center" valign="top" width="220"><img src="guide/apps1.png" width="200" alt="Apps, page 1."><br><sub>Apps, page 1.</sub></td><td align="center" valign="top" width="220"><img src="guide/apps3.png" width="200" alt="Apps, page 2, and the four in the row at the bottom."><br><sub>Apps, page 2, and the four in the row at the bottom.</sub></td></tr>
 </table>
 
-<kbd>OK</kbd> on the home screen opens the apps: two pages of nine, and a row of four at the bottom (RADIO, TEXT, GPS, SETUP). 9.2 groups them as on the DM-32, with the games in one app (GAMES) and ZONES.
+<kbd>OK</kbd> on the home screen opens the apps: two pages of nine, and a row of four at the bottom (RADIO, TEXT, GPS, SETUP). 9.2 groups them as on the DM-32, with ZONES.
 
 - <kbd>1</kbd>-<kbd>9</kbd>: open that app on this page. <kbd>0</kbd>: the next page.
 - <kbd>Up</kbd> / <kbd>Down</kbd> / <kbd>P1</kbd> / <kbd>P2</kbd>: move; <kbd>OK</kbd> opens; <kbd>Back</kbd>: home.
 - Page 1, the radio: SCOPE, SCAN, HUNT, REPEAT, ZONES, DUAL, FM, RANGE, SMETER.
-- Page 2, data and tools: APRS, SAT, DTMF, COMPASS, WAYPT, CLOCK, COUNTER, TOOLS, GAMES.
+- Page 2, data and tools: APRS, SAT, DTMF, COMPASS, WAYPT, CLOCK, COUNTER, TOOLS.
 - **ZONES**: your zones ([Zones](#zones)); <kbd>Back</kbd>: home.
-- **GAMES**: the games in a list (Pac-Man, Tetris, Snake, Flappy, as Build your radio left them); <kbd>OK</kbd> plays, <kbd>Back</kbd> from a game returns to the list. With no games picked the app is not shown.
 
 [Build your radio](https://wavexradio.com/build) can leave apps out, so your pages may hold fewer. <kbd>Back</kbd> leaves any app.
 
@@ -334,7 +336,7 @@ The GPS is on while these apps are open. Settings \> GPS = Always keeps it on (t
 <tr><td align="center" valign="top" width="220"><img src="guide/smeter.png" width="200" alt="SMETER with a needle and peak."><br><sub>SMETER with a needle and peak.</sub></td></tr>
 </table>
 
-A needle S-meter with the peak and the reading in dBm.
+A needle S-meter with the peak and the reading in dBm, using the same calibration as the home meter (Settings \> Look & sound \> S-meter sets the noise-floor offset).
 
 - <kbd>Up</kbd> / <kbd>Down</kbd>: tune.
 - <kbd>OK</kbd>: save this reading as antenna A, then compare another antenna with it.
@@ -408,6 +410,7 @@ Both keep going when you leave. The timer rings on any screen; any key stops it.
 - **Heard log**: every signal that held the squelch open for a second or more. <kbd>Up</kbd> / <kbd>Down</kbd>: older or newer.
 - **Morse**: practice by ear. <kbd>OK</kbd> plays five letters and then shows them; <kbd>&#35;</kbd> plays your APRS call sign; <kbd>&#42;</kbd> the speed. Nothing is transmitted.
 - **Registers**: the radio chip's registers, read only. <kbd>Up</kbd> / <kbd>Down</kbd>: eight at a time.
+- **Diagnostics**: live numbers for a fault report, read only. Firmware and radio chip version, frequency, mode and side, raw and calibrated signal readings, S level and dBm, noise, glitch and battery ADC, squelch state and threshold, RX tone or code read and TX tone or code set, chip registers (four rows of three), and the scan hop rate and main-loop pass time (`HOP x.x/s PASS xx.xxms`; green while scanning). <kbd>OK</kbd> or <kbd>Back</kbd>: back to TOOLS.
 - **Radio check**: with the cable in, it sends a hardware report to the [Radio check](https://wavexradio.com/check) page.
 - **Website link**: connects to the [WaveX CPS](https://wavexradio.com/uv32/cps/) over the cable.
 
@@ -437,7 +440,7 @@ With Settings \> Caller ID on, messages are received only while TEXT is open. Se
 
 Open: <kbd>OK</kbd>, <kbd>Down</kbd> to the bottom row, <kbd>P2</kbd> to the gear, <kbd>OK</kbd>.
 
-Since 9.2 Settings opens on Bluetooth and the groups, as on the DM-32: **Channel** (Mode, Squelch, Sq, Step, RX mode, Offset, TX power, TX, Busy lock, Monitor, Prio, Wide RX), **FM** (CTCSS, DCS, DCS TX, Roger, 1750 Hz, Tail cut, VOX, Mic, Sound, Audio, MDC ID, Caller ID, DTMF RX, Chip), **Look & sound** (Colour, Brightness, Light, Size, Big line, Beep, Speak, Start-up), **Scan & more** (Scan, Skips, WX alert, FM watch, Saver), **GPS & time** (GPS, Zone, Units) and **Keys & knob** (Keys, Knob). <kbd>OK</kbd> opens a group, <kbd>Back</kbd> returns to the groups. Every setting keeps its value through the update.
+Since 9.2 Settings opens on Bluetooth and the groups, as on the DM-32: **Channel** (Mode, Display, Squelch, Sq, Step, RX mode, Offset, TX power, TX, Busy lock, Monitor, Prio, Wide RX), **FM** (CTCSS, DCS, DCS TX, Roger, 1750 Hz, Tail cut, VOX, Mic, Sound, Audio, MDC ID, Caller ID, DTMF RX, Chip), **Look & sound** (Colour, Brightness, Light, Size, Big line, S-meter, Beep, Speak, Start-up), **Scan & more** (Scan, Speed, Skips, WX alert, FM watch, Saver), **GPS & time** (GPS, Zone, Units) and **Keys & knob** (Keys, Knob). <kbd>OK</kbd> opens a group, <kbd>Back</kbd> returns to the groups. Every setting keeps its value through the update.
 
 In a group, <kbd>Up</kbd> / <kbd>Down</kbd> (or the knob) pick a row; <kbd>OK</kbd> or <kbd>P2</kbd> the next value, <kbd>P1</kbd> the one before; <kbd>Back</kbd> saves and goes home. Settings are kept when the radio is off.
 
@@ -445,6 +448,7 @@ In a group, <kbd>Up</kbd> / <kbd>Down</kbd> (or the knob) pick a row; <kbd>OK</k
 |---|---||
 | Bluetooth | Its own page: Bluetooth on or off, its status and name, and a check of the module. For the [Link app](https://wavexradio.com/link) and the website on a phone. |
 | Mode | Channels, VFO or FM radio. |
+| Display | 2VFO (default) or 1VFO: one full-height card with the large frequency, chips, larger meter and detail line, and no other-side card. |
 | Offset | Opens the offset screen (as holding <kbd>&#35;</kbd>). |
 | Squelch | 0 (open) to 9. |
 | Step | The VFO step: 5, 6.25, 12.5, 25, 100 kHz, 8.33 kHz (air band). |
@@ -463,6 +467,7 @@ In a group, <kbd>Up</kbd> / <kbd>Down</kbd> (or the knob) pick a row; <kbd>OK</k
 | Light | How long the screen stays lit: 15 s, 30 s, 60 s, Always. |
 | Speak | Read new TEXT messages aloud. |
 | Scan | Which channels a scan visits: All, Ham, GMRS, Air, Other. |
+| Speed | Scan look every 4 passes (8 ms, Normal) or 2 passes (4 ms, Fast). |
 | Skips | How many channels are left out of scans. <kbd>OK</kbd> puts them all back. |
 | WX alert | Listens now and then for the alert tone on the strongest NOAA weather channel. |
 | Sq | The kind of squelch: Factory (as the stock radio) or Classic (signal strength only). |
@@ -481,8 +486,9 @@ In a group, <kbd>Up</kbd> / <kbd>Down</kbd> (or the knob) pick a row; <kbd>OK</k
 | Mic | Microphone level 1 to 5, or Auto. |
 | Sound | Clear (as Baofeng's own firmware) or Classic. |
 | Knob | The top knob changes Channels or Zones (Top knob up to 9.1). |
-| Keys | Its own page: each side key's press and hold (Studio's jobs, plus ZONES and GAMES); <kbd>&#35;</kbd> the default. |
+| Keys | Its own page: each side key's press and hold (Studio's jobs, plus ZONES); <kbd>&#35;</kbd> the default. |
 | Big line | Freq, or Name: a channel's name large, its frequency on the line above. |
+| S-meter | Its own page: the S-meter noise-floor offset 0 to 60 dB (default 42), with a live S and dBm reading for an empty channel; Up/Down or the knob change 1 dB, P1/P2 less or more, OK or Back saves. The squelch is not changed. |
 | Beep | Off, Keys (a beep per key), Talk (a chirp before you transmit), Both. |
 | DCS TX | DCS codes sent Normal or Invert. |
 | Brightness | Its own page: 5 to 100 % with the knob, <kbd>Up</kbd> / <kbd>Down</kbd> or <kbd>P1</kbd> / <kbd>P2</kbd>. |
@@ -518,7 +524,7 @@ These pages on wavexradio.com talk to the radio. You need the programming cable 
 
 ## Troubleshooting
 
-Find what you see. For anything else, open TOOLS \> Radio check with the cable in and the [Radio check](https://wavexradio.com/check) page, and post its report in a [GitHub issue](https://github.com/uv32-wavex/wavex-uv32/issues/new/choose).
+Find what you see. For live readings, open TOOLS \> Diagnostics. For anything else, open TOOLS \> Radio check with the cable in and the [Radio check](https://wavexradio.com/check) page, and post its report in a [GitHub issue](https://github.com/uv32-wavex/wavex-uv32/issues/new/choose).
 
 <details>
 <summary>PTT does nothing and the screen says &quot;No TX here&quot;</summary>
