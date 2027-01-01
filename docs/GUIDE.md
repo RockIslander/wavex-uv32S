@@ -56,7 +56,7 @@ The holds of <kbd>&#35;</kbd>, <kbd>Back</kbd>, <kbd>P1</kbd> and <kbd>P2</kbd> 
 14. **The other side**: what side B (or A) is on. <kbd>&#42;</kbd> swaps.
 15. **GPS line**: speed and time, while the GPS is on.
 
-Settings \> Channel \> Display switches between **2VFO** (default: the radio readout above and the other side below) and **1VFO** (one full-height card: name, large frequency, chips, a larger meter and the detail line, with no other-side card). The S-meter is always on: 36 segments from S1 to S9+40, with the S values above and dBm below, and the S reading (`S9+20`) at the bottom left. In FM radio it follows the FM signal. A red bar in the meter shows the voice audio level while receive audio is open. Settings \> Look & sound \> S-meter sets the noise-floor offset.
+Settings \> Channel \> Display switches between **2VFO** (default: the radio readout above and the other side below) and **1VFO** (one full-height card: name, large frequency, chips, a larger meter and the detail line, with no other-side card). The S-meter is always on: 36 segments from S1 to S9+40, with the S values above and dBm below, and the S reading (`S9+20`) at the bottom left. In FM radio it follows the FM signal. A red bar in the meter shows the voice audio level while receive audio is open. Settings \> Look & sound \> S-meter sets the noise-floor offset. The **SMETER** app shows the same meter full screen, without a needle, for finding room noise.
 
 <a id="howto"></a>
 
@@ -243,8 +243,8 @@ With FM watch on, a call on your other side stops the music while it lasts.
 
 - <kbd>1</kbd>-<kbd>9</kbd>: open that app on this page. <kbd>0</kbd>: the next page.
 - <kbd>Up</kbd> / <kbd>Down</kbd> / <kbd>P1</kbd> / <kbd>P2</kbd>: move; <kbd>OK</kbd> opens; <kbd>Back</kbd>: home.
-- Page 1, the radio and settings: SETUP, SCOPE, SCAN, REPEAT, ZONES, DUAL, FM, RANGE, SAT.
-- Page 2, data and tools: DTMF, COMPASS, WAYPT, CLOCK, COUNTER, TOOLS.
+- Page 1, the radio and settings: SETUP, SCOPE, SCAN, REPEAT, ZONES, DUAL, FM, RANGE, SMETER.
+- Page 2, data and tools: SAT, DTMF, COMPASS, WAYPT, CLOCK, COUNTER, TOOLS.
 - **ZONES**: your zones ([Zones](#zones)); <kbd>Back</kbd>: home.
 
 [Build your radio](https://wavexradio.com/build) can leave apps out, so your pages may hold fewer. <kbd>Back</kbd> leaves any app.
@@ -264,6 +264,18 @@ The band around the frequency you are on, as bars and a waterfall.
 ### SCAN, DUAL and FM
 
 SCAN starts a scan on the home screen ([Scanning](#scan)). DUAL turns dual watch on or off. FM opens the [FM radio](#fm).
+
+### SMETER
+
+<table>
+<tr><td align="center" valign="top" width="220"><img src="guide/smeter.png" width="200" alt="SMETER: the large signal meter with S and dBm scales, live reading and peak."><br><sub>SMETER: the large signal meter with S and dBm scales, live reading and peak.</sub></td></tr>
+</table>
+
+The same calibrated signal meter as the home screen, larger to fill the screen and without a needle, to walk around a room and find what makes noise. It stops a scan and leaves the FM radio when opened, and the screen stays lit while it is open.
+
+- <kbd>Up</kbd> / <kbd>Down</kbd> or the knob: tune; the peak resets.
+- <kbd>OK</kbd>: clear the peak.
+- <kbd>Back</kbd>: home.
 
 ### REPEAT
 

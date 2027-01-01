@@ -272,6 +272,16 @@ static void lcd_rect(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint32_t co
 #define K_MULTI 0xFEu
 #define K_SIDE0 0x20u                         /* PF7 */
 #define K_SIDE1 0x21u                         /* PD2 */
+#define K_BACK  0u
+#define K_OK    1u
+#define K_HASH  7u
+#define K_STAR  15u
+#define K_UP    16u
+#define K_DOWN  17u
+#define K_P2    18u
+#define K_P1    19u
+#define K_KNOB_R 20u                               /* the knob on the Apps screen: one app on, as P2 was (not a key; never above 21) */
+#define K_KNOB_L 21u
 
 static void settle(void)
 {
@@ -2972,8 +2982,8 @@ static void draw_meter_scale(uint32_t numbers)     /* S values on top, dBm value
             text(&F_S8, x, yslab, i < 5u ? s : i == 5u ? "+20" : "+40", i < 5u ? C_TEXT : C_RED, C_TILE);
         }
         for (i = 0; i < 5u; i++) {                 /* dBm labels every 20 dB */
-            x = mtr_xv(40u + i * 40u) - 16u;
-            if (x < 8u) x = 8u;
+            x = mtr_xv(40u + i * 40u);
+            x = x <= 24u ? 8u : x - 16u;
             text(&F_S8, x, ydlab, db_t + i * 5u, C_TEXT, C_TILE);
         }
     }
@@ -3648,7 +3658,7 @@ static void set_flush(void)
 
 static void ab_switch(void);
 /* ---- tools: scope (spectrum) --------------------------------------------------------------------- */
-enum { SCR_HOME, SCR_MENU, SCR_SPEC, SCR_APPS, SCR_GPS, SCR_RANGE, SCR_WPT, SCR_TEXT, SCR_DTMF, SCR_SAT, SCR_OFFS, SCR_RPT, SCR_HW, SCR_FC, SCR_CLK, SCR_TOOLS, SCR_LOG, SCR_CW, SCR_REG, SCR_CHK, SCR_CHM, SCR_BRI, SCR_MOFF, SCR_DIAG };   /* values of in_menu: which screen is up */
+enum { SCR_HOME, SCR_MENU, SCR_SPEC, SCR_APPS, SCR_GPS, SCR_RANGE, SCR_WPT, SCR_TEXT, SCR_DTMF, SCR_SAT, SCR_OFFS, SCR_RPT, SCR_HW, SCR_FC, SCR_CLK, SCR_TOOLS, SCR_LOG, SCR_CW, SCR_REG, SCR_CHK, SCR_CHM, SCR_BRI, SCR_MOFF, SCR_DIAG, SCR_SMTR };   /* values of in_menu: which screen is up */
 static void set_mode(uint32_t m);
 static void home_draw(void);
 static void move(uint32_t up);
@@ -3690,6 +3700,198 @@ static void dbm_text(uint32_t at, uint32_t level)        /* "-103 dBm" into ln *
     } else
         ln_num(at + 1, half - 160u, 3, ' ');
     ln_str(at + 5, "dBm");
+}
+
+/* ---- S-METER app: the home signal meter, bigger, for finding noise sources --------------------------
+   Same 36-segment scale, colours and calibration as the home meter (MTR_*), drawn on its own screen
+   with S values above, dBm below, a large live S reading, dBm and a peak reading. No needle. The
+   calibrated reading is the chip's 0x67 value with the Settings > S-meter offset removed. */
+#define SM_X     12u                               /* same 215 px width as the 1VFO meter */
+#define SM_W     215u
+#define SM_Y     94u
+#define SM_H     80u
+#define SM_PITCH 6u
+#define SM_CARD_Y 56u
+#define SM_CARD_H 150u
+static uint32_t sm_segs, sm_peak, sm_hold, sm_shown, sm_tick;
+static uint8_t sm_skip_peak, sm_top;
+static void tool_close(void);
+static uint32_t sm_xv(uint32_t v)
+{
+    uint32_t r;
+    return SM_X + udiv((v - MTR_S1) * SM_W, MTR_V1 - MTR_S1, &r);
+}
+static void sm_scale(void)
+{
+    static const char *const db[5] = { "-140", "-120", "-100", "-80", "-60" };
+    char s[4] = { 'S', '1', 0, 0 };
+    uint32_t i, x;
+    for (i = 0; i < 7u; i++) {
+        if (i < 5u) {
+            s[1] = (char)('1' + i * 2u);
+            x = sm_xv(MTR_S1 + i * 24u) - 8u;
+        } else
+            x = sm_xv(i == 5u ? MTR_S9 + 40u : MTR_V1) - 12u;
+        if (x < 6u) x = 6u;
+        if (x > 210u) x = 210u;
+        text(&F_S8, x, 64, i < 5u ? s : i == 5u ? "+20" : "+40", i < 5u ? C_TEXT : C_RED, C_TILE);
+    }
+    for (i = 0; i < 5u; i++) {
+        x = sm_xv(40u + i * 40u);
+        x = x <= 24u ? 8u : x - 16u;
+        text(&F_S8, x, 181, db[i], C_TEXT, C_TILE);
+    }
+    for (i = 0; i < 9u; i++) {                     /* S1 to S9 ticks: long ones at the labels */
+        x = sm_xv(MTR_S1 + i * 12u);
+        lcd_rect(x, SM_Y - ((i & 1u) ? 2u : 4u), 1, (i & 1u) ? 2u : 4u, (i & 1u) ? C_DIM : C_TEXT);
+    }
+    for (i = 0; i < 4u; i++) {                     /* S9+10 to S9+40 */
+        x = sm_xv(MTR_S9 + 20u + i * 20u);
+        lcd_rect(x, SM_Y - ((i & 1u) ? 4u : 2u), 1, (i & 1u) ? 4u : 2u, (i & 1u) ? C_RED : C_DIM);
+    }
+    for (i = 0; i <= 16u; i++) {                   /* dBm ticks from -140 to -60, every 5 dB */
+        x = sm_xv(40u + i * 10u);
+        lcd_rect(x, SM_Y + SM_H, 1, i % 4u ? 2u : 3u, i % 4u ? C_DIM : C_TEXT);
+    }
+}
+static void sm_seg(uint32_t i, uint32_t segs)
+{
+    uint32_t c = i >= segs ? C_SEG : i < 20u ? C_GREEN : i < 32u ? C_ORNG : C_RED;
+    lcd_rect(SM_X + i * SM_PITCH, SM_Y, 5, SM_H, c);
+}
+static void sm_sval(char *t, uint32_t lv, uint32_t width)   /* "S9+20" (or "S9"), padded to width */
+{
+    uint32_t n = 0;
+    t[n++] = 'S';
+    t[n++] = (char)('0' + (lv > 9u ? 9u : lv));
+    if (lv > 9u) {
+        t[n++] = '+';
+        t[n++] = (char)('0' + (lv > 13u ? 4u : lv - 9u));
+        t[n++] = '0';
+    }
+    while (n < width)
+        t[n++] = ' ';
+    t[n] = 0;
+}
+static void sm_reading(uint32_t v)
+{
+    char s[6], p[11];
+    uint32_t half = v >> 1, d;
+    sm_sval(s, s_of(v), 5);
+    text2(12, 214, s, is_open ? C_GREEN : C_TEXT, C_BG);
+    ln_clear(8);
+    if (half < 160u) {
+        d = 160u - half;
+        if (d > 99u) { ln[0] = '-'; ln_num(1, d, 3, '0'); }
+        else { ln[1] = '-'; ln_num(2, d, 2, '0'); }
+    } else {
+        d = half - 160u;
+        if (d > 99u) { ln[0] = '+'; ln_num(1, d, 3, '0'); }
+        else { ln[1] = '+'; ln_num(2, d, 2, '0'); }
+    }
+    ln[4] = ' ';
+    ln_str(5, "dBm");
+    text(&F_MED, 106, 221, ln, C_DIM, C_BG);
+    p[0] = 'P'; p[1] = 'e'; p[2] = 'a'; p[3] = 'k'; p[4] = ' ';
+    sm_sval(p + 5, s_of(sm_peak), 5);
+    text(&F_S8, 106, 252, p, C_DIM, C_BG);
+}
+static void sm_title(void)
+{
+    uint32_t c = mode == M_CH ? ch + 1u : chan_at(freq), k = 0, r, m;
+    const char *nm = c ? CH(c - 1u).name : "VFO";
+    ln_clear(26);
+    for (uint32_t i = 0; nm[i] && i < 10u; i++)
+        ln[k++] = nm[i];
+    k += 2u;
+    m = udiv(freq, 100000, &r);
+    ln_num(k, m, 3, ' ');
+    ln[k + 3u] = '.';
+    ln_num(k + 4u, udiv(r, 10, &m), 4, '0');
+    ln[k + 8u] = 0;
+    lcd_rect(0, 26, WIDTH, 26, C_BG);
+    text_c(&F_MED, 28, ln, C_TEXT, C_BG);
+}
+static void sm_update(void)
+{
+    uint32_t v = mode == M_FM ? 0 : s_meter_value(rssi), segs = mtr_segs(v), show;
+    if (sm_skip_peak)                              /* first sample after a tune: do not latch the old channel */
+        sm_skip_peak = 0;
+    else if (v > sm_peak) {
+        sm_peak = v;
+        sm_hold = 100u;                            /* about two seconds */
+    } else if (sm_hold)
+        sm_hold--;
+    else if (sm_peak)
+        sm_peak = sm_peak > 4u ? sm_peak - 4u : 0u;
+    if (++sm_top >= 25u) {                         /* top bar (signal, battery, clock) about twice a second */
+        sm_top = 0;
+        status_top(s_level());
+    }
+    if (segs != sm_segs) {
+        if (sm_segs == 0xFFu)
+            for (uint32_t i = 0; i < MTR_N; i++)
+                sm_seg(i, segs);
+        else {
+            uint32_t lo = segs < sm_segs ? segs : sm_segs, hi = segs < sm_segs ? sm_segs : segs;
+            for (uint32_t i = lo; i < hi; i++)
+                sm_seg(i, segs);
+        }
+        sm_segs = segs;
+    }
+    if (++sm_tick < 5u && sm_shown != 0xFFFFFFFFu)  /* readings about ten times a second */
+        return;
+    sm_tick = 0;
+    show = v | (s_of(sm_peak) << 9) | ((uint32_t)is_open << 14);
+    if (show == sm_shown)
+        return;
+    sm_shown = show;
+    sm_reading(v);
+}
+static void sm_open(void)
+{
+    if (mode == M_FM)
+        set_mode(before_fm);
+    if (scanning) {
+        scanning = 0;
+        scan_hold = scan_wait = scan_sig = 0;
+        retune();
+    }
+    in_menu = SCR_SMTR;
+    rssi = rf_read(0x67) & 0x1FFu;
+    sm_peak = sm_hold = 0;
+    sm_segs = 0xFFu;
+    sm_shown = 0xFFFFFFFFu;
+    sm_skip_peak = 1u;
+    sm_top = 0;
+    lcd_clear();
+    status_top(s_level());
+    sm_title();
+    rcard(4, SM_CARD_Y, 232, SM_CARD_H, C_TILE);
+    sm_scale();
+    sm_update();
+    text_c(&F_S8, 280, "Up/Down: tune   OK: peak", C_DIM, C_BG);
+    text_c(&F_S8, 300, "Back: home", C_DIM, C_BG);
+}
+static void sm_key(uint32_t k)
+{
+    if (k == K_BACK) {
+        tool_close();
+        return;
+    }
+    if (k == K_UP || k == K_DOWN) {
+        move(k == K_UP);
+        rssi = rf_read(0x67) & 0x1FFu;
+        sm_title();
+        sm_peak = sm_hold = 0;
+        sm_shown = 0xFFFFFFFFu;
+        sm_skip_peak = 1u;
+        sm_update();
+    } else if (k == K_OK) {
+        sm_peak = sm_hold = 0;
+        sm_shown = 0xFFFFFFFFu;
+        sm_update();
+    }
 }
 
 static void rf_hop(uint32_t f)                     /* quick retune for the sweep: frequency only */
@@ -4587,17 +4789,6 @@ static void ab_switch(void)
     scanning = 0;
     set_mode(m);
 }
-
-#define K_BACK  0u
-#define K_OK    1u
-#define K_HASH  7u
-#define K_STAR  15u
-#define K_UP    16u
-#define K_DOWN  17u
-#define K_P2    18u
-#define K_P1    19u
-#define K_KNOB_R 20u                               /* the knob on the Apps screen: one app on, as P2 was (not a key; never above 21) */
-#define K_KNOB_L 21u
 static const uint8_t digit_of[20] = {
     0xFF,0xFF,0xFF,0xFF, 3,6,9,0xFF, 2,5,8,0, 1,4,7,0xFF, 0xFF,0xFF,0xFF,0xFF
 };
@@ -9221,7 +9412,7 @@ static const struct { char name[8]; uint16_t color; } apps[] = {           /* la
     {"RADIO", C_BLUE}, {"SCOPE", C_GREEN}, {"", 0}, {"SCAN", C_RED}, {"ZONES", C_CYAN}, {"DUAL", C_ORNG},
     {"FM", C_BLUE}, {"GPS", C_BLUE}, {"SETUP", C_DIM}, {"RANGE", C_PURP}, {"", 0}, {"WAYPT", C_GREEN},
     {"", 0}, {"TEXT", C_PURP}, {"", 0}, {"DTMF", C_GREEN}, {"", 0},
-    {"SAT", C_ORNG}, {"", 0}, {"COMPASS", C_RED}, {"", 0}, {"REPEAT", C_CYAN}, {"COUNTER", C_ORNG}, {"CLOCK", C_BLUE}, {"TOOLS", C_DIM},
+    {"SAT", C_ORNG}, {"", 0}, {"COMPASS", C_RED}, {"SMETER", C_YEL}, {"REPEAT", C_CYAN}, {"COUNTER", C_ORNG}, {"CLOCK", C_BLUE}, {"TOOLS", C_DIM},
     {"", 0}, {"", 0}
 };
 
@@ -9252,8 +9443,8 @@ static uint32_t icon_px(uint32_t g, uint32_t r, uint32_t c)   /* menu_paint: mar
 #include "icons36r.h"                       /* 9.1: the icons as runs (gen_icons36_rle.py) */
 #define APG 9u
 static const uint8_t order0[] = {                /* wave-s32: SETUP first, then the remaining apps */
-    8, 1, 3, 21, 4, 5, 6, 9, 17,                    /* SETUP SCOPE SCAN / REPEAT ZONES DUAL / FM RANGE SAT */
-    15, 19, 11, 23, 22, 24                          /* DTMF COMPASS WAYPT / CLOCK COUNTER TOOLS */
+    8, 1, 3, 21, 4, 5, 6, 9, 20,                    /* SETUP SCOPE SCAN / REPEAT ZONES DUAL / FM RANGE SMETER */
+    17, 15, 19, 11, 23, 22, 24                      /* SAT DTMF COMPASS / WAYPT CLOCK COUNTER / TOOLS */
 };
 static uint32_t app_hid(uint32_t h, uint32_t a)    /* 9.2u, wave-s32: ZONES and SETUP always show */
 {
@@ -9263,7 +9454,7 @@ static uint32_t app_hid(uint32_t h, uint32_t a)    /* 9.2u, wave-s32: ZONES and 
 static uint32_t vis(uint32_t i)                    /* app at visible place i (i = array size: the count) */
 {
     uint32_t h = wxcfg()->hide, n = 0;
-    if ((h & 0x1EA8A6Au) == 0x1EA8A6Au)             /* every grid app hidden: TOOLS stays */
+    if ((h & 0x1FA8A6Au) == 0x1FA8A6Au)             /* every grid app hidden: TOOLS stays */
         h &= ~(1u << 24);
     for (uint32_t k = 0; k < sizeof order0; k++)
         if (!app_hid(h, order0[k])) {
@@ -9409,6 +9600,7 @@ static void apps_launch(uint32_t i)
     case 15: dt_open(); break;
     case 17: st_open(); break;
     case 19: gps_open(); gps_show(1); break;      /* compass: the GPS app's compass view */
+    case 20: sm_open(); break;                     /* wave-s32: large S-meter for finding noise */
     case 21: rp_open(); break;
     case 22: fc_open(); break;
     case 23: ck_open(); break;
@@ -11760,6 +11952,7 @@ static void on_key(uint32_t k)
         else if (in_menu == SCR_BRI) bri_key(k);
         else if (in_menu == SCR_MOFF) moff_key(k);
         else if (in_menu == SCR_DIAG) diag_key(k);
+        else if (in_menu == SCR_SMTR) sm_key(k);
         else if (in_menu == SCR_FC && k == K_OK && fc_same >= 2u && fc_last >= 1800000u && fc_last <= 60000000u) {
             uint32_t r;                            /* 8.5: copy that radio: to the nearest 1.25 kHz, into the VFO; */
             tool_close();                          /* its tone shows up by itself, then the name is asked for */
@@ -12700,7 +12893,7 @@ void main_c(void)
                 static const uint16_t bl_lim[4] = { 1875, 3750, 0, 937 };      /* in key scans of 16 ms */
                 bl_swallow = 0;
                 if (bl_lim[bl_i] && !bl_dark && in_menu != SCR_SPEC && in_menu != SCR_RANGE
-                    && in_menu != SCR_GPS && in_menu != SCR_WPT && in_menu != SCR_SAT
+                    && in_menu != SCR_GPS && in_menu != SCR_WPT && in_menu != SCR_SAT && in_menu != SCR_SMTR
                     && (is_open ? (bl_idle = 0) : ++bl_idle) >= bl_lim[bl_i]) {   /* 8.5e: on while a signal is heard, then the usual time */
                     bl_dark = 1;
                     bl_off();
@@ -12834,6 +13027,8 @@ void main_c(void)
                     ps_step();
                     if (in_menu == SCR_MOFF)
                         moff_update();
+                    else if (in_menu == SCR_SMTR)
+                        sm_update();
                 }
             }
             }

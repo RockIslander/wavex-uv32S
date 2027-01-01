@@ -2,7 +2,8 @@
 
 ## wave-s32
 - **Games removed.** All games and the GAMES app are gone, and the Games key job is gone too. The app numbers stay stable.
-- **APRS, HUNT and SMETER apps removed.** The three apps and their app menu entries are gone; the app numbers stay stable and the HUNT key job is gone. The home S-meter and its settings stay. **SETUP** is now the first app on page 1, and the dock has three icons (RADIO, TEXT, GPS).
+- **APRS and HUNT apps removed.** The two apps and their app menu entries are gone; the app numbers stay stable and the HUNT key job is gone. The home S-meter and its settings stay. **SETUP** is now the first app on page 1, and the dock has three icons (RADIO, TEXT, GPS).
+- **SMETER app.** A simple full-screen S-meter that reuses the calibrated home meter as a large 36-segment bar (no needle), with S and dBm scales, a large live S reading, dBm and a peak that holds about two seconds then decays. Up/Down tunes, OK clears the peak, Back returns home. It stops a scan and leaves the FM radio, and the screen stays lit while it is open.
 - **Faster scanning routines.** A prebuilt scan list, a look every 4 passes (8 ms) in Normal and 2 passes (4 ms) in Fast, a fast tune (`rf_hop` with a write-cached squelch), the SCANNING tile, three seconds on a signal, a live meter on a held signal and throttled meter repaints while hopping. Settings → Scan & more → Speed. No scan banks were added and zones did not change.
 - **1VFO / 2VFO display.** Settings → Channel → Display. 1VFO uses one full-height card with the large frequency, chips, meter and detail line; 2VFO stays the default. The choice is saved in settings.
 - **Signal meter.** An always-on 36-segment S/dBm meter with the S reading, noise-floor calibration (Settings → Look & sound → S-meter, 0–60 dB, default 42 dB) and a red voice audio bar (register 0x6F). SCOPE, RANGE, the Heard log and Bluetooth readings use the calibrated value.
