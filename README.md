@@ -42,6 +42,15 @@ The fork's pages are published on GitHub Pages:
 - [My Radio](https://rockislander.github.io/wavex-uv32S/radio.html) (`radio.html`)
 - [wave-s32 test build flasher](https://rockislander.github.io/wavex-uv32S/wave-s32/) (`wave-s32/index.html`, `wave-s32/cps/`)
 
+The hosted `wave-s32/` copy is made from the `wave-s32` branch. After a `wave-s32` change, run:
+
+```sh
+python3 scripts/sync_wave_s32.py            # copy the runtime files into wave-s32/
+python3 scripts/sync_wave_s32.py --check    # fail if wave-s32/ differs
+```
+
+CI runs the check on pushes and pull requests for `wavex_scanner`, and once a day.
+
 You need: a UV-32, its USB programming cable (Kenwood-style two-pin, CH340), and **Chrome or Edge on a computer**.
 
 1. Close CHIRP if it is open, plug in the cable and turn the radio on.

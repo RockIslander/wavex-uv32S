@@ -1,0 +1,23 @@
+name: Hosted wave-s32 sync
+
+on:
+  push:
+    branches: [wavex_scanner]
+  pull_request:
+    branches: [wavex_scanner]
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch the wave-s32 branch
+        run: git fetch --depth=1 origin +refs/heads/wave-s32:refs/remotes/origin/wave-s32
+      - name: Check the hosted wave-s32 copy
+        run: python3 scripts/sync_wave_s32.py --ref origin/wave-s32 --check
