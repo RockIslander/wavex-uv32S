@@ -148,7 +148,7 @@ Everything WaveX adds to the Baofeng UV-32, as of firmware 10.3s. Website: [wave
 
 ## Look and feel
 
-- iPhone-style cards and pills, 3×3 app launcher with a dock, status bar with clock, signal and battery.
+- iPhone-style cards and pills, 3×3 app launcher with a dock, status bar with clock, signal, battery icon and percentage.
 - Colour themes, normal or large text, backlight timer, spoken feedback (Settings → Speak).
 - Boot logo and jingle, or your own picture, colours and sounds from Studio (8.5).
 - All settings saved to flash a few seconds after the last change.

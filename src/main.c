@@ -668,6 +668,13 @@ static uint32_t batt_bar(void)
     return v > 20u ? 20u : v;
 }
 
+static uint32_t batt_pct(void)                    /* charge, 0 to 100 % */
+{
+    uint32_t v = batt > 135u ? batt - 135u : 0;
+    v = (v * 100u * 886u) >> 15;                  /* x 100 / 37 */
+    return v > 100u ? 100u : v;
+}
+
 __attribute__((unused)) static uint32_t batt_tenths(void)                 /* volts x 10 */
 {
     return (batt * 84u * 377u) >> 16;             /* x 84 / 174 */
@@ -2120,16 +2127,35 @@ static void text2(const Font *f, uint32_t x, uint32_t y, const char *s, uint32_t
     R32(GPIOC + BSRR) = LCD_CS;
 }
 
+#define TB_BATT_X  (theme == THEME_AU_LIGHT ? 148u : 204u)
+#define TB_BARS_X  (theme == THEME_AU_LIGHT ? 90u : 146u)
+#define TB_GPS_X   (theme == THEME_AU_LIGHT ? 57u : 128u)
+#define TB_BT_X    (theme == THEME_AU_LIGHT ? 75u : 112u)
 static void batt_icon(void)
 {
     uint32_t w = batt_bar();
-    uint32_t x = theme == THEME_AU_LIGHT ? 148u : 204u;
+    uint32_t x = TB_BATT_X;
     uint32_t ink = theme == THEME_AU_LIGHT ? 0xFFFFu : C_TEXT;
+    char pct[5] = { ' ', ' ', ' ', '%', 0 };
     lcd_rect(x, 5, 23, 12, ink);
     lcd_rect(x + 23u, 8, 2, 6, ink);
     lcd_rect(x + 1u, 6, 21, 10, C_BAR);
     if (batt)
         lcd_rect(x + 2u, 7, w > 19u ? 19u : w, 8, w > 5u ? ink : C_RED);
+    if (batt) {
+        uint32_t r, q = udiv(batt_pct(), 10u, &r);
+        pct[2] = (char)('0' + r);
+        if (q) {
+            uint32_t h = udiv(q, 10u, &r);
+            pct[1] = (char)('0' + r);
+            if (h)
+                pct[0] = (char)('0' + h);
+        }
+    } else {
+        pct[1] = '-';
+        pct[2] = '-';
+    }
+    text(&F_S8, x - 35u, 2, pct, batt && w <= 5u ? C_RED : ink, C_BAR);
 }
 
 static uint32_t g_fix;
@@ -2139,7 +2165,7 @@ static uint32_t s_level(void);
 static void draw_bars(uint32_t level)              /* four signal bars in the status bar */
 {
     for (uint32_t i = 0; i < 4; i++)
-        lcd_rect((theme == THEME_AU_LIGHT ? 124u : 180u) + i * 5u, 13 - i * 2u, 3, 4 + i * 2u, level > i * 3u ? (theme == THEME_AU_LIGHT ? 0xFFFFu : C_TEXT) : C_SEG);
+        lcd_rect(TB_BARS_X + i * 5u, 13 - i * 2u, 3, 4 + i * 2u, level > i * 3u ? (theme == THEME_AU_LIGHT ? 0xFFFFu : C_TEXT) : C_SEG);
 }
 
 static uint32_t bt_on, bt_link;                    /* Bluetooth setting / phone connected */
@@ -2228,17 +2254,17 @@ static void status_top(uint32_t level)          /* time left; percent, signal, b
     char b[10];
     if (theme == THEME_AU_LIGHT) {
         lcd_rect(0, 0, WIDTH, 22, C_BAR);
-        gps_status_pin(88);
+        gps_status_pin(TB_GPS_X);
         if (bt_on)
-            bt_rune(105, 5, 1, bt_link ? 0x5DFFu : 0xAD55u);
+            bt_rune(TB_BT_X, 5, 1, bt_link ? 0x5DFFu : 0xAD55u);
         batt_icon();
         draw_bars(level);
         light_clock();
         return;
     }
-    lcd_rect(144, 4, 9, 15, C_BAR);
+    lcd_rect(TB_BT_X - 1u, 4, 9, 15, C_BAR);
     if (bt_on)
-        bt_rune(145, 5, 1, bt_link ? C_BLUE : C_DIM);
+        bt_rune(TB_BT_X, 5, 1, bt_link ? C_BLUE : C_DIM);
     batt_icon();
     draw_bars(level);
     local_time(b);
@@ -2251,7 +2277,7 @@ static void status_top(uint32_t level)          /* time left; percent, signal, b
         t[1] = (char)('0' + udiv(h12, 10, &r) * 0u + r);
         t[2] = ':'; t[3] = b[3]; t[4] = b[4]; t[5] = ' ';
         t[6] = h < 12u ? 'A' : 'P'; t[7] = 'M'; t[8] = 0;
-        lcd_rect(0, 0, 116, 22, C_BAR);
+        lcd_rect(0, 0, 106, 22, C_BAR);
         text(&F_MED, 14, 0, t[0] == ' ' ? t + 1 : t, C_TEXT, C_BAR);
     }
 }
@@ -2275,7 +2301,7 @@ static void draw_status(void)
         return;
     status_top(mode == M_FM ? 0 : s_level());
     if (theme != THEME_AU_LIGHT)
-        gps_status_pin(160);
+        gps_status_pin(TB_GPS_X);
     /* the pills inside the card: mode, squelch, lock / reverse / dual / side */
     lcd_rect(14, vfo1 ? Y_CHIP1 : Y_CHIP, 214, vfo1 ? 36u : 28u, C_TILE);
     if (mode == M_FM) {                            /* 10.4scan: preset number and stereo / mono beside FM RADIO */
@@ -7422,7 +7448,7 @@ static void bt_deg(int32_t v)                      /* 1/10000 minute of arc to 1
 
 static void bt_status(void)                        /* S;hz;name;S units;open;tx;battery %;lat,lon */
 {
-    uint32_t c, r, w = batt_bar();
+    uint32_t c;
     put('S');
     put(';');
     bt_dec(mode == M_FM ? fm * 100000u : freq * 10u);
@@ -7442,7 +7468,7 @@ static void bt_status(void)                        /* S;hz;name;S units;open;tx;
     put(';');
     put('0');                     /* receiver only: never transmits */
     put(';');
-    bt_dec(batt ? udiv(w * 100u, 22, &r) : 0);
+    bt_dec(batt ? batt_pct() : 0);
     put(';');
     if (g_fix) {
         bt_deg(g_lati);
@@ -11028,6 +11054,13 @@ static void boot_play(void)
     rf_tune();
 }
 
+static uint32_t top_bar_batt(void)                 /* screens that show the status bar */
+{
+    return in_menu == SCR_HOME || in_menu == SCR_MENU || in_menu == SCR_OFFS || in_menu == SCR_APPS ||
+           in_menu == SCR_CLK || in_menu == SCR_FC || in_menu == SCR_LOG || in_menu == SCR_CW ||
+           in_menu == SCR_REG || in_menu == SCR_CHK || in_menu == SCR_TOOLS;
+}
+
 void main_c(void)
 {
     uint32_t last = K_NONE, stable = 0, tick = 0, r30, hold_key = K_NONE;   /* K_NONE: no key is being timed (Back is key 0) */
@@ -11415,10 +11448,14 @@ void main_c(void)
         }
 
         if ((tick & 2047u) == 0) {                /* battery about every four seconds */
-            uint32_t was = batt_bar();
+            uint32_t was = batt_pct(), had = batt != 0;
             batt_read();
-            if (batt_bar() != was && !bl_dark)
-                draw_status();
+            if ((batt_pct() != was || (batt != 0) != had) && !bl_dark) {
+                if (in_menu == SCR_HOME)
+                    draw_status();
+                else if (top_bar_batt())
+                    batt_icon();
+            }
         }
         if ((tick & 127u) == 0 && (in_menu == SCR_FC || (in_menu == SCR_CC && !cc_stop)))
             fc_update();

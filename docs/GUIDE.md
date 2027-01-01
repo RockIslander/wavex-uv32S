@@ -47,7 +47,7 @@ The holds of <kbd>*</kbd>, <kbd>#</kbd>, <kbd>Back</kbd>, <kbd>P1</kbd> and <kbd
 1. **Clock**, 12-hour, from the GPS. It shows while the GPS is on and knows the time (Settings \> GPS = Always keeps it on).
 2. **GPS pin**: green with a fix, grey while it looks for satellites. Only while the GPS is on.
 3. **Signal bars**: how strong the signal is.
-4. **Battery**.
+4. **Battery**: the icon and the charge percentage beside it.
 5. **Channel name**. On the VFO: "VFO" and the tuning step, or the name of a saved channel on that frequency. In FM radio it is the saved station's name (or "FM broadcast"), in larger text. Short messages appear here in orange for a moment.
 6. **Dot**: green while a signal is heard, and in FM radio. Dark when the squelch is shut.
 7. **Frequency** in MHz.

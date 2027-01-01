@@ -566,7 +566,7 @@ scanner features (from Uniden, Whistler/GRE and others) that fit this radio.
     15, 30, 60 s or Always (3 bits in `w[12]` bits 9-11, old values load as
     before), dimming to 10 % for the last five seconds (half the time for
     5 s) before `bl_off()`. While `bl_dark`, periodic redraws are skipped
-    (meter, cached S-meter text, RDS, clock, battery, home GPS, counter, FM
+    (meter, cached S-meter text, RDS, clock, battery icon and percentage, home GPS, counter, FM
     seek/scan, diagnostics, S-meter page), hidden notes are skipped, and the
     home screen, clock or Pager is painted once on wake; a link screen wakes
     the light; the first key in the dark only lights the screen. A Close Call hit wakes the
@@ -704,8 +704,8 @@ scanner features (from Uniden, Whistler/GRE and others) that fit this radio.
        watch On wakes it); FM watch On re-arms after sound and uses the wake
        word after a Chip change; FM music and the speaker amp return after
        every sound. Current use not measured.
-- **Flash headroom:** single image 108,576 bytes (14,304 free of the 120 KB
-  limit); with `WX_PAGER=1` 112,556 bytes (10,324 free). Space exists for one
+- **Flash headroom:** single image 108,836 bytes (14,044 free of the 120 KB
+  limit); with `WX_PAGER=1` 112,808 bytes (10,072 free). Space exists for one
   or two small scan features, not for large tables.
 
 ### Efficiency notes for a scanner
