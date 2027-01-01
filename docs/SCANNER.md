@@ -532,6 +532,63 @@ scanner features (from Uniden, Whistler/GRE and others) that fit this radio.
     top knob steps through the saved stations (wraps at the ends, nearest
     station off the list, 0.1 MHz with no list) and updates the name,
     frequency and preset pill at once.
+25. **Power saving (10.4scan).** Settings > Saver has four levels: Off,
+    Light, Normal and Deep (a fresh radio defaults to Normal; old Off/On
+    records map to Off/Normal). The level is stored in `w[10]` bit 8
+    (high bit) and bit 15 (low bit). After ten quiet seconds (500 looks)
+    on the home screen the radio chip sleeps with the factory sleep words
+    (`0x30=0`, `0x37=0x1D00`) and wakes with `0x37 = cp4819 ? 0x1D0F :
+    0x9D1F`, an 8 ms delay and `rf_tune()` for a wake window of one
+    skipped settling look plus five listens (about 100 ms of listening;
+    about 120 ms awake plus the 8 ms wake delay). Sleep times:
+    Light 200 ms; Normal 300 ms, then 600 ms after two quiet minutes;
+    Deep 600 ms, then 1000 ms after two quiet minutes. A key, the knob,
+    the computer or an open squelch ends a nap and restarts the quiet
+    time; scanning, Pager, monitor, squelch 0, an open squelch, a
+    Bluetooth link, the VOR band, a weather alarm, menus and frequency
+    entry stay awake. Dual watch alternates the two sides on successive
+    windows; its normal 300 ms other-side trigger pauses while the saver
+    naps, and Factory squelch gets six looks (120 ms) for its decision. Weather
+    alert looks advance in the wake windows, with `wx_restore()` putting
+    the channel and tone words back after each wake. CPU sleep uses WFI
+    in `ps_doze()` for every 2 ms main-loop pass; SysTick only wakes it
+    (jump-table handler `idle_isr`), while the cable, GPS and Bluetooth
+    interrupts run at once. USART1 cable bytes go through `u1_cable_isr()`
+    into a 64-byte ring (`poll()` / `ser_get()` take them; a full ring drops
+    new bytes). `poll()` stops at 24 FF bytes so link bytes behind a website
+    knock stay in the ring; `lk_run()` keeps that ring for a website knock,
+    sets `lk_cable` before `ps_kick()` so the wake delay cannot eat it, and
+    wakes the light for the link screen. `gps_start()`, `gps_stop()`,
+    `bt_route()` and the BT check keep the cable interrupt live, and masked
+    sections save and restore PRIMASK. `ps_kick()` wakes a sleeping chip
+    before `wx_end()` and the Bluetooth pair path ends a nap. Every key or
+    knob wakes the light for the full timer: Settings > Light offers 5, 10,
+    15, 30, 60 s or Always (3 bits in `w[12]` bits 9-11, old values load as
+    before), dimming to 10 % for the last five seconds (half the time for
+    5 s) before `bl_off()`. While `bl_dark`, periodic redraws are skipped
+    (meter, cached S-meter text, RDS, clock, battery, home GPS, counter, FM
+    seek/scan, diagnostics, S-meter page), hidden notes are skipped, and the
+    home screen, clock or Pager is painted once on wake; a link screen wakes
+    the light; the first key in the dark only lights the screen. A Close Call hit wakes the
+    light from dim or dark and restarts the timer. FM broadcast with FM watch
+    Off puts the radio chip into the same factory sleep in `fm_on()`;
+    `fm_sleep` tracks the radio chip state. Turning FM watch On, leaving FM,
+    changing Chip or a saver/weather wake uses the wake word (`0x37 = cp4819
+    ? 0x1D0F : 0x9D1F`), an 8 ms delay and `rf_tune()`. `fm_watch_arm()`
+    keeps the chip asleep while FM watch is Off and re-arms the other-side
+    listen when On; Sound settings in FM watch On rearm through it instead
+    of a bare `rf_tune()`. Chimes, clock/weather alarms and Morse practice
+    wake a sleeping radio chip with the wake word and `rf_tune()` for the
+    speaker path; `spk_end()` returns FM to sleep (or re-arms FM watch On),
+    restores FM music and the speaker amp with `fm_retune()`, and returns a
+    non-FM saver nap to sleep; ending a voice this way repaints the home
+    screen. The light timer also runs in Pager (`bl_time_tick()` in
+    `pager_poll()`; a new page wakes the screen, a knob turn wakes it and is
+    discarded, the first key in the dark only lights it). The
+    LCD controller's own 0x28/0x29 display-off is not used. Not tested on hardware: wake timing,
+    reception in the windows, dual watch and weather through naps, cable
+    frames during CPU sleep, LCD dim/dark behavior and measured current
+    savings all need an on-radio check. Flash: see headroom below.
 
 ### Known limits and remaining findings (not changed)
 
@@ -620,8 +677,35 @@ scanner features (from Uniden, Whistler/GRE and others) that fit this radio.
        My Radio shows the same list and Send still works; the top knob steps
        through the saved stations (wraps, nearest station off the list, 0.1
        MHz with no list).
-- **Flash headroom:** single image 107,196 bytes (15,684 free of the 120 KB
-  limit); with `WX_PAGER=1` 111,124 bytes (11,756 free). Space exists for one
+    5. Power saving (item 25): Settings > Saver cycles Off/Light/Normal/Deep
+       and survives power off; old records load as Off/Normal; fresh radio
+       starts on Normal; after ten quiet seconds on home the radio sleeps
+       between 100 ms listen windows at each level's timing (including the
+       deeper stage after two quiet minutes); keys, knob, computer and a
+       signal wake it and restart the quiet time; scanning, Pager, monitor,
+       squelch 0, open squelch, Bluetooth link, VOR band, weather alarm,
+       menus and frequency entry stay awake; dual watch alternates sides on
+       successive windows (both squelch types); weather alert looks run in
+       windows and survive naps; the cable update frame, Tools and website
+       link still work while the CPU sleeps (64-byte ring; `lk_run()` keeps
+       bytes behind a website knock; GPS/BT switching, BT check); Settings >
+       Light cycles 5/10/15/30/60 s and Always, dims to 10 % before dark and
+       restores full brightness on a key or signal; the first key in the
+       dark only lights the screen; periodic redraws and hidden notes stop
+       while dark and home/clock/Pager redraw on wake; a link screen wakes
+       the light; Pager follows the light timer and a new page or knob turn
+       wakes it (the turn is discarded); a computer link, website knock or
+       Bluetooth link ends a nap; turning the
+       knob in the dark ends a nap; Close Call keeps capturing while dark and
+       wakes on a hit from dim or dark; FM broadcast with FM watch Off sleeps
+       the radio chip (music, RDS, seek/scan; Sound settings stay asleep; Chip
+       changes reinitialise then sleep; timer/weather chime and Morse briefly
+       wake with the wake word and sleep again; leaving FM or turning FM
+       watch On wakes it); FM watch On re-arms after sound and uses the wake
+       word after a Chip change; FM music and the speaker amp return after
+       every sound. Current use not measured.
+- **Flash headroom:** single image 108,576 bytes (14,304 free of the 120 KB
+  limit); with `WX_PAGER=1` 112,556 bytes (10,324 free). Space exists for one
   or two small scan features, not for large tables.
 
 ### Efficiency notes for a scanner

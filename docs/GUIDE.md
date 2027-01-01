@@ -164,7 +164,7 @@ The radio has two sides, A and B. Each keeps its own channel or VFO frequency. W
 
 **Dual watch** (hold <kbd>P1</kbd>, or the DUAL app) listens to the other side between looks at yours. When a signal comes on the other side, that side becomes the one in use. It needs a squelch above 0, and the two sides on different frequencies. It works in both displays: 2VFO and 1VFO.
 
-**FM watch** (Settings \> FM watch): while the FM radio plays, the radio keeps listening on your other side. When someone talks there, the music stops and you hear them; it comes back about 2.5 seconds after they stop. While FM watch plays the other side's voice, the red voice audio bar in the middle of the S-meter shows its level. The voice S-meter takes the FM meter slot and the last RDS station name, programme type and radio text stay below it, dimmed. When the music comes back, the same RDS text shows in full brightness again (RDS is not reset).
+**FM watch** (Settings \> FM watch): while the FM radio plays, the radio keeps listening on your other side. When someone talks there, the music stops and you hear them; it comes back about 2.5 seconds after they stop. While FM watch plays the other side's voice, the red voice audio bar in the middle of the S-meter shows its level. The voice S-meter takes the FM meter slot and the last RDS station name, programme type and radio text stay below it, dimmed. When the music comes back, the same RDS text shows in full brightness again (RDS is not reset). With FM watch off, the radio chip sleeps fully while the FM chip plays, which saves battery; leaving FM or turning FM watch on wakes it.
 
 <a id="fm"></a>
 
@@ -353,11 +353,11 @@ Open: <kbd>OK</kbd>, then go down to the dock at the bottom, pick SETUP (the gea
 | Colour | The colour theme: Cyan, Green, Yellow, White, Blue, Studio, or AU Light. Studio shows when you sent a Studio look. |
 | GPS | App only (on while a GPS app is open) or Always. |
 | Zone | Your time zone (US zones switch daylight saving by themselves; half-hour zones are included). |
-| Saver | Battery saver: after ten quiet seconds the receiver naps between short looks. The start of a call can be cut. |
+| Saver | Off, Light, Normal or Deep (default Normal): after ten quiet seconds the radio chip sleeps between 100 ms listen windows. Light sleeps 200 ms; Normal 300 ms, then 600 ms after two quiet minutes; Deep 600 ms, then 1000 ms after two quiet minutes. A key, the knob, the computer or a signal wakes it and restarts the quiet time. Dual watch alternates the sides on successive windows; weather alert looks run in the windows. Stays awake for scanning, Pager, monitor, squelch 0, open squelch, Bluetooth link, VOR band, weather alarm, menus and entry. The start of a call can be cut. |
 | Prio | On a channel: makes the channel you are on the priority channel. Scans sample it between channels, but only when it is in the scan list. Press again to turn it off. |
 | CTCSS | Its own page: Receive (the VFO's receive tone), Ch squelch, Auto detect. <kbd>#</kbd> turns the tone off; digits type it. |
 | DCS | Its own page: Receive (the VFO's receive code), Ch squelch, Auto detect. <kbd>#</kbd> turns the code off; digits type it. <kbd>*</kbd> switches normal and inverted codes (N or I). |
-| Light | How long the screen stays lit: 15 s, 30 s, 60 s, Always. |
+| Light | How long the screen stays lit: 5 s, 10 s, 15 s, 30 s, 60 s or Always. It dims to 10 % for the last five seconds (half the time for 5 s), then goes dark. Any key or a signal restores full brightness. |
 | Scan | Which channels a scan visits: All, Ham, GMRS, Air, Other. |
 | Banks | The scan banks the scan visits, with their names (their own page; <kbd>*</kbd> renames the bank; none on = all channels; a channel in no bank is scanned only when no bank is selected). |
 | Delay | Off, 1, 2, 3, 4 or 5 seconds (default 3 s). In Resume Normal and Carrier: how long the scan stays after a signal drops. In Resume Time: how long it stays on a signal before moving on. |
@@ -431,7 +431,7 @@ The keys are locked. Hold <kbd>*</kbd> to unlock. The top knob is locked too whi
 <details>
 <summary>The screen stays dark after a key</summary>
 
-When the screen is dark, the first key press only turns the light on. Settings \> Light sets how long it stays on.
+The light dims to 10 % for the last five seconds before it goes dark (half the time for the 5 s setting). When the screen is dark, the first key press only turns the light on; any key, a knob turn, a Close Call hit or a received signal restores full brightness, and the home screen, clock or Pager redraws once when the light returns; a link screen wakes the light. While dark, periodic redraws stop to save power. Settings \> Light sets 5, 10, 15, 30 or 60 s, or Always.
 
 </details>
 

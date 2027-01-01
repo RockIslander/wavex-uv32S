@@ -78,7 +78,7 @@ python3 update_page.py --check       # checks ../index.html matches the built im
 WX_PAGER=1 sh build.sh               # optional POCSAG variant; run sh build.sh again to restore the default image
 ```
 
-`build.sh` writes the image, its version text and the saved-firmware file name into `../index.html` (`PROGRAMS.scan`). `update_page.py --check` fails if the page and the image differ; CI runs it on every push. CI also fails if `src/wavex-uv32.bin` differs from `firmware/wavex-uv32-10.4scan.bin`. `build.sh` fails if `fw.elf` links `__aeabi_uidiv` or `__aeabi_uidivmod`. The build is plain C, no libraries, no hardware divide (Cortex-M0), `clang -Oz`, linked at `0x08001000` behind the factory loader. The image is about 104.7 KB (15.3 KB free of the 120 KB flash budget; 108.5 KB with the pager app).
+`build.sh` writes the image, its version text and the saved-firmware file name into `../index.html` (`PROGRAMS.scan`). `update_page.py --check` fails if the page and the image differ; CI runs it on every push. CI also fails if `src/wavex-uv32.bin` differs from `firmware/wavex-uv32-10.4scan.bin`. `build.sh` fails if `fw.elf` links `__aeabi_uidiv` or `__aeabi_uidivmod`. The build is plain C, no libraries, no hardware divide (Cortex-M0), `clang -Oz`, linked at `0x08001000` behind the factory loader. The image is about 106.0 KB (14.0 KB free of the 120 KB flash budget; 109.9 KB with the pager app).
 
 ## Tests
 

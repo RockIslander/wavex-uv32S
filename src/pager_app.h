@@ -28,6 +28,7 @@ static const char pager_chars[] = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-";
 
 static void pager_received(PocRx *rx)
 {
+    bl_wake();                                     /* a new page is a signal: light the screen */
     poc_history_add(&pager.history, rx->capcode, rx->text);
     rx->ready = 0;
     pager.dirty = 1;
@@ -300,9 +301,20 @@ static void pager_poll(uint32_t tick)
     if(!(tick&7u)){
         uint32_t key=scan();
         if(key!=pager.last_key){pager.last_key=(uint8_t)key;pager.debounce=0;}
-        else if(pager.debounce<2u && ++pager.debounce==2u && key<20u){
-            bl_wake();
-            pager_key(key);
+        else if(pager.debounce<2u && ++pager.debounce==2u && key!=K_NONE){
+            if(bl_dark){                           /* first key in the dark only lights the screen */
+                bl_wake();
+                pager.debounce=3u;
+            } else {
+                bl_wake();
+                if(key<20u) pager_key(key);
+            }
         }
+        bl_time_tick(key != K_NONE);
+    }
+    knob_poll();
+    if(knob_turned){
+        knob_turned=0;
+        bl_wake();                                 /* a knob turn wakes the Pager light; it has no other Pager job */
     }
 }

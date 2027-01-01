@@ -54,23 +54,35 @@ static void restart(void)
         ;
 }
 
-/* Watch for the loader's "enter update mode" frame: AA 42 00 00 00 83 F4 EF. */
+/* The cable port's bytes arrive by interrupt into a small ring, so the CPU can sleep between
+   main-loop passes. poll() takes them out and watches for the loader's "enter update mode" frame
+   (AA 42 00 00 00 83 F4 EF) and the website's run of FF bytes. */
+static volatile uint8_t cq[64];
+static volatile uint32_t cq_w;
+static uint32_t cq_r;
+static uint8_t lk_cable;                           /* the cable link (Tools or website) reads the ring itself */
 static uint32_t lk_ff;
 static void poll(void)
 {
-    if (R32(0x40013800u) & 0x20u)                  /* Bluetooth: its interrupt takes the bytes */
+    if (lk_cable)
         return;
-    uint32_t s = U_ISR;
-    if (s & 0x0Fu)
-        U_ICR = 0x0Fu;
-    if (s & 0x20u) {
-        uint32_t b = U_RDR & 0xFFu;
+    while (cq_r != cq_w && lk_ff < 24u) {          /* stop at a full knock: the link reads the bytes behind it */
+        uint32_t b = cq[cq_r & 63u];
+        cq_r++;
         hist_hi = (hist_hi << 8) | (hist_lo >> 24);
         hist_lo = (hist_lo << 8) | b;
         lk_ff = b == 0xFFu ? lk_ff + 1u : 0;        /* 8.5: a run of FF bytes is wavexradio.com knocking */
         if (hist_hi == 0xAA420000u && hist_lo == 0x0083F4EFu)
             restart();
     }
+}
+static void cq_clear(void)                         /* empty the cable ring; safe with the interrupt live */
+{
+    uint32_t pm;
+    __asm__ volatile("mrs %0, primask" : "=r"(pm));
+    __asm__ volatile("cpsid i");
+    cq_r = cq_w = 0;
+    __asm__ volatile("msr primask, %0" : : "r"(pm));
 }
 
 static volatile uint32_t u1q_r, u1q_w, u1q_on;  /* Bluetooth: bytes go out by interrupt (the module's serial is slow) */
@@ -126,6 +138,22 @@ static void delay_ms(uint32_t ms)
         while (!(SYST_CSR & 0x10000u))
             poll();
     }
+}
+
+/* Two milliseconds with the processor asleep. SysTick's interrupt only wakes it (its jump-table
+   handler, idle_isr, does nothing); the cable, GPS and Bluetooth interrupts run at once, so their
+   bytes are collected while the CPU sleeps. */
+static void ps_doze(void)
+{
+    uint32_t n = 2;
+    SYST_CSR = 7;                                  /* tick interrupts on: the tick wakes the WFI below */
+    while (n) {
+        __asm__ volatile("dsb\n wfi");
+        if (SYST_CSR & 0x10000u)                   /* COUNTFLAG clears on this read */
+            n--;
+    }
+    SYST_CSR = 5;
+    R32(0xE000ED04u) = 1u << 25;                   /* no tick left pending */
 }
 
 /* ---- pins ---------------------------------------------------------------------------- */
@@ -1165,8 +1193,10 @@ static uint32_t tick_seed, up_s, prio, scan_n, scan_back, trip;
    period and hop rate over about a second with the half-ms clock timer. */
 static uint32_t scan_hops, mlp_n, mlp_t, mlp_h, mlp_p, mlp_hps10, mlp_pcs, mlp_ok;
 /* Screen light: goes off after a while without a key, to save the battery. bl_i: 0 = 30 s, 1 = 60 s,
-   2 = always on, 3 = 15 s. The first key press in the dark only brings the light back. */
+   2 = always on, 3 = 15 s, 4 = 5 s, 5 = 10 s. Five seconds before it goes off it dims to 10 percent.
+   The first key press in the dark only brings the light back. */
 static uint32_t bl_i, bl_idle, bl_dark, bl_swallow;
+static uint8_t bl_dim, bl_redraw;
 /* 8.5e: Settings > Brightness, its own page: 5 to 100 % in 5 % steps (knob, Up/Down, P1/P2). 100 % = the light
    pin simply on, as before; below that timer 14 channel 1 drives PA4 (alternate function 4) as a 1000-step pulse
    train of about 12-24 kHz. bri (percent) is kept in the offsets page, BRI_WORD. */
@@ -1191,24 +1221,33 @@ static void of_put(uint32_t i, uint32_t v);
 static void of_write(const uint32_t *idx, const uint32_t *val, uint32_t n);
 static int32_t pos_lat, pos_lon;
 static uint8_t pos_man;
-static void bl_on(void)
+static void bl_level(uint32_t pct)
 {
-    if (BRI_PCT >= 100u || BRI_PCT < 5u) {
+    if (pct >= 100u || pct < 5u) {
         R32(TIM14_BASE + 0x00) = 0;
         R32(GPIOA + 0x00) = (R32(GPIOA + 0x00) & ~(3u << 8)) | (1u << 8);     /* PA4: a plain output, high */
         R32(GPIOA + BSRR) = LCD_BL;
         return;
     }
+    R32(TIM14_BASE + 0x00) = 0;                    /* stop first, so a change of duty cannot glitch */
     R32(0x4002101Cu) |= 1u << 8;                  /* timer 14 clock */
     R32(TIM14_BASE + 0x28) = 0;                    /* v8: no prescaler: 4x faster, out of the voice band */
     R32(TIM14_BASE + 0x2C) = 999;
     R32(TIM14_BASE + 0x18) = 0x68;                 /* channel 1: pulse width mode 1, buffered */
-    R32(TIM14_BASE + 0x34) = BRI_PCT * 10u;
+    R32(TIM14_BASE + 0x34) = pct * 10u;
     R32(TIM14_BASE + 0x20) = 1;                    /* channel 1 output on */
     R32(TIM14_BASE + 0x14) = 1;
     R32(TIM14_BASE + 0x00) = 0x81;
     R32(GPIOA + 0x20) = (R32(GPIOA + 0x20) & ~(0xFu << 16)) | (4u << 16);  /* PA4: alternate function 4 */
     R32(GPIOA + 0x00) = (R32(GPIOA + 0x00) & ~(3u << 8)) | (2u << 8);
+}
+static void bl_on(void)
+{
+    bl_level(BRI_PCT);
+}
+static void bl_dim_on(void)                        /* 10 percent, or the user's own level if lower */
+{
+    bl_level(BRI_PCT < 10u ? BRI_PCT : 10u);
 }
 static void bl_off(void)
 {
@@ -1221,6 +1260,11 @@ static void bl_wake(void)
     bl_idle = 0;
     if (bl_dark) {
         bl_dark = 0;
+        bl_dim = 0;
+        bl_on();
+        bl_redraw = 1;                             /* a changing screen is painted once when the light returns */
+    } else if (bl_dim) {
+        bl_dim = 0;
         bl_on();
     }
 }
@@ -1228,7 +1272,8 @@ static struct { uint32_t f, t; uint16_t level; } act[8];
 static uint32_t before_fm, in_menu, menu_i, theme, ab;
 static uint32_t vfo1;                              /* 9.9: Settings > Display: 0 = 2VFO (two sides), 1 = 1VFO (one, larger) */
 /* 7.1 */
-static uint32_t saver_off, ps_idle, ps_sleep, ps_win, ps_skip, ps_looked;     /* battery saver: see ps_step() */
+static uint32_t saver_lv, ps_idle, ps_t0;          /* battery saver level (0 Off, 1 Light, 2 Normal, 3 Deep): see ps_step() */
+static uint8_t ps_sleep, ps_win, ps_skip, ps_alt, ps_dual_look;   /* nap left, window looks left, skip, next wake side, other-side window */
 #define BANK_N 15u
 #define BANK_MASK ((1u << BANK_N) - 1u)
 #define BANK_NLEN 8u
@@ -1246,7 +1291,7 @@ static uint8_t usb_on, vo_st, vo_code, vo_n, aud_lv, wf_row, dmr_on, dmr_n, dmr_
 static uint16_t dmr_last;                   /* aud_lv: Settings > Audio, 0 Normal 1 Low 2 High (8.0h) */  /* USB set-up in force; VOR ident decoder (8.0h) */
 static char vo_txt[8];
 static uint32_t sq_fac, sq_op;                     /* Settings > Sq: 1 = the factory's squelch; its "open" reading here */
-static uint32_t wx_f, wx_best, wx_at, wx_last;
+static uint32_t wx_f, wx_best, wx_at, wx_last, wx_tf;
 static uint8_t wx_on, wx_ph, wx_n, wx_hits, wx_alarm;   /* weather alert: see wx_step() */
 static struct { uint32_t mode, ch, freq; } wx_back;
 /* 7.2: the repeater the VFO is on (from the list): its shift, tone and call apply while freq == rp_f */
@@ -1254,6 +1299,7 @@ static uint32_t rp_f, rp_tone, rp_i, rp_band, rp_seen, rp_has, rp_cnt, rp_fixed;
 static int32_t rp_shift, rp_lat, rp_lon;
 static char rp_name[7];
 static void ps_kick(void);
+static void wx_restore(void);
 /* 8.4c: the chip does not put a 1 on the data line for the first bit of an answer: the line keeps what the address
    left on it, so the top bit of every even register read 0 (0x30 came back 3FF1 for BFF1, and the counter's low
    word in 0x0E was 327.68 kHz short whenever that bit was set: 146.520 showed as 146.192). The factory's read
@@ -1703,6 +1749,17 @@ static void rf_tune(void)
     dw_phase = 0;
 }
 
+static void rf_sleep(void)                          /* the factory's chip sleep: idle, then its sleep word */
+{
+    rf_write(0x30, 0x0000);
+    rf_write(0x37, 0x1D00);
+}
+static void rf_wake_word(void)                      /* the factory's wake word, then a short settle before rf_tune() */
+{
+    rf_write(0x37, cp4819 ? 0x1D0Fu : 0x9D1Fu);
+    delay_ms(8);
+}
+
 static void rf_start(void)
 {
     sq_wok = 0;                                    /* the chip starts again: sq_set must write both words */
@@ -1759,6 +1816,7 @@ static void rf_start(void)
 }
 
 static uint32_t fmw_off, fmw_open, fmw_hi, fmw_lo, fmw_hold;   /* FM watch: off (setting), a voice on the other side is playing */
+static uint8_t fm_sleep;                           /* FM broadcast: the radio chip is in rf_sleep() */
 static void fm_watch_arm(void);
 static uint16_t fm_preset;                     /* 10.4scan: saved FM station on the tuned frequency, plus one; 0 = none */
 static uint8_t fm_mono;                        /* 10.4scan: the tuned station is set to mono */
@@ -1791,6 +1849,27 @@ static void fm_retune(void)                        /* 10.4scan: tune the station
     fm_preset = (uint16_t)fmx_find(fm);
     fm_mono = fm_preset && (fmx[fm_preset - 1u].flags & 1u) ? 1u : 0u;
     fm_set(0);
+}
+static void draw_name(void);
+static void draw_status(void);
+static void draw_meter(uint32_t force);
+static void draw_info(void);
+static void fm_sound_end(void)                     /* end any FM watch voice, then radio-chip state and FM music back */
+{
+    uint32_t ended = fmw_open;
+    if (ended) {                                   /* a sound or setting change ends the other side's voice */
+        fmw_open = 0;
+        squelch(0);
+        R32(GPIOA + BRR) = FM_SEL;                 /* back to the FM chip */
+    }
+    fm_watch_arm();                                /* sleep the radio chip when watch is off, else listen again */
+    fm_retune();                                   /* FM music and the speaker amp on */
+    if (ended && !in_menu && !bl_dark) {
+        draw_name();
+        draw_status();
+        draw_meter(1);
+        draw_info();
+    }
 }
 static void fm_tune(void)
 {
@@ -1871,34 +1950,45 @@ static void fms_step(void)
             return;
         R32(GPIOC + BRR) = SPK;
         rds_reset();
-        note("Scanning FM");
+        if (!bl_dark)
+            note("Scanning FM");
     }
     bump(fms_dir == 1u);
     fm_set(1);
     r = fm_read(0x0B);
     v = (r >> 9) & 0x7Fu;
-    draw_freq();
+    if (!bl_dark)
+        draw_freq();
     if (((r & 0x100u) && v >= 20u) || v >= 34u) {
         fms_n = 0;
         fm_tune();
-        draw_status();
+        if (!bl_dark)
+            draw_status();
         if (fms_scan)
             fms_hold = 2500;                       /* about 5 s at 2 ms a pass */
         else {
             fms_dir = 0;
-            note("Station");
+            if (!bl_dark)
+                note("Station");
         }
     } else if (++fms_n >= 206u) {                  /* once round the band: nothing */
         fms_dir = fms_scan = 0;
         fm_tune();
-        note("No station found");
+        if (!bl_dark)
+            note("No station found");
     }
 }
 
 static void fm_on(void)
 {
     squelch(0);
-    rf_write(0x30, 0x0000);                        /* radio chip idle while the FM chip plays */
+    if (fmw_off) {
+        rf_sleep();                                /* FM watch off: the radio chip sleeps while the FM chip plays */
+        fm_sleep = 1;
+    } else {
+        rf_write(0x30, 0x0000);                    /* FM watch on: idle as before; fm_watch_arm() tunes it */
+        fm_sleep = 0;
+    }
     R32(GPIOA + BRR) = FM_SEL;
     delay_ms(20);
     fm_dev = 0;
@@ -2289,7 +2379,7 @@ static void fm_name_put(uint32_t color)
 /* A short message where the name is; the name comes back after a second and a half. */
 static void note(const char *s)
 {
-    if (in_menu)
+    if (in_menu || bl_dark)
         return;
     ln_clear(21);
     ln_str(0, s);
@@ -2972,7 +3062,7 @@ static void draw_meter(uint32_t force)
     uint32_t mx = vfo1 ? MTR1_X : MTR_X, my = vfo1 ? MTR1_Y : compact ? FM_METER_Y : Y_METER;
     uint32_t mw = vfo1 ? MTR1_W : MTR_BW, mh = vfo1 ? MTR1_H : MTR_H;
     uint32_t ah = vfo1 ? MTR1_AH : MTR_AH, ay = (mh - ah) >> 1;   /* 10.4scan: the audio bar is centred in the meter */
-    if (in_menu)
+    if (in_menu || bl_dark)
         return;
     if (fmchip) {
         uint32_t r;
@@ -3024,15 +3114,17 @@ static void draw_meter(uint32_t force)
         aud_change(mx, my + ay, ah, aold, aud_px);
 }
 
+static uint8_t meter_txt_key;
 static void draw_meter_text(void)                 /* "S9+20" at the card's bottom left */
 {
     uint32_t lv;
-    if (in_menu)
+    if (in_menu || mode == M_FM || bl_dark)
         return;
-    if (mode == M_FM)
-        return;
-    lcd_rect(16, vfo1 ? Y_INFO1 : Y_INFO, vfo1 ? 58u : 56u, vfo1 ? 23u : 17u, C_TILE);
     lv = s_level();
+    if (lv + 1u == meter_txt_key)                  /* cached: repaint only when the text changes */
+        return;
+    meter_txt_key = (uint8_t)(lv + 1u);
+    lcd_rect(16, vfo1 ? Y_INFO1 : Y_INFO, vfo1 ? 58u : 56u, vfo1 ? 23u : 17u, C_TILE);
     ln_clear(6);
     ln[0] = 'S';
     ln[1] = (char)('0' + (lv > 9u ? 9u : lv));
@@ -3054,8 +3146,8 @@ static void rds_step(void)
         if (!fmw_open && (!fms_dir || fms_hold))
             rds_poll();
     }
-    if (in_menu)
-        return;
+    if (in_menu || bl_dark)
+        return;                                    /* dirty flags catch up when the light returns */
     if (rds_st_dirty) {
         rds_st_dirty = 0;
         draw_status();
@@ -3243,6 +3335,7 @@ static void draw_all(void)
     draw_status();
     draw_freq();
     draw_meter(1);                                 /* 10.4scan: before draw_info, whose FM RDS line lies where the meter scale clears */
+    meter_txt_key = 0;
     draw_meter_text();
     draw_info();
     draw_rx();
@@ -3613,6 +3706,7 @@ static void bank_step(void)                         /* Studio key 84: on to the 
 
 static void set_mode(uint32_t m)
 {
+    uint32_t was_fm_sleep = fm_sleep;
     entry = nentry = 0;
     scanning = 0;
     rev = 0;
@@ -3625,6 +3719,9 @@ static void set_mode(uint32_t m)
         ch_mp = 0;                                 /* FM watch uses the plain receive set-up, not a channel's own mode */
         fm_on();
     } else {
+        if (was_fm_sleep)
+            rf_wake_word();                        /* leaving FM with the radio chip asleep */
+        fm_sleep = 0;
         side_apply();                              /* a channel's tone, code, shift, power and mode follow the side */
         rf_tune();
         t_retuned();                               /* still listening: the modem FIFO starts clean on the new side */
@@ -3663,11 +3760,11 @@ static void set_pack(uint16_t *w)
     w[7] = (uint16_t)(freq >> 16);
     w[8] = (uint16_t)other.freq;
     w[9] = (uint16_t)((other.freq >> 16) | ((other.ch >> 8) << 12) | ((prio >> 8) << 14));
-    w[10] = (uint16_t)(tz12 | ((fmw_off ^ 1u) << 5) | ((rxm & 3u) << 6) | ((saver_off ^ 1u) << 8) | (scan_grp << 9) | (wx_on << 12) | (sq_fac << 13) | ((uint32_t)knob_banks << 14));
+    w[10] = (uint16_t)(tz12 | ((fmw_off ^ 1u) << 5) | ((rxm & 3u) << 6) | ((saver_lv >> 1) << 8) | ((saver_lv & 1u) << 15) | (scan_grp << 9) | (wx_on << 12) | (sq_fac << 13) | ((uint32_t)knob_banks << 14));   /* bits 8 and 15: Saver level (old bit 8 = On maps to Normal) */
     w[11] = (uint16_t)((prio & 0xFFu) | (set_saved[11] & 0xFF00u));   /* old APRS SSID and interval bits kept */
     w[13] = set_saved[13];                         /* old APRS callsign words kept */
     w[14] = set_saved[14];
-    w[12] = (uint16_t)((tsq << 8) | (bl_i << 9) | (bt_on << 12) | ((uint32_t)aud_lv << 13) | (((sd >> 2) & 1u) << 15));   /* bit 15: top scan-delay bit; low byte (former TX code) is 0 */
+    w[12] = (uint16_t)((tsq << 8) | (bl_i << 9) | (bt_on << 12) | ((uint32_t)aud_lv << 13) | (((sd >> 2) & 1u) << 15));   /* bits 9-11: light timer; bit 15: top scan-delay bit; low byte (former TX code) is 0 */
     for (uint32_t i = 0; i < 15; i++)
         sum += w[i];
     w[15] = (uint16_t)(sum ^ 0xA5A5u);
@@ -3726,7 +3823,7 @@ static void set_load(void)
     tz12 = w[10] & 31u;                            /* 8.5e: all 32 values are zones now */
     rxm = (w[10] >> 6) & 3u;
     fmw_off = ((w[10] >> 5) & 1u) ^ 1u;            /* 8.5: the bit now means On, so FM watch starts Off (FM sounds cleaner) */
-    saver_off = !((w[10] >> 8) & 1u);              /* the bit means "on" (7.2): off after 7.1 and on a fresh radio */
+    saver_lv = (((w[10] >> 8) & 1u) << 1) | ((w[10] >> 15) & 1u);   /* old bit 8 = On maps to Normal (2); new bit 15 is the low bit */
     if (((w[10] >> 9) & 7u) <= 4u) scan_grp = (w[10] >> 9) & 7u;
     wx_on = (w[10] >> 12) & 1u;
     sq_fac = (w[10] >> 13) & 1u;
@@ -3740,7 +3837,9 @@ static void set_load(void)
         aud_lv = (uint8_t)((w[12] >> 13) & 3u);
         bt_on = (w[12] >> 12) & 1u;
         tsq = (w[12] >> 8) & 1u;
-        bl_i = (w[12] >> 9) & 3u;
+        bl_i = (w[12] >> 9) & 7u;
+        if (bl_i > 5u)
+            bl_i = 0;
     }
     vfo1 = (w[3] >> 10) & 1u;                      /* 9.9: 0 = 2VFO, 1 = 1VFO; earlier records have 0 here */
     scan_fast = (w[3] >> 11) & 1u;                 /* 10.4scan: 0 = Normal (old records), 1 = Fast */
@@ -3777,8 +3876,9 @@ static uint32_t fl_wait(void)                      /* 1 = finished without an er
 static void set_save(void)
 {
     uint16_t w[SET_WORDS];
-    uint32_t acr, ok = 1;
+    uint32_t acr, ok = 1, pm;
     volatile uint16_t *p;
+    __asm__ volatile("mrs %0, primask" : "=r"(pm));
     __asm__ volatile("cpsid i");                  /* no interrupt while the flash is being written */
     set_pack(w);
     acr = FL_ACR;
@@ -3818,8 +3918,7 @@ static void set_save(void)
     set_writes++;
     for (uint32_t i = 0; i < SET_WORDS; i++)      /* whatever happened, do not retry the same values in a loop */
         set_saved[i] = w[i];
-    if (gps_on || bt_link)
-        __asm__ volatile("cpsie i");
+    __asm__ volatile("msr primask, %0" : : "r"(pm));
 }
 
 /* Called once a second: save when something has changed and then stayed the same for five seconds. */
@@ -4169,7 +4268,7 @@ static void menu_row(uint32_t i)
         v = num;
         break;
     }
-    case MI_SAVER: v = saver_off ? "Off" : "On"; break;
+    case MI_SAVER: { static const char *const sn[4] = { "Off", "Light", "Normal", "Deep" }; v = sn[saver_lv & 3u]; break; }
     case MI_SCAN: { static const char *const gn[5] = { "All", "Ham", "GMRS", "Air", "Other" }; v = gn[scan_grp]; break; }
     case MI_BANKS:
         if (!bank_sel)
@@ -4240,7 +4339,7 @@ static void menu_row(uint32_t i)
         v = b;
         break;
     }
-    case MI_BL:    v = bl_i == 0 ? "30 s" : bl_i == 1 ? "60 s" : bl_i == 2 ? "Always" : "15 s"; break;
+    case MI_BL:    { static const char *const bn[6] = { "30 s", "60 s", "Always", "15 s", "5 s", "10 s" }; v = bn[bl_i < 6u ? bl_i : 0]; break; }
     default: break;
     }
     {                                              /* where row_val will put the value */
@@ -4517,16 +4616,10 @@ static void menu_change(uint32_t more)
     case MI_FMW:
         fmw_off ^= 1u;
         if (mode == M_FM) {
-            if (fmw_off) {
-                if (fmw_open) {
-                    fmw_open = 0;
-                    squelch(0);
-                    R32(GPIOA + BRR) = FM_SEL;
-                    fm_retune();                    /* 10.4scan: back to the music, the RDS text stays */
-                }
-                rf_write(0x30, 0x0000);            /* radio chip idle again */
-            } else
-                fm_watch_arm();
+            if (fmw_off)
+                fm_sound_end();                    /* end any voice, sleep the radio chip, music back */
+            else
+                fm_watch_arm();                    /* wake it and listen on the other side */
         }
         break;
     case MI_SIZE:
@@ -4555,14 +4648,19 @@ static void menu_change(uint32_t more)
         bt_si = 0;
         bt_page_draw();
         return;
-    case MI_BL:
-        bl_i = more ? ((bl_i + 1u) & 3u) : ((bl_i + 3u) & 3u);
+    case MI_BL: {                                  /* 5 s, 10 s, 15 s, 30 s, 60 s, Always */
+        static const uint8_t ord[6] = { 4, 5, 3, 0, 1, 2 };
+        uint32_t i = 0;
+        while (i < 5u && ord[i] != bl_i) i++;
+        bl_i = ord[more ? (i + 1u < 6u ? i + 1u : 0u) : (i ? i - 1u : 5u)];
         break;
+    }
     case MI_CLOSE:                                /* this channel becomes the priority channel, or none */
         prio = (prio || mode != M_CH) ? 0 : ch + 1u;
         break;
     case MI_SAVER:
-        saver_off ^= 1u;
+        saver_lv = more ? (saver_lv < 3u ? saver_lv + 1u : 0) : (saver_lv ? saver_lv - 1u : 3u);
+        ps_kick();
         break;
     case MI_SCAN:
         scan_grp = more ? (scan_grp < 4u ? scan_grp + 1u : 0) : (scan_grp ? scan_grp - 1u : 4u);
@@ -4651,7 +4749,10 @@ static void menu_change(uint32_t more)
     case MI_SOUND:                                 /* 8.5a: WaveX or the DM-32's audio words (FD6818B radios) */
         snd_pref = snd_wx ? 2u : 1u;               /* 8.5b: both chips */
         of_put(SND_WORD, snd_pref);
-        rf_tune();
+        if (mode != M_FM)
+            rf_tune();
+        else if (!fmw_off)
+            fm_sound_end();                        /* rearm with the new audio words; end a voice if one played */
         break;
     case MI_CHIP:                                  /* 8.4c: only where the chip reads 4819: its own set-up, or the one
                                                       of 8.4; the chip is started again. Nothing to choose on a 4829. */
@@ -4660,8 +4761,11 @@ static void menu_change(uint32_t more)
             t_bg_stop();
             of_put(CHIP_WORD, chip_set);
             rf_start();
+            fm_sleep = 0;                          /* rf_start() leaves the radio chip awake */
             if (mode != M_FM)
                 rf_tune();
+            else
+                fm_sound_end();                    /* sleep or rearm the radio chip; FM music back on */
         }
         break;
     case MI_AUDIO:                                 /* receive audio level: the volume knob gets more room on Low */
@@ -4836,6 +4940,8 @@ static void moff_key(uint32_t k)
 static void moff_update(void)
 {
     static uint32_t n;
+    if (bl_dark)
+        return;
     if (++n < 10u)
         return;
     n = 0;
@@ -5029,7 +5135,8 @@ static void diag_key(uint32_t k)
 }
 static void diag_update(void)
 {
-    diag_draw();
+    if (!bl_dark)
+        diag_draw();
 }
 
 /* Settings > Tone (the VFO's): # jumps between the tones and the DCS codes; digits type one directly:
@@ -5048,7 +5155,7 @@ static void of_write(const uint32_t *idx, const uint32_t *val, uint32_t n)   /* 
     volatile uint16_t *pg = (volatile uint16_t *)OF_PAGE;
     volatile uint16_t *buf = (volatile uint16_t *)0x20003000u;  /* spare memory past the program's 4 KB
                                                                     (the update routine's page buffer) */
-    uint32_t acr, ok = 1, fresh = pg[511] != OF_MAGIC, blank = !fresh, same = !fresh, k;
+    uint32_t acr, ok = 1, fresh = pg[511] != OF_MAGIC, blank = !fresh, same = !fresh, k, pm;
     for (k = 0; k < n; k++) {
         if (pg[idx[k]] != val[k])
             same = 0;
@@ -5065,6 +5172,7 @@ static void of_write(const uint32_t *idx, const uint32_t *val, uint32_t n)   /* 
             buf[idx[k]] = (uint16_t)val[k];
         buf[511] = OF_MAGIC;
     }
+    __asm__ volatile("mrs %0, primask" : "=r"(pm));
     __asm__ volatile("cpsid i");
     acr = FL_ACR;
     FL_ACR = acr & ~0x10u;
@@ -5104,8 +5212,7 @@ static void of_write(const uint32_t *idx, const uint32_t *val, uint32_t n)   /* 
     }
     FL_CR |= 0x80u;
     FL_ACR = acr;
-    if (gps_on || bt_link)
-        __asm__ volatile("cpsie i");
+    __asm__ volatile("msr primask, %0" : : "r"(pm));
 }
 static void of_put(uint32_t i, uint32_t v)          /* v: kHz + 0x8000, or 0xFFFF for none */
 {
@@ -5275,6 +5382,20 @@ void u1_drain_isr(void)
         (void)U_RDR;
 }
 
+void u1_cable_isr(void)                            /* the cable port: bytes into the ring for poll()/ser_get() */
+{
+    uint32_t st = U_ISR;
+    if (st & 0x0Fu)
+        U_ICR = 0x0Fu;
+    if (st & 0x20u) {
+        uint32_t b = U_RDR & 0xFFu;
+        if (cq_w - cq_r < sizeof cq) {
+            cq[cq_w & 63u] = (uint8_t)b;
+            cq_w++;
+        }
+    }
+}
+
 /* ---- Bluetooth ------------------------------------------------------------------------------------
    From the factory program (0x08012E70, 0x08003914, 0x0800FD06): the module is powered by taking PC5
    HIGH (factory: GPIO_SetBits at 0x08008B66 when the setting is on, ResetBits 0x08008B62 when off;
@@ -5341,6 +5462,8 @@ static void bt_pins(uint32_t on)                   /* USART1 on the Bluetooth mo
 
 static void bt_route(uint32_t on)                  /* USART1 to the Bluetooth module (1) or the cable (0) */
 {
+    uint32_t pm;
+    __asm__ volatile("mrs %0, primask" : "=r"(pm));
     __asm__ volatile("cpsid i");
     bt_pins(on);
     u1q_on = 0;
@@ -5352,6 +5475,7 @@ static void bt_route(uint32_t on)                  /* USART1 to the Bluetooth mo
     if (on) {
         R32(0x20001004u) = (uint32_t)bt_isr;
         bq_r = bq_w;
+        cq_r = cq_w;
         btl_n = 0;
         R32(0x40013800u) |= 0x20u;                 /* receive interrupt */
         NVIC_ICPR = 1u << 27;
@@ -5359,11 +5483,17 @@ static void bt_route(uint32_t on)                  /* USART1 to the Bluetooth mo
     } else {
         NVIC_ICER = 1u << 27;
         R32(0x40013800u) &= ~0x20u;
-        R32(0x20001004u) = (uint32_t)u1_drain_isr;
+        cq_clear();
+        R32(0x20001004u) = (uint32_t)u1_cable_isr;
+        U_ICR = 0x0Fu;
+        R32(0x40013800u) |= 0x20u;                 /* the cable port's receive interrupt again */
+        NVIC_ICPR = 1u << 27;
+        NVIC_ISER = 1u << 27;
     }
     bt_link = on;
-    if (on || gps_on)
-        __asm__ volatile("cpsie i");
+    __asm__ volatile("msr primask, %0" : : "r"(pm));
+    if (on)
+        ps_kick();                                 /* a new Bluetooth link ends a saver nap */
 }
 
 /* Naming the module "UV-32". The factory never talks to the module itself, so which command set it
@@ -5487,14 +5617,14 @@ static void bt_check(void)
     uint32_t bi = 0, heard = 0, last = K_NONE, tick_ = 0, tn = 0, k;
     char tail[24];
     __asm__ volatile("cpsid i");
+    if (bt_link)
+        bt_route(0);
     R32(0x20001004u) = (uint32_t)u1_drain_isr;
     R32(0x40013800u) &= ~0x20u;
     NVIC_ICER = 1u << 27;
     NVIC_ICPR = 1u << 27;
     if (gps_on)
         __asm__ volatile("cpsie i");
-    if (bt_link)
-        bt_route(0);
     tool_bar("BT CHECK");
     text(&F_S8, 6, 236, "OK restart  P1 power", C_DIM, C_BG);
     text(&F_S8, 6, 256, "P2 send AT  back: done", C_DIM, C_BG);
@@ -5574,6 +5704,14 @@ static void bt_check(void)
     R32(GPIOB + PUPDR) = (R32(GPIOB + PUPDR) & ~(3u << 14)) | (1u << 14);
     bt_pins(0);
     bt_power();
+    U_ICR = 0x0Fu;                                /* back to the main loop's cable interrupt */
+    cq_clear();
+    R32(0x20001004u) = (uint32_t)u1_cable_isr;
+    R32(0x40013800u) |= 0x20u;
+    NVIC_ICER = 1u << 27;
+    NVIC_ICPR = 1u << 27;
+    NVIC_ISER = 1u << 27;
+    __asm__ volatile("cpsie i");
 }
 
 static void bt_line(char c, const char *s, uint32_t n)   /* one line to the phone, when one is connected */
@@ -5588,6 +5726,8 @@ static void bt_line(char c, const char *s, uint32_t n)   /* one line to the phon
 
 static void gps_start(void)
 {
+    uint32_t pm;
+    __asm__ volatile("mrs %0, primask" : "=r"(pm));
     __asm__ volatile("cpsid i");
     R32(0x4002101Cu) |= 1u << 17;                 /* USART2 clock */
     R32(GPIOA + 0x20) = (R32(GPIOA + 0x20) & ~0xFF00u) | 0x1100u;       /* PA2, PA3: alternate function 1 */
@@ -5598,13 +5738,13 @@ static void gps_start(void)
     U2_CR1 = 0x0Cu;
     U2_CR1 |= 0x20u;
     U2_CR1 |= 1u;
-    R32(0x20001000u) = (uint32_t)idle_isr;        /* the loader's jump table: tick, cable port, GPS port */
-    R32(0x20001004u) = bt_link ? (uint32_t)bt_isr : (uint32_t)u1_drain_isr;
+    R32(0x20001000u) = (uint32_t)idle_isr;        /* the loader's jump table: tick, cable/Bluetooth, GPS */
+    R32(0x20001004u) = bt_link ? (uint32_t)bt_isr : (uint32_t)u1_cable_isr;
     R32(0x20001008u) = (uint32_t)gps_isr;
     R32(0x2000100Cu) = (uint32_t)idle_isr;
-    NVIC_ICER = bt_link ? ~(1u << 27) : 0xFFFFFFFFu;   /* every interrupt off except the GPS port (and Bluetooth) */
-    NVIC_ICPR = bt_link ? ~(1u << 27) : 0xFFFFFFFFu;
-    NVIC_ISER = 1u << 28;
+    NVIC_ICER = 0xFFFFFFFFu;                      /* the GPS port joins the cable/Bluetooth port */
+    NVIC_ICPR = 0xFFFFFFFFu;
+    NVIC_ISER = (1u << 28) | (1u << 27);
     gq_r = gq_w;
     gl_n = 0;
     gps_bytes = gps_lines = gps_bad = g_fix = g_sats = g_valid = 0;
@@ -5612,18 +5752,21 @@ static void gps_start(void)
     R32(GPIOB + BRR) = GPS_PWR;                   /* power on */
     make_output(GPIOB, 0);
     gps_on = 1;
-    __asm__ volatile("cpsie i");
+    __asm__ volatile("msr primask, %0" : : "r"(pm));
 }
 
 static void gps_stop(void)
 {
+    uint32_t pm;
+    __asm__ volatile("mrs %0, primask" : "=r"(pm));
     __asm__ volatile("cpsid i");
-    NVIC_ICER = bt_link ? ~(1u << 27) : 0xFFFFFFFFu;
+    NVIC_ICER = 1u << 28;                          /* GPS port off; USART1 stays live */
+    NVIC_ICPR = 1u << 28;
+    R32(0x20001008u) = (uint32_t)idle_isr;
     U2_CR1 = 0;
     R32(GPIOB + BSRR) = GPS_PWR;
     gps_on = 0;
-    if (bt_link)
-        __asm__ volatile("cpsie i");
+    __asm__ volatile("msr primask, %0" : : "r"(pm));
 }
 
 static uint32_t hexval(char c)
@@ -5846,7 +5989,7 @@ static void draw_gps_home(void)
 {
     char b[10];
     uint32_t r;
-    if (!gps_on || in_menu)
+    if (!gps_on || in_menu || bl_dark)
         return;
     ln_clear(28);
     ln_str(0, "GPS");
@@ -6505,13 +6648,34 @@ static void spk_begin(uint32_t arr, uint32_t mid)
 }
 
 static void boot_note(uint32_t hz, uint32_t ms);
-static void spk_end(void)                          /* the speaker back to the radio chip, and the chip back to listening */
+static void spk_radio_wake(void)                   /* the speaker path needs the radio chip awake */
+{
+    if (mode == M_FM) {
+        if (fm_sleep) {
+            rf_wake_word();
+            rf_tune();
+            fm_sleep = 0;
+        }
+    } else if (ps_sleep) {
+        rf_wake_word();
+        rf_tune();
+    }
+}
+static void spk_end(void)                          /* the speaker back to the radio chip, and the chip to its rest state */
 {
     R32(GPIOC + BRR) = SPK;
     R32(TIM1_BASE + 0x00) = 0;
     R32(TIM1_BASE + 0x44) = 0;
     R32(GPIOA + 0x00) = R32(GPIOA + 0x00) & ~(3u << 22);
-    rf_tune();
+    if (mode == M_FM)
+        fm_sound_end();                            /* end any voice, radio chip to rest, music back on */
+    else if (ps_sleep) {
+        rf_sleep();                                /* the saver's nap continues after the sound */
+    } else {
+        rf_tune();
+        if (wx_ph)
+            wx_restore();                          /* a weather look keeps its channel and tone detector */
+    }
 }
 static void stu_play(const uint16_t *nt, uint32_t n, uint32_t off, uint32_t own)   /* a tune: the built-in notes, or Studio's own */
 {
@@ -6527,6 +6691,7 @@ static void msg_chime(void)                        /* new-message sound: two qui
     static const uint16_t nt[6][2] = { { 1319, 90 }, { 0, 30 }, { 1760, 140 }, { 0, 120 }, { 1319, 90 }, { 1760, 140 } };
     if (is_open)
         squelch(0);
+    spk_radio_wake();
     rf_write(0x30, 0x0000);
     spk_begin(1999u, 1000u);
     tts_dead = 0;
@@ -6537,6 +6702,7 @@ static void beep_out(void)                         /* the key beep */
 {
     if (is_open)
         squelch(0);
+    spk_radio_wake();
     rf_write(0x30, 0x0000);
     spk_begin(1999u, 1000u);
     tts_dead = 0;
@@ -6772,11 +6938,11 @@ static void xf_wren(void)
 static int32_t ser_get(uint32_t ms)
 {
     for (uint32_t t = 0; t < ms * 4000u; t++) {
-        uint32_t st = U_ISR;
-        if (st & 0x08u)
-            U_ICR = 0x08u;                         /* overrun: clear and carry on (the frame check catches it) */
-        if (st & 0x20u)
-            return (int32_t)(U_RDR & 0xFFu);
+        if (cq_r != cq_w) {
+            uint32_t b = cq[cq_r & 63u];
+            cq_r++;
+            return (int32_t)b;
+        }
     }
     return -1;
 }
@@ -6835,6 +7001,11 @@ static uint32_t lk_run(uint32_t how)                /* 0: from Tools, by cable; 
     uint8_t *buf = (uint8_t *)0x20003400u;          /* spare memory (the update routine's page buffer) */
     uint32_t moved = 0, frames = 0, r, idle = 0, dirty = 0;
     lk_bt = how == 1u;
+    lk_cable = how != 1u;                          /* stop poll() taking bytes before the wake delay below */
+    if (how != 2u)                                 /* tools and Bluetooth start clean; a website knock keeps its bytes */
+        cq_r = cq_w;
+    bl_wake();                                     /* the link screen is there to be seen */
+    ps_kick();                                     /* computer activity ends any saver nap */
     xf_wake();
     tool_bar("WAVEX LINK");
     if (how) {
@@ -6991,6 +7162,8 @@ static uint32_t lk_run(uint32_t how)                /* 0: from Tools, by cable; 
             put(why);
         }
     }
+    lk_cable = 0;
+    cq_clear();
     lk_ff = 0;
     hw_release();
     if (dirty) {                                    /* a fresh start reads the new lists, colours and picture */
@@ -7888,6 +8061,31 @@ static void st_key(uint32_t k)
 }
 
 
+/* One 16 ms key-scan step of the screen-light timer. active: a key is down. */
+static void bl_time_tick(uint32_t active)
+{
+    static const uint16_t bl_lim[6] = { 1875, 3750, 0, 937, 313, 625 };   /* in key scans of 16 ms */
+    uint32_t lim;
+    if (active) {
+        bl_idle = 0;
+        return;
+    }
+    lim = bl_lim[bl_i < 6u ? bl_i : 0];
+    if (!lim || bl_dark || in_menu == SCR_SPEC || in_menu == SCR_RANGE
+        || in_menu == SCR_FLAP || in_menu == SCR_GPS || in_menu == SCR_SAT)
+        return;
+    if (is_open)
+        bl_idle = 0;
+    else if (++bl_idle >= lim) {
+        bl_dark = 1;
+        bl_dim = 0;
+        bl_off();
+    } else if (!bl_dim && bl_idle >= (lim > 313u ? lim - 313u : lim >> 1)) {
+        bl_dim = 1;                                /* dim to 10 % for the last five seconds */
+        bl_dim_on();
+    }
+}
+
 #if WX_PAGER
 #include "pager_app.h"
 #endif
@@ -8373,67 +8571,119 @@ static void bt_sub_key(uint32_t k)
 }
 
 /* ---- battery saver -----------------------------------------------------------------------------------
-   After ten quiet seconds on the home screen the radio chip sleeps, the factory's own way (its routine
-   0x0800E078: register 0x30 = 0, 0x37 = 0x1D00), for 300 ms at a time, and wakes (0x0800E090: 0x37 = 0x9D1F,
-   then the normal receive set-up) for about 90 ms to look for a signal. A key, the knob, the talk button,
-   the computer or a signal end the naps at once. The price: up to the first third of a second of a call is
-   lost, and a text sent to this radio may need its second try. Settings > Saver (off unless switched on).
+   Settings > Saver: Off, Light, Normal or Deep. After ten quiet seconds on the home screen the radio chip
+   sleeps, the factory's own way (its routine 0x0800E078: register 0x30 = 0, 0x37 = 0x1D00), and wakes
+   (0x0800E090: 0x37 = 0x9D1F, then the normal receive set-up) for a 100 ms look at a time:
+     Light  listen 100 ms, sleep 200 ms
+     Normal listen 100 ms, sleep 300 ms (600 ms after two quiet minutes)
+     Deep   listen 100 ms, sleep 600 ms (1000 ms after two quiet minutes)
+   A key, the knob, the computer or a signal end the naps at once. With dual watch the wake windows
+   alternate between the two sides; with weather alert the look runs in wake windows and the radio sleeps
+   between them. Scanning, Pager, monitor, an open squelch, a Bluetooth link and the VOR band stay awake.
    The chip is the largest steady load after the screen light; how much this saves is not measured. */
 #define PS_IDLE 500u                               /* looks of 20 ms: ten seconds */
-#define PS_NAP  15u
-#define PS_WIN  2u
+#define PS_WIN  4u                                 /* looks after the skipped one: five listens, about 100 ms of listening */
 static void wx_end(void);
+static uint32_t other_freq(void);
+static void ps_wake(void);
+static uint32_t ps_nap(void)
+{
+    uint32_t deep = (uint32_t)(up_s - ps_t0) >= 120u;   /* two quiet minutes: a deeper sleep stage */
+    if (saver_lv == 1u)
+        return 10u;                                /* Light: 200 ms */
+    if (saver_lv == 2u)
+        return deep ? 30u : 15u;                   /* Normal: 300 ms, then 600 ms */
+    return deep ? 50u : 30u;                       /* Deep: 600 ms, then 1000 ms */
+}
+static void ps_reset(void)
+{
+    ps_idle = 0;
+    ps_t0 = up_s;
+    ps_win = 0;
+    ps_skip = 0;
+    ps_alt = 0;
+    ps_dual_look = 0;
+}
 static void ps_wake(void)
 {
-    rf_write(0x37, cp4819 ? 0x1D0Fu : 0x9D1Fu);
-    delay_ms(8);
+    rf_wake_word();
     rf_tune();
     ps_sleep = 0;
     ps_skip = 1;                                   /* the first look after waking is left out: readings settle */
-    ps_win = sq_fac ? PS_WIN + 2u : PS_WIN;
-    ps_looked = 0;
+    ps_win = PS_WIN;
+    ps_dual_look = 0;
+    if (wx_ph)                                     /* weather look: back on its channel and tone detector */
+        wx_restore();
+    else if (dual && ps_alt && other_freq() != rxf()) {   /* dual watch: this window is the other side */
+        ps_dual_look = 1;
+        dw_phase = 1;
+        dw_hit = 0;
+        dw_cnt = 0;
+        if (sq_fac)
+            ps_win = 6u;                           /* Factory: the chip needs six looks to decide */
+        rf_hop(other_freq());
+        if (sq_fac)
+            sq_set(other_freq());
+    }
 }
 static void ps_kick(void)                          /* something happened: fully awake, and for a while */
 {
-    ps_idle = 0;
+    ps_reset();
+    if (ps_sleep)
+        ps_wake();                                 /* wake the radio chip before rf_tune() below */
     if (wx_ph)
         wx_end();
-    if (ps_sleep)
-        ps_wake();
 }
 static uint8_t car_tone;
 static __attribute__((noinline)) void ps_step(void)                          /* after every look at the signal (9.1: not inlined: size) */
 {
-    if (saver_off || is_open || mon || !sql || scanning || in_menu != SCR_HOME || bt_link || nentry
-        || wx_alarm || t_rxact || (freq >= 10800000u && freq < 11800000u)) {   /* 8.0h: awake for the VOR ident */
-        ps_idle = 0;
-        return;
-    }
-    if (dw_phase || wx_ph)
-        return;
-    if (hi || car_tone || (sq_fac && rssi >= sq_op)) {   /* something may be there: up for half a second more at least */
-        if (ps_idle > PS_IDLE - 25u)
-            ps_idle = PS_IDLE - 25u;
+    if (saver_lv == 0 || is_open || mon || !sql || scanning || in_menu != SCR_HOME || bt_link || nentry
+        || wx_alarm || t_rxact || mode == M_FM || (freq >= 10800000u && freq < 11800000u)) {   /* 8.0h: awake for the VOR ident */
+        ps_reset();
         return;
     }
     if (ps_idle < PS_IDLE) {
+        if (dw_phase && !ps_dual_look)
+            return;
         ps_idle++;
+        return;
+    }
+    uint32_t dw_end = 0;
+    if (ps_dual_look) {                            /* dual watch: this wake window listens on the other side */
+        if (dw_phase)
+            dw_end = 1;
+        else {
+            ps_dual_look = 0;                      /* listen() came back to this side (or switched to it) */
+            if (sq_fac)
+                ps_win = 0;                        /* and the six-look Factory window is done */
+        }
+    } else if (wx_ph) {                            /* weather alert: the look advances in wake windows */
+    } else if (dw_phase) {
+        return;                                    /* the normal dual-watch look (not a saver window) */
+    } else if (hi || car_tone || (sq_fac && rssi >= sq_op)) {   /* something may be there: up for half a second more at least */
+        if (ps_idle > PS_IDLE - 25u)
+            ps_idle = PS_IDLE - 25u;
+        ps_t0 = up_s;
         return;
     }
     if (ps_win) {
         ps_win--;
         return;
     }
-    if (dual && !ps_looked) {                      /* dual watch: one look at the other side before every nap */
-        ps_looked = 1;
-        dw_hold = 0;
-        dw_cnt = 14;
-        return;
+    if (dw_end) {                                  /* window over on the other side: back to the side in use */
+        ps_dual_look = 0;
+        dw_phase = 0;
+        rf_hop(rxf());
+        if (t_armed)
+            t_rx_restart();
+        if (sq_fac)
+            sq_set(rxf());
+        hi = lo = 0;
     }
     t_bg_stop();
-    rf_write(0x30, 0x0000);
-    rf_write(0x37, 0x1D00);
-    ps_sleep = PS_NAP;
+    rf_sleep();
+    ps_sleep = ps_nap();                           /* 20 ms steps */
+    ps_alt = dual && !wx_ph ? (ps_alt ^ 1u) : 0u; /* next wake window: the other side in dual watch */
 }
 
 /* ---- weather alert (experimental) --------------------------------------------------------------------
@@ -8449,6 +8699,16 @@ static void wx_end(void)
 {
     wx_ph = 0;
     rf_tune();
+}
+static void wx_restore(void)                       /* after a saver nap: weather channel and tone detector back */
+{
+    if (!wx_ph)
+        return;
+    rf_hop(wx_tf);
+    if (wx_ph == 2u) {
+        rf_write(0x51, 0x944A);
+        rf_write(0x07, 0x152C);
+    }
 }
 static void wx_dismiss(void)
 {
@@ -8474,11 +8734,13 @@ static __attribute__((noinline)) void wx_step(void)                          /* 
             wx_ph = 1;
             wx_best = 0;
             wx_f = 0;
-            rf_hop(16240000u);
+            wx_tf = 16240000u;
+            rf_hop(wx_tf);
         } else {                                   /* the look */
             wx_ph = 2;
             wx_hits = 0;
-            rf_hop(wx_f);
+            wx_tf = wx_f;
+            rf_hop(wx_tf);
             rf_write(0x51, 0x944A);
             rf_write(0x07, 0x152C);
         }
@@ -8494,7 +8756,8 @@ static __attribute__((noinline)) void wx_step(void)                          /* 
             wx_f = f;
         }
         if (wx_n < 14u) {
-            rf_hop(f + 2500u);
+            wx_tf = f + 2500u;
+            rf_hop(wx_tf);
             return;
         }
         wx_at = up_s;
@@ -8994,7 +9257,7 @@ static void cc_open(void)
 static void fc_update(void)
 {
     uint32_t hi = rf_read(0x0D), lo = rf_read_up(0x0E);
-    if (in_menu == SCR_FC) {
+    if (in_menu == SCR_FC && !bl_dark) {
         ln_clear(26);
         ln_str(0, "0D ");
         ln_str(9, "0E ");
@@ -9013,13 +9276,17 @@ static void fc_update(void)
         fc_last = v;
         fc_n++;
         if (v >= 1800000u && v <= 60000000u) {     /* 18 to 600 MHz: worth showing */
-            if (in_menu == SCR_FC)
-                fc_big(110, v, fc_same >= 2u ? C_GREEN : C_DIM);
-            else {
+            if (in_menu == SCR_FC) {
+                if (!bl_dark)
+                    fc_big(110, v, fc_same >= 2u ? C_GREEN : C_DIM);
+            } else {
                 cc_live = v;
-                fc_big(32, v, C_DIM);
-                if (fc_same >= 2u)                  /* steady for three counts: stop on the hit */
+                if (!bl_dark)
+                    fc_big(32, v, C_DIM);
+                if (fc_same >= 2u) {               /* steady for three counts: stop on the hit */
+                    bl_wake();                     /* a hit is a signal: full light and restart the timer */
                     cc_hit(v);
+                }
             }
         }
         if (!fc_same && !(fc_n & 3u)) {            /* 8.5: nothing steady for four counts: the other receive path.
@@ -9387,6 +9654,7 @@ static void cw_play(const char *s)
 {
     if (is_open)
         squelch(0);
+    spk_radio_wake();
     rf_write(0x30, 0x0000);
     spk_begin(1999u, 1000u);
     tts_dead = 0;
@@ -10335,8 +10603,17 @@ static uint32_t other_freq(void);
 static void fm_watch_arm(void)
 {
     fmw_open = fmw_hi = fmw_lo = fmw_hold = 0;
-    if (fmw_off)
+    if (fmw_off) {
+        if (!fm_sleep) {                           /* fm_on() normally slept it already */
+            rf_sleep();
+            fm_sleep = 1;
+        }
         return;
+    }
+    if (fm_sleep) {                                /* turning FM watch on after a full sleep */
+        rf_wake_word();
+        fm_sleep = 0;
+    }
     rf_tune();                                     /* receive set-up, then the other side's frequency */
     rf_hop(other_freq());
     if (sq_fac)
@@ -10382,10 +10659,12 @@ static void fm_watch(void)
         squelch(0);
         R32(GPIOA + BRR) = FM_SEL;
         fm_retune();                               /* the station again (in case the switch upset it); RDS stays */
-        draw_name();
-        draw_status();
-        draw_meter(1);
-        draw_info();
+        if (!bl_dark) {
+            draw_name();
+            draw_status();
+            draw_meter(1);
+            draw_info();
+        }
         return;
     }
     draw_meter(0);
@@ -10407,6 +10686,7 @@ static void __attribute__((noinline)) listen(void)   /* 9.1: not inlined into th
         dw_hit = sq_seen(r) ? dw_hit + 1 : 0;
         if (dw_hit >= 2u) {                        /* a signal there: that side becomes the one in use */
             ab_switch();                           /* set_mode() keeps the listener on the new side (or stops it for FM/DCS) */
+            ps_kick();                             /* stay awake on the new side */
             dw_hold = 150;
         } else if (++dw_cnt >= (sq_fac ? 6u : 4u)) {       /* the chip's decision takes a little longer to come */
             dw_phase = 0;
@@ -10526,7 +10806,9 @@ static void __attribute__((noinline)) listen(void)   /* 9.1: not inlined into th
             draw_info();
         }
     }
-    if (dual && !scanning && !mon && sql && other_freq() != rxf()) {   /* 9.0d: not when the other
+    if (dual && !scanning && !mon && sql && other_freq() != rxf()
+        && !(saver_lv && ps_idle >= PS_IDLE)) {    /* saver naps: ps_wake() alternates the sides itself */
+                                                      /* 9.0d: not when the other
                                                       side is on this same frequency: with no tone or code of its own
                                                       it took over every signal this side's code had just kept out */
         if (is_open)
@@ -10763,6 +11045,16 @@ void main_c(void)
     R32(GPIOF + BSRR) = FM_SDA | FM_SCL;
     make_output(GPIOF, 4);
     make_output(GPIOF, 5);
+    R32(0x20001000u) = (uint32_t)idle_isr;        /* tick wakes ps_doze; its handler does nothing */
+    R32(0x20001004u) = (uint32_t)u1_cable_isr;   /* the cable port: bytes wake the CPU into a small ring */
+    cable_brr = R32(0x4001380Cu);                  /* the loader's cable speed (115200); the GPS speed comes from it */
+    if (cable_brr < 100u || cable_brr > 5000u)
+        cable_brr = 833u;
+    U_ICR = 0x0Fu;
+    R32(0x40013800u) |= 0x20u;                   /* receive interrupt */
+    NVIC_ICPR = 1u << 27;
+    NVIC_ISER = 1u << 27;
+    __asm__ volatile("cpsie i");                  /* the cable port runs by interrupt from here on */
 #ifdef WX_PAGER_PREVIEW
     say("uv32 fw " FW_VER " POCSAG preview");
 #else
@@ -10785,7 +11077,7 @@ void main_c(void)
     other.mode = M_VFO;                           /* side B starts as a VFO on 146.520 */
     other.freq = 14652000u;
     tz12 = 12;                                    /* UTC until set otherwise (Settings > Zone) */
-    saver_off = 1;                                 /* battery saver: off unless switched on in Settings */
+    saver_lv = 2;                                  /* battery saver: Normal unless Settings says otherwise */
     fmw_off = 1u;                                 /* 8.5: FM watch Off unless saved On */
     meter_offset_db = S_METER_OFFSET_DEF;          /* 9.6: 42 dB until Settings > S-meter says otherwise */
     set_load();                                   /* then whatever was saved last time */
@@ -10843,13 +11135,6 @@ void main_c(void)
     puts_("#chip r30=");
     put_hex(r30, 4);
     eol();
-    R32(0x20001004u) = (uint32_t)u1_drain_isr;   /* the loader's cable-port interrupt: not ours, off */
-    R32(0x40013800u) &= ~0x20u;
-    NVIC_ICER = 1u << 27;
-    NVIC_ICPR = 1u << 27;
-    cable_brr = R32(0x4001380Cu);                  /* the loader's cable speed (115200); the GPS speed comes from it */
-    if (cable_brr < 100u || cable_brr > 5000u)
-        cable_brr = 833u;
     if (gps_keep)
         gps_start();
     bt_pins(0);                                    /* Bluetooth wires idle the factory way before the module wakes */
@@ -10859,8 +11144,20 @@ void main_c(void)
 
     for (;;) {
         uint32_t k;
-        delay_ms(2);
+        ps_doze();                                 /* the CPU sleeps for the 2 ms pass; interrupts wake it */
+        poll();                                    /* cable bytes wake it into the ring */
         tick++;
+        if (bl_redraw && !bl_dark) {               /* the light returned: paint the screen once again */
+            bl_redraw = 0;
+            if (in_menu == SCR_HOME)
+                draw_all();
+            else if (in_menu == SCR_CLK)
+                ck_draw();
+#if WX_PAGER
+            else if (in_menu == SCR_PAGER)
+                pager_draw();
+#endif
+        }
 #if WX_PAGER
         if (pager_active) {
             pager_poll(tick);
@@ -10870,7 +11167,7 @@ void main_c(void)
         ck_poll();
         mlp_step();
         dmr_step();
-        if ((tick & 63u) == 0 && in_menu == SCR_CLK)
+        if (!bl_dark && (tick & 63u) == 0 && in_menu == SCR_CLK)
             ck_draw();
 
         knob_poll();
@@ -10887,9 +11184,13 @@ void main_c(void)
             }
         }
         tick_seed += 1u + (R16(GPIOC + IDR) & 1u);
-        if (knob_turned && bl_dark) {             /* in the dark the knob only brings the light back */
+        if (knob_turned && (bl_dark || bl_dim)) { /* the knob wakes the light; in the dark it does nothing else */
+            uint32_t dark = bl_dark;
             bl_wake();
-            knob_turned = 0;
+            if (dark) {
+                knob_turned = 0;
+                ps_kick();                         /* turning the knob ends a nap even when only the light wakes */
+            }
         }
         if (knob_turned && klock) {              /* keys locked: the knob too */
             knob_turned = 0;
@@ -10973,14 +11274,8 @@ void main_c(void)
                 bl_wake();
                 ps_kick();
             } else {
-                static const uint16_t bl_lim[4] = { 1875, 3750, 0, 937 };      /* in key scans of 16 ms */
                 bl_swallow = 0;
-                if (bl_lim[bl_i] && !bl_dark && in_menu != SCR_SPEC && in_menu != SCR_RANGE
-                    && in_menu != SCR_FLAP && in_menu != SCR_GPS && in_menu != SCR_SAT
-                    && (is_open ? (bl_idle = 0) : ++bl_idle) >= bl_lim[bl_i]) {   /* 8.5e: on while a signal is heard, then the usual time */
-                    bl_dark = 1;
-                    bl_off();
-                }
+                bl_time_tick(0);
             }
             if (bl_swallow)
                 k = K_NONE;
@@ -11084,9 +11379,10 @@ void main_c(void)
                 sub = 0;
                 if (ps_skip)
                     ps_skip = 0;
-                else if (wx_ph)
+                else if (wx_ph) {              /* weather look: runs in the saver's wake windows */
                     wx_step();
-                else {
+                    ps_step();
+                } else {
                     static uint8_t rf_chk;
                     if (++rf_chk >= 25u) {         /* 8.4c: about twice a second: does the chip still hold its set-up? */
                         rf_chk = 0;
@@ -11121,7 +11417,7 @@ void main_c(void)
         if ((tick & 2047u) == 0) {                /* battery about every four seconds */
             uint32_t was = batt_bar();
             batt_read();
-            if (batt_bar() != was)
+            if (batt_bar() != was && !bl_dark)
                 draw_status();
         }
         if ((tick & 127u) == 0 && (in_menu == SCR_FC || (in_menu == SCR_CC && !cc_stop)))
@@ -11134,7 +11430,7 @@ void main_c(void)
                 bt_status();
             if ((tick & 511u) == 0) {
                 up_s++;
-                if (theme == THEME_AU_LIGHT && in_menu == SCR_HOME)
+                if (theme == THEME_AU_LIGHT && in_menu == SCR_HOME && !bl_dark)
                     light_clock();
                 if (in_menu != SCR_SPEC && in_menu != SCR_RANGE)
                     set_tick();
