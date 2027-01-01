@@ -56,7 +56,7 @@ The holds of <kbd>&#35;</kbd>, <kbd>Back</kbd>, <kbd>P1</kbd> and <kbd>P2</kbd> 
 14. **The other side**: what side B (or A) is on. <kbd>&#42;</kbd> swaps.
 15. **GPS line**: speed and time, while the GPS is on.
 
-Settings \> Channel \> Display switches between **2VFO** (default: the radio readout above and the other side below) and **1VFO** (one full-height card: name, large frequency, chips, a larger meter and the detail line, with no other-side card). The S-meter is always on: 36 segments from S1 to S9+40, with the S values above and dBm below, and the S reading (`S9+20`) at the bottom left. In FM radio it follows the FM signal. A red bar in the meter shows the voice audio level while receive audio is open. Settings \> Look & sound \> S-meter sets the noise-floor offset. The **SMETER** app shows the same meter full screen, without a needle, for finding room noise.
+Settings \> Channel \> Display switches between **2VFO** (default: the radio readout above and the other side below) and **1VFO** (one full-height card: name, large frequency, chips, a larger meter and the detail line, with no other-side card). Both layouts follow Settings \> Look & sound \> Big line: **Name** shows the channel name large with its frequency above. The S-meter is always on: 36 segments from S1 to S9+40, with the S values above and dBm below, and the S reading (`S9+20`) at the bottom left. In FM radio it follows the FM signal. A red bar in the meter shows the voice audio level while receive audio is open. Settings \> Look & sound \> S-meter sets the noise-floor offset. The **SMETER** app shows the same meter full screen, without a needle, for finding room noise.
 
 <a id="howto"></a>
 
@@ -421,7 +421,7 @@ In a group, <kbd>Up</kbd> / <kbd>Down</kbd> (or the knob) pick a row; <kbd>OK</k
 |---|---||
 | Bluetooth | Its own page: Bluetooth on or off, its status and name, and a check of the module. For the [Link app](https://wavexradio.com/link) and the website on a phone. |
 | Mode | Channels, VFO or FM radio. |
-| Display | 2VFO (default) or 1VFO: one full-height card with the large frequency, chips, larger meter and detail line, and no other-side card. |
+| Display | 2VFO (default) or 1VFO: one full-height card with the large frequency, chips, larger meter and detail line, and no other-side card. Both follow Big line. |
 | Offset | Opens the offset screen (as holding <kbd>&#35;</kbd>). |
 | Squelch | 0 (open) to 9. |
 | Step | The VFO step: 5, 6.25, 12.5, 25, 100 kHz, 8.33 kHz (air band). |
@@ -460,7 +460,7 @@ In a group, <kbd>Up</kbd> / <kbd>Down</kbd> (or the knob) pick a row; <kbd>OK</k
 | Sound | Clear (as Baofeng's own firmware) or Classic. |
 | Knob | The top knob changes Channels or Zones (Top knob up to 9.1). |
 | Keys | Its own page: each side key's press and hold (Studio's jobs, plus ZONES); <kbd>&#35;</kbd> the default. |
-| Big line | Freq, or Name: a channel's name large, its frequency on the line above. |
+| Big line | Freq, or Name: a channel's name large, its frequency on the line above. Works in 2VFO and 1VFO. |
 | S-meter | Its own page: the S-meter noise-floor offset 0 to 60 dB (default 42), with a live S and dBm reading for an empty channel; Up/Down or the knob change 1 dB, P1/P2 less or more, OK or Back saves. The squelch is not changed. |
 | Beep | Off, Keys (a beep per key), Talk (a chirp before you transmit), Both. |
 | DCS TX | DCS codes sent Normal or Invert. |

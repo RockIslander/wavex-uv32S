@@ -2542,7 +2542,7 @@ static void draw_name_std(void)
         ln_str(0, "Type frequency");
     else if (mode == M_CH) {
         ln_str(0, CH(ch).name);                 /* the channel's name, in the accent colour as before */
-        if (big_nm && !vfo1) {                  /* 9.2: the name is on the big line: the frequency here */
+        if (big_nm) {                           /* 9.2: the name is on the big line: the frequency here */
             ln_clear(21);
             ce_fq(rxf());
             ln_str(0, cm_v);
@@ -2611,9 +2611,17 @@ static void draw_freq_std(void)                    /* 2VFO and 1VFO: 1VFO uses t
 {
     if (in_menu)
         return;
-    if (!vfo1 && big_nm && mode == M_CH && !nentry) {   /* 9.2: the channel's name, large (also while sending) */
-        lcd_rect(14, Y_FREQ, 214, 40, C_TILE);
-        text2(16, Y_FREQ + 3u, CH(ch).name, C_TEXT, C_TILE);
+    if (big_nm && mode == M_CH && !nentry) {    /* 9.2: the channel's name, large (also while sending) */
+        if (vfo1) {
+            uint32_t n = slen(CH(ch).name), cw = (uint32_t)F0_SML.w << 1;
+            uint32_t nh = (uint32_t)F0_SML.h << 1, rh = (Y_UNIT1 + F0_SML.h) - Y_FREQ1;
+            uint32_t x = n * cw < WIDTH ? (WIDTH - n * cw) >> 1 : 12u;
+            lcd_rect(6, Y_FREQ1, 228, rh, C_TILE);
+            text2(x, Y_FREQ1 + (rh - nh) / 2u, CH(ch).name, C_TEXT, C_TILE);
+        } else {
+            lcd_rect(14, Y_FREQ, 214, 40, C_TILE);
+            text2(16, Y_FREQ + 3u, CH(ch).name, C_TEXT, C_TILE);
+        }
         return;
     }
     uint32_t want = mode == M_FM ? (ent_lead >= 8u ? 3u : 4u) : 6u;
