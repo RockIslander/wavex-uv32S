@@ -1,8 +1,10 @@
 # WaveX Scanner (`wavex_scanner` branch)
 
 A receive-only build of WaveX for the Baofeng UV-32, based on the listen-only
-build. Version string: `10.4scan` (FW_VER `10.4`, FW_TAG `scan`). Includes
-the first version of the 4VFO display and watch.
+build. Version string: `10.4scan4` (FW_VER `10.4`, FW_TAG `scan4`), shown
+in Settings, Diagnostics, the boot screen and Bluetooth. Includes the first
+version of the 4VFO display and watch; the display choice is also backed up
+in the offsets page when the 4VFO page has no valid record.
 
 This file records what changed, the audit of the remaining code, and a list of
 scanner features (from Uniden, Whistler/GRE and others) that fit this radio.
@@ -641,7 +643,11 @@ scanner features (from Uniden, Whistler/GRE and others) that fit this radio.
     `w[15] = (sum w[0..14]) ^ 0xA5A5`. Records are validated (magic, version,
     display and checksum), invalid frequencies load as empty, and the newest
     valid record wins; the settings Back key flushes changes and the page is
-    erased when all 32 records are used. With no 4VFO record, first-run
+    erased when all 32 records are used. The Display choice is also saved as
+    display + 1 in offsets page word 237 (checked against the offsets magic on
+    load); it is used when the 4VFO page has no valid record (missing, erased
+    or unwritten), so 4VFO stays selected. The Link updater accepts the
+    scanner `index.html` as well as `.bin` files. With no 4VFO record, first-run
     migration takes the display from the old 1VFO flag, slot A from the active
     VFO (else 146.520), slot B from the other VFO side when it is a VFO (else
     446.000; a fresh radio's default other side is VFO 146.520, so A and B
@@ -692,7 +698,7 @@ scanner features (from Uniden, Whistler/GRE and others) that fit this radio.
   squelch): Normal caught the signals; Fast with the old half-time settle
   missed them. Changed in item 14; needs a retest on the radio. The receive
   path is inherited from the main firmware.
-- **On-radio test checklist (latest 10.4scan build, in this order).**
+- **On-radio test checklist (latest 10.4scan4 build, in this order).**
     1. Top bank strip (home, 2VFO and 1VFO): the top band is black; all 15
        bank numbers show (also for named banks; names show only under
        SCANNING), white when on for scan and dim when off (all dim for All
@@ -775,9 +781,13 @@ scanner features (from Uniden, Whistler/GRE and others) that fit this radio.
        watch On wakes it); FM watch On re-arms after sound and uses the wake
        word after a Chip change; FM music and the speaker amp return after
        every sound. Current use not measured.
-- **Flash headroom:** single image 113,352 bytes (9,528 free of the 120 KB
-  limit); with `WX_PAGER=1` 117,596 bytes (5,284 free). Space exists for one
-  or two small scan features, not for large tables.
+    6. 4VFO (item 26) on the updated `10.4scan4` build: Settings > Display
+       cycles 2VFO, 1VFO and 4VFO; 4VFO shows the 2 x 2 grid at once and after
+       power off; `*` cycles slots A-D; a missing or erased 4VFO page still
+       keeps the Display choice; the boot screen, Settings footer,
+       Diagnostics and Bluetooth/UV-32 Link show `10.4scan4`.
+- **Flash headroom:** see the build output (fits the 120 KB limit; pager
+  variant also fits).
 
 ### Efficiency notes for a scanner
 

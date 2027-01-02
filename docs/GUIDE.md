@@ -1,10 +1,10 @@
 # Using WaveX Scanner on the UV-32
 
-> This guide covers the `wavex_scanner` branch: WaveX 10.4scan, receive-only. The talk button, transmit settings, TEXT, the DTMF app, speech and VOX are removed. See [SCANNER.md](SCANNER.md) for what changed from the main WaveX firmware.
+> This guide covers the `wavex_scanner` branch: WaveX 10.4scan4, receive-only. The talk button, transmit settings, TEXT, the DTMF app, speech and VOX are removed. See [SCANNER.md](SCANNER.md) for what changed from the main WaveX firmware.
 >
 > **To flash or update this build, use the fork's pages:** [Flasher](https://rockislander.github.io/wavex-uv32S/), [UV-32 Link](https://rockislander.github.io/wavex-uv32S/link.html), [My Radio](https://rockislander.github.io/wavex-uv32S/radio.html). Do not use wavexradio.com/flash or wavexradio.com/link: those load the main WaveX firmware.
 
-For WaveX 10.4scan on the Baofeng UV-32. This guide covers what each key does, how to switch between channels, the VFO, sides A and B and the FM radio, every app and setting, and what to do when something does not work. The screens show the radio. This build only receives. The main WaveX firmware guide is at [wavexradio.com/guide](https://wavexradio.com/guide).
+For WaveX 10.4scan4 on the Baofeng UV-32. This guide covers what each key does, how to switch between channels, the VFO, sides A and B and the FM radio, every app and setting, and what to do when something does not work. The screens show the radio. This build only receives. The main WaveX firmware guide is at [wavexradio.com/guide](https://wavexradio.com/guide).
 
 **Contents:** [The keys](#keys) · [The home screen](#home) · [How do I ...](#howto) · [Channels, scan banks and the VFO](#channels) · [Scanning](#scan) · [Sides A and B, dual watch](#ab) · [FM broadcast radio](#fm) · [The apps](#apps) · [Diagnostics](#diag) · [Settings](#settings) · [The PC pages](#pc) · [Troubleshooting](#trouble)
 
@@ -323,7 +323,7 @@ TOOLS \> Diagnostics opens a live, read-only page for fault reports. It refreshe
 
 | Line | Meaning |
 |---|---|
-| `FW 10.4scan  chip 4819 Auto` | Firmware version and radio chip model: `4819` with its set-up (`Auto` or `8.4`), or `4829` (no set-up shown). |
+| `FW 10.4scan4  chip 4819 Auto` | Firmware version and radio chip model: `4819` with its set-up (`Auto` or `8.4`), or `4829` (no set-up shown). |
 | `CH 002 146.5200 FM A` | Channel or VFO, receive frequency, receive mode and side in use (above 1000 MHz the frequency has three decimals, e.g. `1296.200`). In FM broadcast the line reads `FM radio 94.9 A`. |
 | `raw 123 sig 81 S5 -120dBm` | Raw `0x67` reading (low 9 bits), corrected reading after the S-meter offset, S level and dBm. Green while the squelch is open. |
 | `nz 15 gl 0 batt 174` | Noise (`0x65`), glitch (`0x63`) and battery ADC (0-255). |

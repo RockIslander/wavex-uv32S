@@ -23,8 +23,8 @@ BIN_NAME = "wavex-uv32.bin"
 
 # The version (FW_VER + FW_TAG) appears in these two strings in the firmware.
 VERSION_RES = (
-    re.compile(rb"FW ([0-9][0-9.]*[A-Za-z]*)  chip "),
-    re.compile(rb"WaveX ([0-9][0-9.]*[A-Za-z]*)  wavexradio\.com"),
+    re.compile(rb"FW ([0-9][0-9.]*[A-Za-z0-9]*)  chip "),
+    re.compile(rb"WaveX ([0-9][0-9.]*[A-Za-z0-9]*)  wavexradio\.com"),
 )
 PROGRAMS_RE = re.compile(r"const PROGRAMS = \{(.*?)\};", re.S)
 PROGRAM_ENTRY_RE = re.compile(

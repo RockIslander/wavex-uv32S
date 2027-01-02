@@ -1166,7 +1166,7 @@ static void *xr(uint32_t addr, uint32_t n, uint32_t slot)   /* n bytes of the ch
 #define RP_R(i) ((const Rptr *)xr(RPX_BASE + 16u + (i) * 24u, 24, 0))
 #define RP_N ((uint32_t)rp_n)
 #define FW_VER "10.4"
-#define FW_TAG "scan"                              /* wavex_scanner: receive-only scanner build */
+#define FW_TAG "scan4"                             /* wavex_scanner: receive-only scanner build; 4VFO fix */
 static uint32_t ch_hide(uint32_t i);
 static void pal_load(void);
 static uint16_t crc16x(const uint8_t *p, uint32_t n);
@@ -4204,9 +4204,11 @@ static void set_load(void)
 
 /* 4VFO state (first version): own flash page 0x0801F800, 32 records of 16 half-words, append-only.
    w[0] magic, w[1] active(0-1) watch(2) display(3-4) version(5-7=1), w[2..9] four 28-bit frequencies
-   (10 Hz units, 0 = empty), w[10..14] zero, w[15] checksum. */
+   (10 Hz units, 0 = empty), w[10..14] zero, w[15] checksum. The display choice is also kept as
+   display + 1 in the offsets page's free word 237, used when the 4VFO page has no valid record. */
 #define V4_PAGE   0x0801F800u
 #define V4_MAGIC  0x3456u
+#define V4_DISP_WORD 237u
 static uint32_t v4_okf(uint32_t f)
 {
     return f >= 1400000u && f < 185000000u;
@@ -4246,6 +4248,9 @@ static void v4_load(void)
         v4_f[1] = other.mode == M_VFO && v4_okf(other.freq) ? other.freq : 44600000u;
         v4_f[2] = 0u;
         v4_f[3] = 0u;
+        volatile const uint16_t *pg = (volatile const uint16_t *)OF_PAGE;
+        if (pg[511] == OF_MAGIC && pg[V4_DISP_WORD] >= 1u && pg[V4_DISP_WORD] <= DISP_4VFO + 1u)
+            disp_mode = (uint8_t)(pg[V4_DISP_WORD] - 1u);
     }
     vfo1 = disp_mode == DISP_1VFO ? 1u : 0u;
     v4_quiet = 0;
@@ -4405,6 +4410,7 @@ static void v4_disp_set(uint32_t m)
     }
     v4_quiet = 0;
     v4_flush();
+    of_put(V4_DISP_WORD, m + 1u);
 }
 static uint32_t v4_next_target(uint32_t *out)
 {
@@ -8241,7 +8247,7 @@ static void bt_cmd(void)
         lk_run(1);
         home_draw();
     } else if (c == '?')
-        bt_line('#', "UV32 fw " FW_VER, 99);
+        bt_line('#', "UV32 fw " FW_VER FW_TAG, 99);
     else if (c == 'S')
         bt_status();
     else if (c == 'N') {                           /* N<name>: what the computer sees this module called */
@@ -8338,7 +8344,7 @@ static __attribute__((noinline)) void bt_tick(void)   /* 9.1: not inlined into t
                 status_top(mode == M_FM ? 0 : s_level());
             else if (in_menu == SCR_MENU)
                 menu_draw();
-            bt_line('#', "UV32 fw " FW_VER " Bluetooth", 99);
+            bt_line('#', "UV32 fw " FW_VER FW_TAG " Bluetooth", 99);
         }
     } else
         deb = 0;
@@ -11582,9 +11588,9 @@ static void boot_show(void)
     lcd_rect(82, 312, 76, 3, C_CYAN);
     if (stu_fl & 4u)                               /* 9.0: the version at a glance (Parsons): under the name, or in the
                                                       corner when a call sign takes that place; not over a Studio picture */
-        text(&F_S8, 164, 4, "WaveX " FW_VER, C_DIM, C_BG);
+        text(&F_S8, 164, 4, "WaveX " FW_VER FW_TAG, C_DIM, C_BG);
     else
-        text_c(&F_S8, 292, "WaveX " FW_VER, C_DIM, C_BG);
+        text_c(&F_S8, 292, "WaveX " FW_VER FW_TAG, C_DIM, C_BG);
     }
     if (stu_fl & 4u) {                             /* the call sign, and under it Studio's second line */
         char *t = xr(STU_BASE + 0x34u, 36, 0);
@@ -11671,9 +11677,9 @@ void main_c(void)
     NVIC_ISER = 1u << 27;
     __asm__ volatile("cpsie i");                  /* the cable port runs by interrupt from here on */
 #ifdef WX_PAGER_PREVIEW
-    say("uv32 fw " FW_VER " POCSAG preview");
+    say("uv32 fw " FW_VER FW_TAG " POCSAG preview");
 #else
-    say("uv32 fw " FW_VER);
+    say("uv32 fw " FW_VER FW_TAG);
 #endif
     lcd_init();
     lcd_clear();

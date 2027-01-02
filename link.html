@@ -603,7 +603,7 @@ function handle(line) {
     return;
   }
   if (/^(S;|c;|#UV32|OK$|ERR$)/.test(line)) talking = true;
-  if (!heardHello && /^#UV32 fw \d+\.\d+[a-z]?$/.test(line)) { heardHello = Date.now(); locked(); }
+  if (!heardHello && /^#UV32 fw \d+\.\d+[A-Za-z0-9]*$/.test(line)) { heardHello = Date.now(); locked(); }
   if (line.startsWith('S;')) { log('‹ ' + line, 'st'); status(line.split(';')); return; }
   if (line.startsWith('c;')) { chanLine(line.split(';')); return; }
   if (line.startsWith('#st')) return;
@@ -887,7 +887,7 @@ function crc16x(b) {                             // the flash page's own check (
 }
 function verIn(img) {                            // "UV32 fw 8.5e" inside the program ("UV-32 fw 6.3" before 7.4)
   const t = String.fromCharCode.apply(null, img.subarray(0, Math.min(img.length, 200000)));
-  const m = t.match(/UV-?32 fw (\d+\.\d+[a-z]?)/);
+  const m = t.match(/UV-?32 fw (\d+\.\d+[A-Za-z0-9]*)/);
   return m ? m[1] : '';
 }
 function updUI(msg, bad) {
@@ -906,7 +906,8 @@ async function updPick(f) {
     if (/\.bin$/i.test(f.name)) img = buf;
     else {
       const text = new TextDecoder().decode(buf);
-      const m = text.match(/const PROGRAM = \{ b64: "([A-Za-z0-9+\/=]+)", len: (\d+), crc: 0x([0-9A-Fa-f]{4})/);
+      const m = text.match(/scan:\s*\{ b64: "([A-Za-z0-9+\/=]+)", len: (\d+), crc: 0x([0-9A-Fa-f]{4})/)
+        || text.match(/const PROGRAM = \{ b64: "([A-Za-z0-9+\/=]+)", len: (\d+), crc: 0x([0-9A-Fa-f]{4})/);
       if (!m) throw new Error('There is no radio firmware inside that file.');
       img = Uint8Array.from(atob(m[1]), ch => ch.charCodeAt(0));
       if (img.length !== +m[2] || crc16x(img) !== parseInt(m[3], 16)) throw new Error('The firmware inside that file is damaged.');
