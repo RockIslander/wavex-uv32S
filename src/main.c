@@ -1277,10 +1277,27 @@ static void bl_wake(void)
 }
 static struct { uint32_t f, t; uint16_t level; } act[8];
 static uint32_t before_fm, in_menu, menu_i, theme, ab;
-static uint32_t vfo1;                              /* 9.9: Settings > Display: 0 = 2VFO (two sides), 1 = 1VFO (one, larger) */
+#define DISP_2VFO 0u
+#define DISP_1VFO 1u
+#define DISP_4VFO 2u
+static struct {
+    uint8_t active : 2;
+    uint8_t watch : 1;
+    uint8_t disp : 2;
+    uint8_t next : 2;
+    uint8_t quiet : 1;
+} v4s;
+#define disp_mode (v4s.disp)
+#define v4_watch (v4s.watch)
+#define v4_active (v4s.active)
+#define w4_next (v4s.next)
+#define v4_quiet (v4s.quiet)
+static uint32_t vfo1;                              /* Settings > Display: 2VFO, 1VFO or 4VFO; vfo1 mirrors 1VFO */
+static uint32_t v4_f[4];
+static uint32_t v4_okf(uint32_t f);
 /* 7.1 */
 static uint32_t saver_lv, ps_idle, ps_t0;          /* battery saver level (0 Off, 1 Light, 2 Normal, 3 Deep): see ps_step() */
-static uint8_t ps_sleep, ps_win, ps_skip, ps_alt, ps_dual_look;   /* nap left, window looks left, skip, next wake side, other-side window */
+static uint8_t ps_sleep, ps_win, ps_skip, ps_alt, ps_watch_look;   /* nap left, window looks left, skip, next wake side/slot, saver watch look */
 #define BANK_N 15u
 #define BANK_MASK ((1u << BANK_N) - 1u)
 #define BANK_NLEN 8u
@@ -1294,7 +1311,15 @@ static uint32_t am_on;                             /* the factory's AM set-up is
 static uint8_t cp4819, chip_set, chip_id19, rf_band;
 #define CHIP_WORD 226u                             /* 1 = the set-up of 8.4 on a 4819 radio; anything else = Auto */
 static uint8_t vo_dot;                             /* VOR: the shortest tone heard, in 10 ms (0 = 100 ms) */
-static uint8_t usb_on, vo_st, vo_code, vo_n, aud_lv, wf_row, dmr_on, dmr_n, dmr_k;
+static uint8_t usb_on, vo_code, vo_n, aud_lv, dmr_n, dmr_k;
+static struct {
+    uint8_t wf_row : 6;
+    uint8_t dmr_on : 1;
+    uint8_t vo_st : 1;
+} bits8;
+#define wf_row (bits8.wf_row)
+#define dmr_on (bits8.dmr_on)
+#define vo_st (bits8.vo_st)
 static uint16_t dmr_last;                   /* aud_lv: Settings > Audio, 0 Normal 1 Low 2 High (8.0h) */  /* USB set-up in force; VOR ident decoder (8.0h) */
 static char vo_txt[8];
 static uint32_t sq_fac, sq_op;                     /* Settings > Sq: 1 = the factory's squelch; its "open" reading here */
@@ -1408,6 +1433,18 @@ static void of_fmt(char *b, int32_t s)             /* "+0.600", "-5.000", "+12.5
     *b = 0;
 }
 static uint32_t dual, dw_phase, dw_cnt, dw_hit, dw_hold;   /* dual watch: see listen() */
+#define w4_phase dw_phase
+#define w4_cnt dw_cnt
+#define w4_hit dw_hit
+#define w4_hold dw_hold
+static uint32_t v4_ctx(void)
+{
+    return disp_mode == DISP_4VFO && mode == M_VFO;
+}
+static uint32_t home4(void)
+{
+    return v4_ctx() && !in_menu && !scanning && !wx_alarm;
+}
 static uint32_t gps_keep, gps_on, tz12;                    /* GPS on all the time; running now; time zone + 12 hours */
 /* 8.5e (#17): 27-31 are the half-hour zones: Newfoundland (-3:30, with daylight time), +3:30, +4:30, +5:30, +9:30.
    tz_min(): the zone + 12 hours, in minutes. */
@@ -2294,11 +2331,154 @@ static uint32_t pill(uint32_t x, const char *s, uint32_t c)
     return pill_w(x, s, c, 14u, 6u);
 }
 
+static uint32_t s_of(uint32_t v);
+static uint32_t s_meter_value(uint32_t v);
+static uint32_t chan_at(uint32_t f);
+static void draw_gps_home(void);
+static void v4_digits(char *out, uint32_t v, uint32_t n)
+{
+    for (uint32_t i = n; i--;) {
+        uint32_t r;
+        v = udiv(v, 10, &r);
+        out[i] = (char)('0' + r);
+    }
+}
+static void v4_copy(char *out, const char *s, uint32_t n)
+{
+    uint32_t i = 0;
+    while (i < n && s[i]) {
+        out[i] = s[i];
+        i++;
+    }
+    out[i] = 0;
+}
+static void draw_home4_bar(uint32_t i)
+{
+    uint32_t x = (i & 1u) ? 122u : 6u, y = i < 2u ? 40u : 164u, segs = 0;
+    if (i == v4_active)
+        segs = s_level();
+    else if (w4_phase && i == w4_next && !ps_watch_look)
+        segs = s_of(s_meter_value(rssi));
+    for (uint32_t k = 0; k < 13u; k++) {
+        uint32_t c = k >= segs ? C_SEG : k < 7u ? C_GREEN : k < 11u ? C_ORNG : C_RED;
+        lcd_rect(x + 8u + k * 7u, y + 96u, 5, 8, c);
+    }
+}
+static void draw_home4_tile(uint32_t i)
+{
+    if (i >= 4u)
+        return;
+    uint32_t x = (i & 1u) ? 122u : 6u, y = i < 2u ? 40u : 164u;
+    uint32_t active = i == v4_active;
+    lcd_rect(x, y, 112, 118, C_BG);
+    rcard(x, y, 112, 118, active ? C_BLUE : C_GROUP);
+    if (active)
+        lcd_rect(x + 2u, y + 2u, 108, 114, C_TILE);
+    else
+        lcd_rect(x + 1u, y + 1u, 110, 116, C_TILE);
+    char b[2];
+    b[0] = (char)('A' + i);
+    b[1] = 0;
+    text(&F_MED, x + 8u, y + 5u, b, active ? C_TEXT : C_DIM, C_TILE);
+    if (w4_phase && i == w4_next && !active && !ps_watch_look)
+        text(&F_S8, x + 72u, y + 8u, "LOOK", C_ORNG, C_TILE);
+    else if (active && is_open)
+        text(&F_S8, x + 88u, y + 8u, "RX", C_GREEN, C_TILE);
+    char fb[12], d[2];
+    if (active && nentry) {
+        uint32_t v = entry, r;
+        char dg[6];
+        for (uint32_t j = nentry; j--;) {
+            v = udiv(v, 10, &r);
+            dg[j] = (char)('0' + r);
+        }
+        for (uint32_t j = 0; j < 6u; j++) {
+            uint32_t at = j < 3u ? j : j + 1u;
+            fb[at] = j < nentry ? dg[j] : '-';
+        }
+        fb[3] = '.';
+        fb[7] = 0;
+        text(&F_MED, x + 8u, y + 29u, fb, C_ACCENT, C_TILE);
+    } else if (!v4_f[i]) {
+        text(&F_MED, x + 8u, y + 29u, "---.---", C_DIM, C_TILE);
+    } else {
+        uint32_t f = active ? rxf() : v4_f[i], r, rr, small = 0, mhz = udiv(f, 100000u, &r);
+        if (mhz >= 1000u) {
+            v4_digits(fb, mhz, 4u);
+            fb[4] = '.';
+            rr = r;
+            v4_digits(fb + 5u, udiv(rr, 100u, &r), 3u);
+            fb[8] = 0;
+            text(&F_MED, x + 8u, y + 29u, fb, active ? C_TEXT : C_DIM, C_TILE);
+        } else {
+            v4_digits(fb, mhz, 3u);
+            fb[3] = '.';
+            v4_digits(fb + 4u, udiv(r, 10u, &small), 4u);
+            fb[8] = 0;
+            text(&F_MED, x + 8u, y + 29u, fb, active ? C_TEXT : C_DIM, C_TILE);
+            d[0] = (char)('0' + small);
+            d[1] = 0;
+            text(&F_S8, x + 96u, y + 32u, d, active ? C_TEXT : C_DIM, C_TILE);
+        }
+    }
+    char lnb[14];
+    uint32_t lc = C_DIM, lx = 8u;
+    if (active && sq_note) {
+        v4_copy(lnb, ln, 13u);
+        if (lnb[12])
+            lx = 4u;
+        lc = C_ORNG;
+    } else if (!v4_f[i]) {
+        v4_copy(lnb, "EMPTY", 12u);
+    } else {
+        uint32_t c = chan_at(v4_f[i]);
+        if (active && rp_f && rp_f == freq && rp_name[0]) {
+            v4_copy(lnb, rp_name, 12u);
+            lc = C_TEXT;
+        } else if (c) {
+            v4_copy(lnb, CH(c - 1u).name, 12u);
+        } else
+            v4_copy(lnb, "VFO", 12u);
+    }
+    text(&F_S8, x + lx, y + 55u, lnb, lc, C_TILE);
+    char ft[8];
+    uint32_t fn = 0;
+    if (mon) {
+        ft[0] = 'M'; ft[1] = 'O'; ft[2] = 'N'; fn = 3u;
+    } else {
+        ft[0] = 'S'; ft[1] = 'Q'; ft[2] = ' '; ft[3] = (char)('0' + sql); fn = 4u;
+    }
+    ft[fn] = 0;
+    text(&F_S8, x + 8u, y + 74u, ft, C_DIM, C_TILE);
+    const char *md = is_am() ? "AM" : RXM == 2u ? "NFM" : RXM == 4u ? "USB" : "FM";
+    text(&F_S8, x + 104u - slen(md) * 8u, y + 74u, md, C_DIM, C_TILE);
+    if (active || (w4_phase && i == w4_next))
+        draw_home4_bar(i);
+}
+static void draw_home4(void)
+{
+    lcd_clear();
+    status_top(s_level());
+    if (theme != THEME_AU_LIGHT)
+        gps_status_pin(TB_GPS_X);
+    for (uint32_t i = 0; i < 4u; i++)
+        draw_home4_tile(i);
+    draw_gps_home();
+}
+
 static void draw_status(void)
 {
     uint32_t x;
     if (in_menu)
         return;
+    if (home4()) {
+        status_top(s_level());
+        if (theme != THEME_AU_LIGHT)
+            gps_status_pin(TB_GPS_X);
+        for (uint32_t i = 0; i < 4u; i++)
+            draw_home4_tile(i);
+        return;
+    }
     status_top(mode == M_FM ? 0 : s_level());
     if (theme != THEME_AU_LIGHT)
         gps_status_pin(TB_GPS_X);
@@ -2369,6 +2549,12 @@ static uint32_t chan_at(uint32_t f)
 static void scan_leave(void);
 static void name_put(uint32_t color)              /* ln, left in the card where the name goes */
 {
+    if (home4()) {
+        if (color != C_ORNG)
+            sq_note = 0;
+        draw_home4_tile(v4_active);
+        return;
+    }
     scan_leave();
     uint32_t n = 15;
     while (n && (ln[n - 1u] == ' ' || !ln[n - 1u])) n--;
@@ -2409,11 +2595,11 @@ static void note(const char *s)
         return;
     ln_clear(21);
     ln_str(0, s);
+    sq_note = 90;
     if (mode == M_FM)
         fm_name_put(C_ORNG);
     else
         name_put(C_ORNG);
-    sq_note = 90;
 }
 
 static void draw_freq(void);
@@ -2735,6 +2921,10 @@ static void draw_freq_au(void)
    layout (the frequency large) */
 static void draw_name(void)
 {
+    if (home4()) {
+        draw_home4_tile(v4_active);
+        return;
+    }
     if (scan_word()) {                          /* 9.2: the one place the scan word is put on the screen, for both
                                                    themes, over the name and the frequency */
         scan_show();
@@ -2745,6 +2935,10 @@ static void draw_name(void)
 }
 static void draw_freq(void)
 {
+    if (home4()) {
+        draw_home4_tile(v4_active);
+        return;
+    }
     if (scan_word())                            /* 9.2: the scan word has this part of the screen while it looks */
         return;
     scan_leave();                               /* 10.3s: the word is leaving: clear its tile first */
@@ -2839,7 +3033,7 @@ static void rds_draw_ps(void)                      /* 10.4scan: RDS station name
 
 static void draw_info(void)
 {
-    if (in_menu)
+    if (in_menu || home4())
         return;
     if (mode == M_FM) {
         rds_draw_ps();
@@ -3090,6 +3284,15 @@ static void draw_meter(uint32_t force)
     uint32_t ah = vfo1 ? MTR1_AH : MTR_AH, ay = (mh - ah) >> 1;   /* 10.4scan: the audio bar is centred in the meter */
     if (in_menu || bl_dark)
         return;
+    if (home4()) {
+        uint32_t lv = s_level();
+        if (lv != meter_bars) {
+            meter_bars = lv;
+            draw_bars(lv);
+            draw_home4_bar(v4_active);
+        }
+        return;
+    }
     if (fmchip) {
         uint32_t r;
         level = fm_level();
@@ -3144,7 +3347,7 @@ static uint8_t meter_txt_key;
 static void draw_meter_text(void)                 /* "S9+20" at the card's bottom left */
 {
     uint32_t lv;
-    if (in_menu || mode == M_FM || bl_dark)
+    if (in_menu || mode == M_FM || bl_dark || home4())
         return;
     lv = s_level();
     if (lv + 1u == meter_txt_key)                  /* cached: repaint only when the text changes */
@@ -3197,6 +3400,10 @@ static void rds_step(void)
 
 static void draw_rx(void)
 {
+    if (home4()) {
+        draw_home4_tile(v4_active);
+        return;
+    }
     if (in_menu || scan_word())
         return;
     uint32_t c = (mode == M_FM || is_open) ? C_GREEN : C_TILE;   /* a dot by the name */
@@ -3215,7 +3422,7 @@ static void draw_rx(void)
 static void draw_other(void)
 {
     uint32_t r, f = other.mode == M_CH ? CH(other.ch).f : other.freq, mhz;
-    if (in_menu || vfo1)
+    if (in_menu || vfo1 || home4())
         return;
     rcard(6, Y_OTHER, 228, Y_CARD_BOT - Y_OTHER, C_TILE);
     text(&F_S8, 18, Y_OTHER + 4u, ab ? "SIDE A" : "SIDE B", C_DIM, C_TILE);
@@ -3336,7 +3543,7 @@ static void draw_banks(void)                         /* top bank numbers, redraw
    card's rounded top rows under rows 23-36, then the numbers. 10.4scan: in FM radio the strip has no bank
    numbers; the card starts at row 23 instead, to give the larger station name more room. */
 {
-    if (in_menu)
+    if (in_menu || home4())
         return;
     if (mode == M_FM) {
         lcd_rect(0, 23, WIDTH, 16, C_WALL);
@@ -3354,6 +3561,10 @@ static void draw_banks(void)                         /* top bank numbers, redraw
 static void draw_gps_home(void);
 static void draw_all(void)
 {
+    if (home4()) {
+        draw_home4();
+        return;
+    }
     draw_banks();
     draw_gps_home();
     draw_other();
@@ -3390,6 +3601,17 @@ static void retune(void)
         side_apply();
         rf_tune();
         t_retuned();                               /* still listening: the modem FIFO starts clean on the new frequency */
+    }
+    if (v4_ctx()) {
+        if (v4_okf(freq) && v4_f[v4_active] != freq)
+            v4_f[v4_active] = freq;
+        v4_quiet = 0;
+        w4_phase = w4_cnt = w4_hit = w4_hold = 0;
+        sq_note = 0;
+        if (home4()) {
+            draw_home4_tile(v4_active);
+            return;
+        }
     }
     draw_freq();
     draw_name();
@@ -3582,6 +3804,8 @@ static void rev_toggle(void);
    that key were pressed, 80 lock, 81 reverse, 82 offset screen, 83 monitor, 84 next bank,
    87 channels <-> VFO (9.0e). */
 static void set_mode(uint32_t m);
+static void v4_enter(void);
+static uint32_t v4_okf(uint32_t f);
 static void side_act(uint32_t a)
 {
     if (a < 0x40u)
@@ -3657,6 +3881,7 @@ static void scan_tune(void)
 
 static void scan_start(void)                       /* 9.1: a scan from a key or from the apps screen */
 {
+    uint32_t was4 = home4();
     if (mode == M_CH) {
         scan_list_build();
         if (!scan_list_any()) {
@@ -3673,6 +3898,11 @@ static void scan_start(void)                       /* 9.1: a scan from a key or 
         scanning = 1;
     scan_hold = scan_wait = 0;
     scan_sig = 0;
+    if (was4) {
+        w4_phase = w4_cnt = w4_hit = w4_hold = 0;
+        home_draw();                               /* the scan uses the normal layout until it stops */
+        return;
+    }
     draw_name();                                   /* 9.2: the screen says SCANNING (scan_word) until a signal */
 }
 
@@ -3709,6 +3939,11 @@ static void bump(uint32_t up)
 static void move(uint32_t up)
 {
     scan_sig = 0;
+    if (v4_ctx() && !v4_f[v4_active]) {
+        v4_f[v4_active] = 14652000u;
+        freq = 14652000u;
+        v4_quiet = 0;
+    }
     bump(up);
     retune();
     if (mode == M_CH)
@@ -3733,9 +3968,13 @@ static void bank_step(void)                         /* Studio key 84: on to the 
 static void set_mode(uint32_t m)
 {
     uint32_t was_fm_sleep = fm_sleep;
+    uint32_t was_grid = disp_mode == DISP_4VFO && mode == M_VFO && !in_menu && !scanning;
     entry = nentry = 0;
     scanning = 0;
     rev = 0;
+    w4_phase = w4_cnt = w4_hit = w4_hold = 0;
+    if (m == M_VFO && disp_mode == DISP_4VFO && !wx_alarm)
+        v4_enter();
     if (m == M_FM)
         t_bg_stop();                               /* FM broadcast: no background modem listener */
     if (mode == M_FM)
@@ -3752,29 +3991,136 @@ static void set_mode(uint32_t m)
         rf_tune();
         t_retuned();                               /* still listening: the modem FIFO starts clean on the new side */
     }
-    draw_all();
+    if (home4())
+        draw_home4();
+    else if (was_grid && !in_menu)
+        home_draw();                               /* clear the grid layout before the standard home screen */
+    else
+        draw_all();
 }
 
-/* ---- saved settings ---------------------------------------------------------------------------
-   Kept in the last 1 KB page of the processor's own flash (0x0801FC00), far from the loader (first
-   4 KB, write-protected) and beyond anything the loader stores. Records of 16 half-words are added
-   one after another; the page is erased only when all 32 places are used. The register sequence
-   is the loader's own (its routines 0x080004A0 erase, 0x08000544 program). */
-#define SET_PAGE  0x0801FC00u
-#define SET_WORDS 16u
-#define SET_SLOTS 32u
-#define SET_MAGIC 0x5533u
+/* ---- flash records ---------------------------------------------------------------------------
+   The settings page and the 4VFO page share 16-half-word records in 32-slot append-only pages:
+   w[0] magic, w[REC_WORDS - 1] checksum (sum w[0..14] ^ 0xA5A5), other words per page. The register
+   sequence is the loader's own (its routines 0x080004A0 erase, 0x08000544 program). */
+#define REC_WORDS 16u
+#define REC_SLOTS 32u
 #define FL_ACR  R32(0x40022000u)
 #define FL_KEYR R32(0x40022004u)
 #define FL_SR   R32(0x4002200Cu)
 #define FL_CR   R32(0x40022010u)
 #define FL_AR   R32(0x40022014u)
-static uint16_t set_saved[SET_WORDS], set_seen[SET_WORDS];
-static uint32_t set_slot, set_quiet, set_writes;
+static uint32_t set_slot, v4_slot;                 /* next append place in each page */
+static uint16_t rec_sum(const uint16_t *w)
+{
+    uint32_t sum = 0;
+    for (uint32_t i = 0; i < REC_WORDS - 1u; i++)
+        sum += w[i];
+    return (uint16_t)(sum ^ 0xA5A5u);
+}
+static void rec_seal(uint16_t *w)
+{
+    w[REC_WORDS - 1u] = rec_sum(w);
+}
+static const uint16_t *rec_at(uint32_t page, uint32_t slot)
+{
+    return (const uint16_t *)(page + slot * REC_WORDS * 2u);
+}
+static uint32_t rec_valid(const uint16_t *w, uint16_t magic)
+{
+    return w[0] == magic && w[REC_WORDS - 1u] == rec_sum(w);
+}
+static uint32_t rec_blank(const uint16_t *w)
+{
+    for (uint32_t i = 0; i < REC_WORDS; i++)
+        if (w[i] != 0xFFFFu)
+            return 0;
+    return 1;
+}
+/* Newest valid record and first place after everything written so far; valid() adds page checks. */
+static const uint16_t *rec_scan(uint32_t page, uint32_t (*valid)(const uint16_t *), uint32_t *next)
+{
+    const uint16_t *w = 0;
+    uint32_t n = 0;
+    for (uint32_t i = 0; i < REC_SLOTS; i++) {
+        const uint16_t *p = rec_at(page, i);
+        if (valid(p))
+            w = p;
+        if (!rec_blank(p))
+            n = i + 1u;
+    }
+    *next = n;
+    return w;
+}
+static uint32_t fl_wait(void)                      /* 1 = finished without an error flag */
+{
+    for (uint32_t i = 0; i < 0xB0000u; i++) {
+        uint32_t st = FL_SR;
+        if (!(st & 1u))
+            return (st & 0x14u) ? 0 : 1;
+    }
+    return 0;
+}
+/* Write w as the next record in slot, erasing the page first when it is full or the place is not
+   blank. Shared by both pages; the caller packs w first and interrupts are disabled only here. */
+static void rec_store(uint32_t page, uint32_t *slot, const uint16_t *w)
+{
+    uint32_t acr, ok = 1, pm;
+    volatile uint16_t *p;
+    __asm__ volatile("mrs %0, primask" : "=r"(pm));
+    __asm__ volatile("cpsid i");                  /* no interrupt while the flash is being written */
+    acr = FL_ACR;
+    FL_ACR = acr & ~0x10u;                        /* as the loader does: no prefetch while flash is written */
+    __asm__ volatile("isb");
+    if (FL_CR & 0x80u) {
+        FL_KEYR = 0x45670123u;
+        FL_KEYR = 0xCDEF89ABu;
+    }
+    FL_SR = 0x35u;
+    if (*slot >= REC_SLOTS || !rec_blank(rec_at(page, *slot))) {     /* page full: erase it */
+        ok = fl_wait();
+        if (ok) {
+            FL_CR |= 2u;
+            FL_AR = page;
+            FL_CR |= 0x40u;
+            ok = fl_wait();
+            FL_CR &= ~2u;
+        }
+        *slot = 0;
+    }
+    p = (volatile uint16_t *)rec_at(page, *slot);
+    for (uint32_t i = 0; ok && i < REC_WORDS; i++) {
+        if (w[i] == 0xFFFFu)
+            continue;                              /* already what an erased place holds */
+        ok = fl_wait();
+        if (!ok)
+            break;
+        FL_CR |= 1u;
+        p[i] = w[i];
+        ok = fl_wait();
+        FL_CR &= ~1u;
+    }
+    FL_CR |= 0x80u;                               /* locked again */
+    FL_ACR = acr;
+    (*slot)++;
+    __asm__ volatile("msr primask, %0" : : "r"(pm));
+}
+
+/* ---- saved settings ---------------------------------------------------------------------------
+   Kept in the last 1 KB page of the processor's own flash (0x0801FC00), far from the loader (first
+   4 KB, write-protected) and beyond anything the loader stores. */
+#define SET_PAGE  0x0801FC00u
+#define SET_MAGIC 0x5533u
+static uint16_t set_saved[REC_WORDS], set_seen[REC_WORDS];
+static uint32_t set_quiet, set_writes;
+static uint32_t set_valid(const uint16_t *w)
+{
+    return rec_valid(w, SET_MAGIC);
+}
 
 static void set_pack(uint16_t *w)
 {
-    uint32_t sum = 0, m = mode == M_FM ? before_fm : mode;
+    uint32_t m = mode == M_FM ? before_fm : mode;
     uint32_t sd = (scan_delay <= 5u ? scan_delay : 3u) + 1u;   /* 1..6; 0 in old records means the 3 s default */
     w[0] = SET_MAGIC;
     w[1] = (uint16_t)(sql | (step_i << 4) | (theme << 8) | (ab << 12) | ((vrx >> 5) << 13));
@@ -3791,46 +4137,14 @@ static void set_pack(uint16_t *w)
     w[13] = set_saved[13];                         /* old APRS callsign words kept */
     w[14] = set_saved[14];
     w[12] = (uint16_t)((tsq << 8) | (bl_i << 9) | (bt_on << 12) | ((uint32_t)aud_lv << 13) | (((sd >> 2) & 1u) << 15));   /* bits 9-11: light timer; bit 15: top scan-delay bit; low byte (former TX code) is 0 */
-    for (uint32_t i = 0; i < 15; i++)
-        sum += w[i];
-    w[15] = (uint16_t)(sum ^ 0xA5A5u);
-}
-
-static const uint16_t *set_at(uint32_t slot)
-{
-    return (const uint16_t *)(SET_PAGE + slot * SET_WORDS * 2u);
-}
-
-static uint32_t set_valid(const uint16_t *w)
-{
-    uint32_t sum = 0;
-    if (w[0] != SET_MAGIC)
-        return 0;
-    for (uint32_t i = 0; i < 15; i++)
-        sum += w[i];
-    return w[15] == (uint16_t)(sum ^ 0xA5A5u);
-}
-
-static uint32_t set_blank(const uint16_t *w)
-{
-    for (uint32_t i = 0; i < SET_WORDS; i++)
-        if (w[i] != 0xFFFFu)
-            return 0;
-    return 1;
+    rec_seal(w);
 }
 
 /* At start-up: take the newest good record, checking every value before using it. */
 static void set_load(void)
 {
-    const uint16_t *w = 0;
     uint32_t f, of;
-    set_slot = 0;
-    for (uint32_t i = 0; i < SET_SLOTS; i++) {
-        if (set_valid(set_at(i)))
-            w = set_at(i);
-        if (!set_blank(set_at(i)))
-            set_slot = i + 1;                     /* first place after everything written so far */
-    }
+    const uint16_t *w = rec_scan(SET_PAGE, set_valid, &set_slot);
     if (!w)
         return;
     f = w[6] | ((uint32_t)(w[7] & 0xFFFu) << 16);
@@ -3884,76 +4198,77 @@ static void set_load(void)
     other.mode = ((w[2] >> 4) & 3u) == M_VFO ? M_VFO : M_CH;
     if (mode == M_CH)
         freq = CH(ch).f;
-    for (uint32_t i = 0; i < SET_WORDS; i++)
+    for (uint32_t i = 0; i < REC_WORDS; i++)
         set_saved[i] = w[i];
 }
 
-static uint32_t fl_wait(void)                      /* 1 = finished without an error flag */
+/* 4VFO state (first version): own flash page 0x0801F800, 32 records of 16 half-words, append-only.
+   w[0] magic, w[1] active(0-1) watch(2) display(3-4) version(5-7=1), w[2..9] four 28-bit frequencies
+   (10 Hz units, 0 = empty), w[10..14] zero, w[15] checksum. */
+#define V4_PAGE   0x0801F800u
+#define V4_MAGIC  0x3456u
+static uint32_t v4_okf(uint32_t f)
 {
-    for (uint32_t i = 0; i < 0xB0000u; i++) {
-        uint32_t st = FL_SR;
-        if (!(st & 1u))
-            return (st & 0x14u) ? 0 : 1;
+    return f >= 1400000u && f < 185000000u;
+}
+static uint32_t v4_valid(const uint16_t *w)
+{
+    return rec_valid(w, V4_MAGIC) && ((w[1] >> 5) & 7u) == 1u && ((w[1] >> 3) & 3u) <= DISP_4VFO;
+}
+static void v4_pack(uint16_t *w)
+{
+    for (uint32_t i = 0; i < REC_WORDS; i++)
+        w[i] = 0;
+    w[0] = V4_MAGIC;
+    w[1] = (uint16_t)((v4_active & 3u) | ((v4_watch & 1u) << 2) | ((disp_mode & 3u) << 3) | (1u << 5));
+    for (uint32_t i = 0; i < 4u; i++) {
+        w[2u + i * 2u] = (uint16_t)v4_f[i];
+        w[3u + i * 2u] = (uint16_t)(v4_f[i] >> 16);
     }
-    return 0;
+    rec_seal(w);
+}
+static void v4_load(void)
+{
+    const uint16_t *w = rec_scan(V4_PAGE, v4_valid, &v4_slot);
+    if (w) {
+        disp_mode = (w[1] >> 3) & 3u;
+        v4_active = w[1] & 3u;
+        v4_watch = (w[1] >> 2) & 1u;
+        for (uint32_t i = 0; i < 4u; i++) {
+            uint32_t f = w[2u + i * 2u] | ((uint32_t)w[3u + i * 2u] << 16);
+            v4_f[i] = v4_okf(f) ? f : 0u;
+        }
+    } else {
+        disp_mode = vfo1 ? DISP_1VFO : DISP_2VFO;
+        v4_watch = 1u;
+        v4_active = 0u;
+        v4_f[0] = mode == M_VFO && v4_okf(freq) ? freq : 14652000u;
+        v4_f[1] = other.mode == M_VFO && v4_okf(other.freq) ? other.freq : 44600000u;
+        v4_f[2] = 0u;
+        v4_f[3] = 0u;
+    }
+    vfo1 = disp_mode == DISP_1VFO ? 1u : 0u;
+    v4_quiet = 0;
 }
 
 /* Write the current settings as a new record. Touches nothing outside the settings page. */
 static void set_save(void)
 {
-    uint16_t w[SET_WORDS];
-    uint32_t acr, ok = 1, pm;
-    volatile uint16_t *p;
-    __asm__ volatile("mrs %0, primask" : "=r"(pm));
-    __asm__ volatile("cpsid i");                  /* no interrupt while the flash is being written */
+    uint16_t w[REC_WORDS];
     set_pack(w);
-    acr = FL_ACR;
-    FL_ACR = acr & ~0x10u;                        /* as the loader does: no prefetch while flash is written */
-    __asm__ volatile("isb");
-    if (FL_CR & 0x80u) {
-        FL_KEYR = 0x45670123u;
-        FL_KEYR = 0xCDEF89ABu;
-    }
-    FL_SR = 0x35u;
-    if (set_slot >= SET_SLOTS || !set_blank(set_at(set_slot))) {     /* page full: erase it */
-        ok = fl_wait();
-        if (ok) {
-            FL_CR |= 2u;
-            FL_AR = SET_PAGE;
-            FL_CR |= 0x40u;
-            ok = fl_wait();
-            FL_CR &= ~2u;
-        }
-        set_slot = 0;
-    }
-    p = (volatile uint16_t *)(SET_PAGE + set_slot * SET_WORDS * 2u);
-    for (uint32_t i = 0; ok && i < SET_WORDS; i++) {
-        if (w[i] == 0xFFFFu)
-            continue;                              /* already what an erased place holds */
-        ok = fl_wait();
-        if (!ok)
-            break;
-        FL_CR |= 1u;
-        p[i] = w[i];
-        ok = fl_wait();
-        FL_CR &= ~1u;
-    }
-    FL_CR |= 0x80u;                               /* locked again */
-    FL_ACR = acr;
-    set_slot++;
+    rec_store(SET_PAGE, &set_slot, w);
     set_writes++;
-    for (uint32_t i = 0; i < SET_WORDS; i++)      /* whatever happened, do not retry the same values in a loop */
+    for (uint32_t i = 0; i < REC_WORDS; i++)      /* whatever happened, do not retry the same values in a loop */
         set_saved[i] = w[i];
-    __asm__ volatile("msr primask, %0" : : "r"(pm));
 }
 
 /* Called once a second: save when something has changed and then stayed the same for five seconds. */
 static void set_tick(void)
 {
-    uint16_t w[SET_WORDS];
+    uint16_t w[REC_WORDS];
     uint32_t same_as_saved = 1, same_as_seen = 1;
     set_pack(w);
-    for (uint32_t i = 0; i < SET_WORDS; i++) {
+    for (uint32_t i = 0; i < REC_WORDS; i++) {
         if (w[i] != set_saved[i]) same_as_saved = 0;
         if (w[i] != set_seen[i]) same_as_seen = 0;
         set_seen[i] = w[i];
@@ -3971,14 +4286,189 @@ static void set_tick(void)
 /* 8.5: write the settings now if they differ from what is in flash (leaving Settings). Thanks to lalcaraz. */
 static void set_flush(void)
 {
-    uint16_t w[SET_WORDS];
+    uint16_t w[REC_WORDS];
     set_pack(w);
-    for (uint32_t i = 0; i < SET_WORDS; i++)
+    for (uint32_t i = 0; i < REC_WORDS; i++)
         if (w[i] != set_saved[i]) {
             set_save();
             set_quiet = 0;
             return;
         }
+}
+
+static uint32_t v4_same_saved(const uint16_t *w)
+{
+    if (!v4_slot)
+        return 0;
+    const uint16_t *p = rec_at(V4_PAGE, v4_slot - 1u);
+    for (uint32_t i = 0; i < REC_WORDS; i++)
+        if (p[i] != w[i])
+            return 0;
+    return 1;
+}
+static void v4_save(void)
+{
+    uint16_t w[REC_WORDS];
+    v4_pack(w);
+    rec_store(V4_PAGE, &v4_slot, w);
+}
+static void v4_tick(void)
+{
+    uint16_t w[REC_WORDS];
+    if (scanning || w4_phase || wx_ph) {
+        v4_quiet = 0;
+        return;
+    }
+    v4_pack(w);
+    if (v4_same_saved(w)) {
+        v4_quiet = 0;
+        return;
+    }
+    if (v4_quiet) {
+        v4_quiet = 0;
+        v4_save();
+    } else
+        v4_quiet = 1;
+}
+static void v4_flush(void)
+{
+    uint16_t w[REC_WORDS];
+    v4_pack(w);
+    if (!v4_same_saved(w)) {
+        v4_save();
+        v4_quiet = 0;
+    }
+}
+
+static void v4_enter(void)
+{
+    w4_phase = w4_cnt = w4_hit = w4_hold = 0;
+    w4_next = v4_active;
+    freq = v4_f[v4_active] ? v4_f[v4_active] : 14652000u;
+}
+static void v4_cycle(void)
+{
+    if (mode != M_VFO)
+        return;
+    scanning = 0;
+    entry = nentry = 0;
+    w4_phase = w4_cnt = w4_hit = w4_hold = 0;
+    v4_active = (v4_active + 1u) & 3u;
+    w4_next = v4_active;
+    freq = v4_f[v4_active] ? v4_f[v4_active] : 14652000u;
+    rev = 0;
+    sq_note = 0;
+    side_apply();
+    rf_tune();
+    t_retuned();
+    hi = lo = 0;
+    v4_quiet = 0;
+    if (!in_menu)
+        home_draw();
+}
+static void v4_cancel_look(void);
+static void v4_watch_toggle(void)
+{
+    if (v4_ctx()) {
+        if (w4_phase)
+            v4_cancel_look();
+        w4_cnt = w4_hit = w4_hold = 0;
+        w4_next = v4_active;
+        v4_watch ^= 1u;
+        v4_quiet = 0;
+        home_draw();
+        note(v4_watch ? "Watch on" : "Watch off");
+    } else {
+        dual ^= 1u;
+        dw_phase = dw_cnt = dw_hold = 0;
+        home_draw();
+        note(dual ? "Dual watch on" : "Dual watch off");
+    }
+}
+static void v4_disp_set(uint32_t m)
+{
+    if (m > DISP_4VFO)
+        m = DISP_2VFO;
+    if (m == disp_mode)
+        return;
+    if (disp_mode == DISP_4VFO && mode == M_VFO) {
+        w4_phase = w4_cnt = w4_hit = w4_hold = 0;
+        sq_note = 0;
+    }
+    disp_mode = m;
+    vfo1 = m == DISP_1VFO ? 1u : 0u;
+    if (m == DISP_4VFO && mode == M_VFO) {
+        v4_enter();
+        side_apply();
+        rf_tune();
+        t_retuned();
+    }
+    v4_quiet = 0;
+    v4_flush();
+}
+static uint32_t v4_next_target(uint32_t *out)
+{
+    for (uint32_t k = 1u; k <= 4u; k++) {
+        uint32_t s = (w4_next + k) & 3u;
+        if (s == v4_active || !v4_f[s])
+            continue;
+        if (v4_f[v4_active] && v4_f[s] == v4_f[v4_active])
+            continue;
+        *out = s;
+        return 1;
+    }
+    return 0;
+}
+static void v4_promote(uint32_t i)
+{
+    if (i >= 4u || !v4_f[i])
+        return;
+    w4_phase = 0;
+    w4_cnt = w4_hit = 0;
+    w4_hold = 150;
+    w4_next = i;
+    v4_active = i;
+    freq = v4_f[i];
+    rev = 0;
+    entry = nentry = 0;
+    sq_note = 0;
+    side_apply();
+    rf_tune();
+    t_retuned();
+    hi = lo = 0;
+    v4_quiet = 0;
+}
+static void v4_cancel_look(void)
+{
+    if (!w4_phase)
+        return;
+    uint32_t prev = w4_next;
+    w4_phase = 0;
+    w4_cnt = w4_hit = 0;
+    rf_hop(rxf());
+    if (sq_fac)
+        sq_set(rxf());
+    hi = lo = 0;
+    t_retuned();
+    if (home4()) {
+        draw_home4_tile(prev);
+        draw_home4_tile(v4_active);
+    }
+}
+static void watch_cancel_look(void)
+{
+    if (!dw_phase || in_menu)                    /* SCR_HOME is 0 */
+        return;
+    if (v4_ctx())
+        v4_cancel_look();
+    else {
+        dw_phase = 0;
+        rf_hop(rxf());
+        if (sq_fac)
+            sq_set(rxf());
+        hi = lo = 0;
+        t_retuned();
+    }
 }
 
 static void ab_switch(void);
@@ -4249,7 +4739,7 @@ static void menu_row(uint32_t i)
         return;
     switch (i) {
     case MI_MODE:  v = mode == M_CH ? "Channels" : mode == M_VFO ? "VFO" : "FM radio"; break;
-    case MI_DISP:  v = vfo1 ? "1VFO" : "2VFO"; break;
+    case MI_DISP:  v = disp_mode == DISP_4VFO ? "4VFO" : vfo1 ? "1VFO" : "2VFO"; break;
     case MI_SQL:   num[0] = (char)('0' + sql); v = num; break;
     case MI_STEP:  v = step_name[step_i]; break;
     case MI_DEMOD: { static const char *const rn[5] = { "Auto", "Wide FM", "Narrow FM", "AM", "USB" }; v = rn[rxm < 5u ? rxm : 0]; break; }
@@ -4578,10 +5068,14 @@ static void home_draw(void)
 {
     in_menu = SCR_HOME;
     bt_sub = 0;
+    scan_shown = 0;
+    if (home4()) {
+        draw_home4();
+        return;
+    }
     lcd_clear();
     lcd_rect(0, 22, WIDTH, 118, C_WALL);
     rcard(6, 30, 228, vfo1 ? Y_CARD_BOT - 30u : Y_OTHER - 34u, C_TILE);
-    scan_shown = 0;
     draw_all();
 }
 
@@ -4614,7 +5108,7 @@ static void menu_change(uint32_t more)
         before_fm = mode == M_VFO ? M_VFO : M_CH;
         break;
     case MI_DISP:
-        vfo1 ^= 1u;
+        v4_disp_set(more ? (disp_mode < DISP_4VFO ? disp_mode + 1u : DISP_2VFO) : (disp_mode ? disp_mode - 1u : DISP_4VFO));
         break;
     case MI_OFFS:                                 /* its own screen: type it */
         of_open();
@@ -4735,8 +5229,13 @@ static void menu_change(uint32_t more)
         break;
     case MI_WIDE:                                  /* receive 14-660 and 840-1880 MHz in VFO */
         wide_rx ^= 1u;
-        if (!wide_rx && mode == M_VFO && (freq < 10000000u || freq >= 60000000u))
+        if (!wide_rx && mode == M_VFO && (freq < 10000000u || freq >= 60000000u)) {
             freq = 14652000u;                      /* back inside the normal range: 146.520 */
+            if (v4_ctx()) {
+                v4_f[v4_active] = 14652000u;
+                v4_quiet = 0;
+            }
+        }
         break;
     case MI_KNOB:
         knob_banks ^= 1u;
@@ -8272,13 +8771,7 @@ static void apps_launch(uint32_t i)
         scan_start();
         break;
     case 5:
-        dual ^= 1u;
-        dw_phase = dw_cnt = dw_hold = 0;
-        home_draw();                               /* back home, where the DUAL pill shows it */
-        ln_clear(21);
-        ln_str(0, dual ? "Dual watch on" : "Dual watch off");
-        name_put(C_ORNG);
-        sq_note = 90;
+        v4_watch_toggle();                         /* 4VFO watch in 4VFO VFO mode, else the two-side DUAL watch */
         break;
     case 6:
         if (mode == M_FM)
@@ -8604,9 +9097,11 @@ static void bt_sub_key(uint32_t k)
      Normal listen 100 ms, sleep 300 ms (600 ms after two quiet minutes)
      Deep   listen 100 ms, sleep 600 ms (1000 ms after two quiet minutes)
    A key, the knob, the computer or a signal end the naps at once. With dual watch the wake windows
-   alternate between the two sides; with weather alert the look runs in wake windows and the radio sleeps
-   between them. Scanning, Pager, monitor, an open squelch, a Bluetooth link and the VOR band stay awake.
-   The chip is the largest steady load after the screen light; how much this saves is not measured. */
+   alternate between the two sides; with 4VFO watch they alternate between the active slot and the next
+   watched slot (round-robin, skipping the active, empty and duplicate-frequency slots); with weather alert
+   the look runs in wake windows and the radio sleeps between them. Scanning, Pager, monitor, an open
+   squelch, a Bluetooth link and the VOR band stay awake. The chip is the largest steady load after the
+   screen light; how much this saves is not measured. */
 #define PS_IDLE 500u                               /* looks of 20 ms: ten seconds */
 #define PS_WIN  4u                                 /* looks after the skipped one: five listens, about 100 ms of listening */
 static void wx_end(void);
@@ -8628,7 +9123,19 @@ static void ps_reset(void)
     ps_win = 0;
     ps_skip = 0;
     ps_alt = 0;
-    ps_dual_look = 0;
+    ps_watch_look = 0;
+}
+static void ps_watch_start(uint32_t f)              /* a saver wake window on another side or slot */
+{
+    ps_watch_look = 1;
+    dw_phase = 1;
+    dw_hit = 0;
+    dw_cnt = 0;
+    if (sq_fac)
+        ps_win = 6u;                               /* Factory: the chip needs six looks to decide */
+    rf_hop(f);
+    if (sq_fac)
+        sq_set(f);
 }
 static void ps_wake(void)
 {
@@ -8637,19 +9144,18 @@ static void ps_wake(void)
     ps_sleep = 0;
     ps_skip = 1;                                   /* the first look after waking is left out: readings settle */
     ps_win = PS_WIN;
-    ps_dual_look = 0;
+    ps_watch_look = 0;
+    w4_cnt = w4_hit = 0;                           /* a wake never starts with a stale normal-watch look */
     if (wx_ph)                                     /* weather look: back on its channel and tone detector */
         wx_restore();
-    else if (dual && ps_alt && other_freq() != rxf()) {   /* dual watch: this window is the other side */
-        ps_dual_look = 1;
-        dw_phase = 1;
-        dw_hit = 0;
-        dw_cnt = 0;
-        if (sq_fac)
-            ps_win = 6u;                           /* Factory: the chip needs six looks to decide */
-        rf_hop(other_freq());
-        if (sq_fac)
-            sq_set(other_freq());
+    else if (dual && !v4_ctx() && ps_alt && other_freq() != rxf())   /* dual watch: this window is the other side */
+        ps_watch_start(other_freq());
+    else if (v4_ctx() && v4_watch && home4() && ps_alt) {   /* 4VFO watch: this window is the next watched slot */
+        uint32_t s;
+        if (v4_next_target(&s)) {
+            w4_next = s;
+            ps_watch_start(v4_f[s]);
+        }
     }
 }
 static void ps_kick(void)                          /* something happened: fully awake, and for a while */
@@ -8664,28 +9170,28 @@ static uint8_t car_tone;
 static __attribute__((noinline)) void ps_step(void)                          /* after every look at the signal (9.1: not inlined: size) */
 {
     if (saver_lv == 0 || is_open || mon || !sql || scanning || in_menu != SCR_HOME || bt_link || nentry
-        || wx_alarm || t_rxact || mode == M_FM || (freq >= 10800000u && freq < 11800000u)) {   /* 8.0h: awake for the VOR ident */
-        ps_reset();
+        || wx_alarm || t_rxact || mode == M_FM || (freq >= 10800000u && freq < 11800000u)) {
+        ps_reset();                                /* 8.0h: awake for the VOR ident */
         return;
     }
     if (ps_idle < PS_IDLE) {
-        if (dw_phase && !ps_dual_look)
+        if (dw_phase && !ps_watch_look)            /* normal watch look: not a saver window */
             return;
         ps_idle++;
         return;
     }
     uint32_t dw_end = 0;
-    if (ps_dual_look) {                            /* dual watch: this wake window listens on the other side */
+    if (ps_watch_look) {                           /* saver window: a watch look on the other side or slot */
         if (dw_phase)
             dw_end = 1;
         else {
-            ps_dual_look = 0;                      /* listen() came back to this side (or switched to it) */
+            ps_watch_look = 0;                     /* listen() came back to the active side/slot (or switched) */
             if (sq_fac)
                 ps_win = 0;                        /* and the six-look Factory window is done */
         }
     } else if (wx_ph) {                            /* weather alert: the look advances in wake windows */
     } else if (dw_phase) {
-        return;                                    /* the normal dual-watch look (not a saver window) */
+        return;                                    /* the normal watch look (not a saver window) */
     } else if (hi || car_tone || (sq_fac && rssi >= sq_op)) {   /* something may be there: up for half a second more at least */
         if (ps_idle > PS_IDLE - 25u)
             ps_idle = PS_IDLE - 25u;
@@ -8696,20 +9202,32 @@ static __attribute__((noinline)) void ps_step(void)                          /* 
         ps_win--;
         return;
     }
-    if (dw_end) {                                  /* window over on the other side: back to the side in use */
-        ps_dual_look = 0;
+    if (dw_end) {                                  /* window over on the watch side/slot: back to the active one */
+        ps_watch_look = 0;
         dw_phase = 0;
+        if (v4_ctx())
+            w4_cnt = w4_hit = 0;
         rf_hop(rxf());
         if (t_armed)
             t_rx_restart();
         if (sq_fac)
             sq_set(rxf());
         hi = lo = 0;
+        if (v4_ctx() && home4() && !bl_dark) {
+            draw_home4_tile(w4_next);
+            draw_home4_tile(v4_active);
+        }
     }
     t_bg_stop();
     rf_sleep();
     ps_sleep = ps_nap();                           /* 20 ms steps */
-    ps_alt = dual && !wx_ph ? (ps_alt ^ 1u) : 0u; /* next wake window: the other side in dual watch */
+    if (dual && !wx_ph && !v4_ctx())
+        ps_alt ^= 1u;                              /* next wake window: the other side in dual watch */
+    else if (!wx_ph && v4_ctx() && v4_watch && home4()) {
+        uint32_t s;
+        ps_alt = ps_alt ? 0u : (v4_next_target(&s) ? 1u : 0u);   /* active and watched slot windows alternate */
+    } else
+        ps_alt = 0u;
 }
 
 /* ---- weather alert (experimental) --------------------------------------------------------------------
@@ -8750,8 +9268,8 @@ static __attribute__((noinline)) void wx_step(void)                          /* 
     if (!wx_on || wx_alarm)
         return;
     if (!wx_ph) {
-        if (is_open || mon || scanning || in_menu != SCR_HOME || dw_phase || nentry
-            || (int32_t)(up_s - wx_last) < 5)
+        if (is_open || mon || scanning || in_menu != SCR_HOME || dw_phase || w4_phase || nentry
+            || (v4_watch && home4()) || (int32_t)(up_s - wx_last) < 5)
             return;
         wx_last = up_s;
         t_bg_stop();
@@ -8893,7 +9411,7 @@ static void dmr_step(void)
 static void rev_toggle(void)                       /* hold Back: listen on the repeater's input */
 {
     if (!rev && shifted() == freq) {
-        note("No offset here");
+        note("No offset");
         return;
     }
     rev ^= 1u;
@@ -10404,14 +10922,7 @@ static void on_key(uint32_t k)
         wx_dismiss();
         return;
     }
-    if (dw_phase && in_menu == SCR_HOME) {         /* a key while the chip looks at the other side: back here first */
-        dw_phase = 0;
-        rf_hop(rxf());
-        if (sq_fac)
-            sq_set(rxf());
-        hi = lo = 0;
-        t_retuned();                               /* still listening: the modem FIFO starts clean on this side */
-    }
+    watch_cancel_look();                           /* a key while the chip looks at the other side: back here first */
     if (in_menu == SCR_APPS) {
         apps_key(k);
         return;
@@ -10483,6 +10994,7 @@ static void on_key(uint32_t k)
             menu_change(0);
         else if (k == K_BACK) {
             set_flush();                           /* 8.5: and the settings, right away */
+            v4_flush();
             home_draw();
         }
         return;
@@ -10515,7 +11027,10 @@ static void on_key(uint32_t k)
     if (scanning && k != K_HASH) {                /* any other key stops a scan */
         scanning = 0;
         retune();                                  /* 9.1: the full set-up on the channel it stopped on */
-        draw_status();
+        if (home4())
+            home_draw();
+        else
+            draw_status();
     }
     if (k < 20u && digit_of[k] != 0xFFu) {
         uint32_t want;
@@ -10563,8 +11078,8 @@ static void on_key(uint32_t k)
             ln_clear(21);
             ln_str(0, "Step ");
             ln_str(5, step_name[step_i]);
-            name_put(C_ORNG);
             sq_note = 90;
+            name_put(C_ORNG);
         }
     } else if ((k == K_SIDE0 || k == K_SIDE1) && stu_key[k - K_SIDE0]) {   /* 8.5: Studio gave this key another job */
         side_act(stu_key[k - K_SIDE0]);
@@ -10581,8 +11096,14 @@ static void on_key(uint32_t k)
         move(k == K_UP);
     else if (k == K_OK)
         ;                                          /* handled above: opens the menu */
-    else if (k == K_STAR)                         /* * : the other side, A or B (from FM broadcast too) */
-        ab_switch();
+    else if (k == K_STAR) {                       /* * : next 4VFO slot in 4VFO, else the other side A or B */
+        if (disp_mode == DISP_4VFO && (v4_ctx() || (mode == M_FM && before_fm == M_VFO))) {
+            if (mode == M_FM)
+                set_mode(before_fm);
+            v4_cycle();
+        } else
+            ab_switch();
+    }
     else if (mode == M_FM) {                       /* 8.5e: P2 / P1 seek up / down, # scans; again stops */
         if (k == K_P1 || k == K_P2 || k == K_HASH) {
             if (fms_dir) {
@@ -10596,6 +11117,8 @@ static void on_key(uint32_t k)
         if (scanning) {
             scanning = 0;
             retune();                              /* 9.1: the full set-up on the channel it stopped on */
+            if (home4())
+                home_draw();
         } else
             scan_start();
         draw_status();
@@ -10608,11 +11131,21 @@ static void on_key(uint32_t k)
         mon = 0;
         draw_status();
         ln_clear(21);                              /* say it plainly for a moment where the name is */
-        ln_str(0, "Squelch  ");
-        ln[9] = (char)('0' + sql);
-        ln_str(11, sql ? "of 9" : "open");
-        name_put(C_ORNG);
+        if (home4()) {
+            if (sql) {
+                ln_str(0, "Squelch ");
+                ln[8] = (char)('0' + sql);
+                ln[9] = '/';
+                ln[10] = '9';
+            } else
+                ln_str(0, "Squelch open");
+        } else {
+            ln_str(0, "Squelch  ");
+            ln[9] = (char)('0' + sql);
+            ln_str(11, sql ? "of 9" : "open");
+        }
         sq_note = 90;
+        name_put(C_ORNG);
     }
 }
 
@@ -10707,6 +11240,34 @@ static uint8_t car_tone;                           /* 9.0c: a carrier is there a
 static void __attribute__((noinline)) listen(void)   /* 9.1: not inlined into the main loop: 56 bytes smaller */
 {
     uint32_t th = SQ_TH, want, car;
+    if (w4_phase && v4_ctx()) {                     /* 4VFO watch: a short look at the next slot */
+        uint32_t r = rf_read(0x67) & 0x1FFu;
+        rssi = r;
+        w4_hit = sq_seen(r) ? w4_hit + 1u : 0u;
+        if (w4_hit >= 2u) {
+            uint32_t slot = w4_next, old = v4_active;
+            v4_promote(slot);
+            ps_kick();
+            if (home4() && !bl_dark) {
+                draw_home4_tile(old);
+                draw_home4_tile(v4_active);
+            }
+        } else if (++w4_cnt >= (sq_fac ? 6u : 4u)) {
+            w4_phase = 0;
+            rf_hop(rxf());
+            if (t_armed)
+                t_rx_restart();
+            if (sq_fac)
+                sq_set(rxf());
+            hi = lo = 0;
+            if (home4() && !bl_dark && !ps_watch_look) {
+                draw_home4_tile(w4_next);
+                draw_home4_tile(v4_active);
+            }
+        } else if (home4() && !bl_dark && !ps_watch_look && (w4_cnt & 3u) == 0u)
+            draw_home4_bar(w4_next);
+        return;
+    }
     if (dw_phase) {                                /* dual watch: a short look at the other side */
         uint32_t r = rf_read(0x67) & 0x1FFu;
         dw_hit = sq_seen(r) ? dw_hit + 1 : 0;
@@ -10832,7 +11393,7 @@ static void __attribute__((noinline)) listen(void)   /* 9.1: not inlined into th
             draw_info();
         }
     }
-    if (dual && !scanning && !mon && sql && other_freq() != rxf()
+    if (dual && !v4_ctx() && !scanning && !mon && sql && other_freq() != rxf()
         && !(saver_lv && ps_idle >= PS_IDLE)) {    /* saver naps: ps_wake() alternates the sides itself */
                                                       /* 9.0d: not when the other
                                                       side is on this same frequency: with no tone or code of its own
@@ -10849,6 +11410,27 @@ static void __attribute__((noinline)) listen(void)   /* 9.1: not inlined into th
             rf_hop(other_freq());
             if (sq_fac)
                 sq_set(other_freq());
+        }
+    }
+    if (v4_watch && home4() && !mon && sql && !nentry
+        && !(saver_lv && ps_idle >= PS_IDLE)) {    /* saver naps: ps_wake() alternates active and watched slots */
+        if (is_open)
+            w4_hold = 150;
+        else if (w4_hold)
+            w4_hold--;
+        else if (++w4_cnt >= (car_tone ? 50u : 15u)) {
+            uint32_t s;
+            if (v4_next_target(&s)) {
+                w4_cnt = w4_hit = 0;
+                w4_next = s;
+                w4_phase = 1;
+                rf_hop(v4_f[s]);
+                if (sq_fac)
+                    sq_set(v4_f[s]);
+                draw_home4_tile(v4_active);
+                draw_home4_tile(s);
+            } else
+                w4_cnt = 0;
         }
     }
     if (!scanning) {
@@ -11114,6 +11696,11 @@ void main_c(void)
     fmw_off = 1u;                                 /* 8.5: FM watch Off unless saved On */
     meter_offset_db = S_METER_OFFSET_DEF;          /* 9.6: 42 dB until Settings > S-meter says otherwise */
     set_load();                                   /* then whatever was saved last time */
+    v4_load();
+    if (disp_mode == DISP_4VFO && mode == M_VFO) {
+        w4_next = v4_active;
+        freq = v4_f[v4_active] ? v4_f[v4_active] : 14652000u;
+    }
     if (mode == M_CH) {
         if (ch_hide(ch))
             bump(1);
@@ -11223,6 +11810,7 @@ void main_c(void)
             if (dark) {
                 knob_turned = 0;
                 ps_kick();                         /* turning the knob ends a nap even when only the light wakes */
+                watch_cancel_look();
             }
         }
         if (knob_turned && klock) {              /* keys locked: the knob too */
@@ -11233,6 +11821,7 @@ void main_c(void)
         if (knob_turned) {
             int32_t n = knob_turned;
             ps_kick();
+            watch_cancel_look();
             bl_idle = 0;
             knob_turned = 0;
             if (in_menu == SCR_GPS || in_menu == SCR_RANGE || (in_menu == SCR_SAT && st_track))
@@ -11252,8 +11841,10 @@ void main_c(void)
                         menu_move(0);
                 }
             } else {
-                uint32_t kb = knob_banks && mode == M_CH;
+                uint32_t kb = knob_banks && mode == M_CH, was_scan = scanning;
                 scanning = 0;
+                if (was_scan && home4())
+                    home_draw();
                 if (kb) {
                     char b[BANK_TXT];
                     for (int32_t k = n; k; k += k > 0 ? -1 : 1)
@@ -11285,6 +11876,11 @@ void main_c(void)
                         move(n > 0);
                     }
                 } else {
+                    if (v4_ctx() && !v4_f[v4_active]) {
+                        v4_f[v4_active] = 14652000u;
+                        freq = 14652000u;
+                        v4_quiet = 0;
+                    }
                     for (; n > 1; n--)
                         bump(1);
                     for (; n < -1; n++)
@@ -11306,6 +11902,7 @@ void main_c(void)
                     bl_swallow = 1;
                 bl_wake();
                 ps_kick();
+                watch_cancel_look();
             } else {
                 bl_swallow = 0;
                 bl_time_tick(0);
@@ -11348,6 +11945,7 @@ void main_c(void)
             if (hold_key != K_NONE && stable >= 45u) {
                 uint32_t h = hold_key;
                 hold_key = K_NONE;
+                watch_cancel_look();
                 if (h >= K_SIDE0)
                     side_act(stu_key[h - K_SIDE0 + 2u] ? stu_key[h - K_SIDE0 + 2u] : 0x85u);
                 else
@@ -11404,7 +12002,7 @@ void main_c(void)
             if (in_menu == SCR_HOME && !scanning && !wx_ph && !rx_dcs()) {   /* 9.0c: not beside a receive code */
                 if (!t_armed)                      /* Caller ID and DTMF heard on home too: modem on the current frequency */
                     t_bg_arm();
-                if (!dw_phase)                     /* dual watch: not while the chip looks at the other side */
+                if (!dw_phase && !w4_phase)        /* watch: not while the chip looks at the other side */
                     t_poll();
             } else
                 t_bg_stop();
@@ -11469,8 +12067,10 @@ void main_c(void)
                 up_s++;
                 if (theme == THEME_AU_LIGHT && in_menu == SCR_HOME && !bl_dark)
                     light_clock();
-                if (in_menu != SCR_SPEC && in_menu != SCR_RANGE)
+                if (in_menu != SCR_SPEC && in_menu != SCR_RANGE) {
                     set_tick();
+                    v4_tick();
+                }
                 if (!bt_link) {
                 puts_("#st m=");
                 put('0' + mode);

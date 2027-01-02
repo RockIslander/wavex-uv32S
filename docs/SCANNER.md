@@ -1,7 +1,8 @@
 # WaveX Scanner (`wavex_scanner` branch)
 
 A receive-only build of WaveX for the Baofeng UV-32, based on the listen-only
-build. Version string: `10.4scan` (FW_VER `10.4`, FW_TAG `scan`).
+build. Version string: `10.4scan` (FW_VER `10.4`, FW_TAG `scan`). Includes
+the first version of the 4VFO display and watch.
 
 This file records what changed, the audit of the remaining code, and a list of
 scanner features (from Uniden, Whistler/GRE and others) that fit this radio.
@@ -32,8 +33,8 @@ scanner features (from Uniden, Whistler/GRE and others) that fit this radio.
   COMPASS, RANGE, COUNTER, CLOSE (Close Call), CLOCK, TOOLS, plus PAGER when
   built with `WX_PAGER=1`. The old TEXT, DTMF, HUNT, APRS, SMETER and WAYPT
   slots are empty.
-- Channels (up to 1000 with 15 scan banks), VFO, sides A and B, dual watch, priority
-  channel, skip list, scan groups (All, Ham, GMRS, Air, Other), scan delay
+- Channels (up to 1000 with 15 scan banks), VFO, sides A and B, dual watch,
+  4VFO (four VFO slots A-D, first version), priority channel, skip list, scan groups (All, Ham, GMRS, Air, Other), scan delay
   (Off, 1-5 s; default 3 s), scan resume (Normal, Carrier, Time), temporary
   lockout during a channel scan (P1; RAM only, cleared at power off or by
   Settings > Skips), weather alert watch, battery saver, key lock, reverse
@@ -548,7 +549,15 @@ scanner features (from Uniden, Whistler/GRE and others) that fit this radio.
     Bluetooth link, the VOR band, a weather alarm, menus and frequency
     entry stay awake. Dual watch alternates the two sides on successive
     windows; its normal 300 ms other-side trigger pauses while the saver
-    naps, and Factory squelch gets six looks (120 ms) for its decision. Weather
+    naps, and Factory squelch gets six looks (120 ms) for its decision. 4VFO
+    watch alternates the active slot and the next watched slot in turn on
+    successive windows (round-robin, skipping the active, empty and
+    duplicate-frequency slots; all valid watched slots including a single
+    remaining one are visited); its normal look trigger also pauses while the
+    saver naps, Factory gets six looks, and a watched slot with two looks in
+    a window becomes active and ends the nap. Saver watch windows do not
+    repaint the 4VFO LOOK tile or bar; a promotion repaints the tiles when
+    the light is on. Weather
     alert looks advance in the wake windows, with `wx_restore()` putting
     the channel and tone words back after each wake. CPU sleep uses WFI
     in `ps_doze()` for every 2 ms main-loop pass; SysTick only wakes it
@@ -589,6 +598,64 @@ scanner features (from Uniden, Whistler/GRE and others) that fit this radio.
     reception in the windows, dual watch and weather through naps, cable
     frames during CPU sleep, LCD dim/dark behavior and measured current
     savings all need an on-radio check. Flash: see headroom below.
+
+26. **4VFO (first version, `wavex_scanner`).** Settings > Display now cycles
+    2VFO, 1VFO and 4VFO; `vfo1` mirrors only the 1VFO display. In 4VFO VFO
+    mode the home screen is a 2 x 2 grid of tiles A-D at x = 6 / 122 and
+    y = 40 / 164 (112 x 118 each), with the top bar, an empty bank strip and
+    the GPS rows kept at the bottom. The active tile has a blue border and
+    shows RX when open; a watched tile shows LOOK in orange while sampled and
+    has its own bar. Frequencies normally show the medium 8-character field
+    and a small fifth decimal; 1000 MHz and above show four MHz digits and
+    three decimals. An empty slot shows `---.---` and EMPTY (VFO or a saved
+    channel name otherwise), with SQ/MON and the receive mode on each tile.
+    Shared VFO settings apply to all slots. <kbd>*</kbd> cycles the active slot
+    A-D (also from FM when the previous mode was VFO); Up/Down, the knob and
+    digit entry tune the active slot and commit a valid frequency to it. An
+    empty active slot tunes a 146.520 MHz placeholder without writing the
+    slot; the first knob step seeds it at 146.520 and steps. <kbd>#</kbd> starts
+    a scan in the normal layout and stop restores the grid, committing the
+    stopped frequency. The upper side key/CH and the lower side key/FM hide
+    the grid; returning to 4VFO VFO restores it. Hold <kbd>P1</kbd> or the DUAL
+    app toggles the 4VFO watch (the 2VFO/1VFO dual watch is unchanged).
+    Watch samples the other slots round-robin, skipping the active slot, empty
+    slots and slots on the active frequency. It reuses the DUAL thresholds
+    (15 quiet looks, 50 with a carrier tone; 2 hits to promote; 4 looks with
+    Classic, 6 with Factory; 150-look hold after a signal); two hits promote
+    the sampled slot to active. Any key cancels a look back to the active
+    slot before its normal action. Watch pauses for scan, menus, monitor,
+    squelch 0, entry, FM and weather alert. With the battery saver on, after
+    ten quiet seconds the radio chip naps between wake windows; windows
+    alternate the active slot and the next watched slot in turn (round-robin,
+    skipping the active, empty and duplicate-frequency slots, including when
+    only one watched slot remains). A watched slot with a signal for two looks
+    in a window becomes active, ends the nap and restarts the quiet time; a
+    key or knob ends the nap and returns to the active slot. Saver watch
+    windows do not repaint the LOOK tile or bar; a promotion repaints the
+    tiles when the light is on. Weather looks skip an active 4VFO watch.
+    State is saved on its own flash page `0x0801F800`, using the same shared
+    16-half-word record scan, validation, page erase and programming helpers as
+    the settings page: 32 append-only records; `w[0]` magic `0x3456`; `w[1]` active slot (bits 0-1),
+    watch (bit 2), display (bits 3-4), version (bits 5-7 = 1); `w[2..9]` four
+    28-bit frequencies in 10 Hz units (0 = empty); `w[10..14]` zero;
+    `w[15] = (sum w[0..14]) ^ 0xA5A5`. Records are validated (magic, version,
+    display and checksum), invalid frequencies load as empty, and the newest
+    valid record wins; the settings Back key flushes changes and the page is
+    erased when all 32 records are used. With no 4VFO record, first-run
+    migration takes the display from the old 1VFO flag, slot A from the active
+    VFO (else 146.520), slot B from the other VFO side when it is a VFO (else
+    446.000; a fresh radio's default other side is VFO 146.520, so A and B
+    both start at 146.520), leaves C/D empty, starts on A and turns watch on. Not in this first version:
+    per-slot tones/settings, channels or FM in slots, equal-time scan, and
+    link/CPS commands. Checked in the JavaScript emulator: first-run load and
+    migration, Display menu cycling, slot cycling, empty-slot seed, digit
+    entry, scan/stop redraw, CH/FM redraws, watch
+    promotion/hold/round-robin/cancel/toggle, 4VFO saver naps (active/watched
+    window alternation, round-robin, single watched slot, watched-slot
+    promotion, key/hold wake, watch-off active-only saver), dual watch saver
+    regression, 2VFO DUAL and
+    <kbd>*</kbd> side swap, wide-band formatting, corrupt/invalid records,
+    append at slot 31 and page erase, and the 2VFO/1VFO/4VFO screenshots.
 
 ### Known limits and remaining findings (not changed)
 
@@ -685,7 +752,11 @@ scanner features (from Uniden, Whistler/GRE and others) that fit this radio.
        signal wake it and restart the quiet time; scanning, Pager, monitor,
        squelch 0, open squelch, Bluetooth link, VOR band, weather alarm,
        menus and frequency entry stay awake; dual watch alternates sides on
-       successive windows (both squelch types); weather alert looks run in
+       successive windows (both squelch types); 4VFO watch alternates the
+       active slot and next watched slot on successive windows (round-robin,
+       including a single remaining watched slot), promotes a watched signal
+       during a window and ends the nap, and a key or hold P1 wakes the nap
+       back to the active slot; weather alert looks run in
        windows and survive naps; the cable update frame, Tools and website
        link still work while the CPU sleeps (64-byte ring; `lk_run()` keeps
        bytes behind a website knock; GPS/BT switching, BT check); Settings >
@@ -704,8 +775,8 @@ scanner features (from Uniden, Whistler/GRE and others) that fit this radio.
        watch On wakes it); FM watch On re-arms after sound and uses the wake
        word after a Chip change; FM music and the speaker amp return after
        every sound. Current use not measured.
-- **Flash headroom:** single image 108,836 bytes (14,044 free of the 120 KB
-  limit); with `WX_PAGER=1` 112,808 bytes (10,072 free). Space exists for one
+- **Flash headroom:** single image 113,352 bytes (9,528 free of the 120 KB
+  limit); with `WX_PAGER=1` 117,596 bytes (5,284 free). Space exists for one
   or two small scan features, not for large tables.
 
 ### Efficiency notes for a scanner

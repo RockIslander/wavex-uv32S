@@ -26,10 +26,10 @@ The numbers on the photo match the table. "Press" is a short press on the home s
 | 4 <kbd>OK</kbd> | The apps. | - |
 | 5 <kbd>Back</kbd> | On the VFO: the next tuning step. While typing: deletes. During a channel scan: leaves this channel out from now on (skip). | Reverse on or off (listen on the repeater's input). |
 | 6 <kbd>Up</kbd> &nbsp; 7 <kbd>Down</kbd> | The next or previous channel, or one step on the VFO. FM radio: 0.1 MHz. While scanning: on to the next one now, and the scan goes on. In lists: move. | Keeps going. |
-| 8 <kbd>P1</kbd> | Squelch down. FM radio: seek down. During a channel scan: locks this channel out until power off. | Dual watch on or off. |
+| 8 <kbd>P1</kbd> | Squelch down. FM radio: seek down. During a channel scan: locks this channel out until power off. | Dual watch on or off (in 4VFO: 4VFO watch on or off). |
 | 9 <kbd>P2</kbd> | Squelch up. FM radio: seek up. | Monitor on or off (the squelch stays open). |
 | 10 <kbd>0</kbd>-<kbd>9</kbd> | Type a frequency (VFO) or a channel number (channels). In the apps: open that app on the page. | - |
-| 11 <kbd>*</kbd> | Swap sides A and B. | Lock or unlock the keys. |
+| 11 <kbd>*</kbd> | Swap sides A and B (in 4VFO: next slot A-D). | Lock or unlock the keys. |
 | 12 <kbd>#</kbd> | Scan on or off. FM radio: scan for stations. | The repeater offset screen. |
 | 13 Top knob | Turn: the next or previous channel, or one step on the VFO (or the next scan bank, when Settings \> Top knob = Banks and you are on channels). FM radio: the next or previous saved station (0.1 MHz when none are saved). In lists: move like Up and Down. | - |
 | 14 Volume knob | Turns the radio on and off, and sets the volume. | - |
@@ -61,7 +61,7 @@ The holds of <kbd>*</kbd>, <kbd>#</kbd>, <kbd>Back</kbd>, <kbd>P1</kbd> and <kbd
 15. **GPS lines**: speed, heading and local time, and the current coordinates (latitude and longitude, four decimal degrees, with N/S/E/W) when there is a fix, while the GPS is on. Both lines stay in the small font at the Large text setting so they fit.
 16. **Scan bank numbers**: all 15 bank numbers show at the top under the status bar as plain text, also when a bank has a name (in FM radio the top band is blank and the card starts at the top of the screen, for the larger station name). A bank that is on for scan is white; a bank that is off is dim. All 15 are dim when no bank is selected (All channels). While a channel scan runs, the names (or numbers, if a bank has no name) of the banks on for scan show in white text under the SCANNING word, with no badge behind them. Bank names show only while scanning.
 
-**2VFO and 1VFO.** Settings \> Display picks the home screen: **2VFO** shows the side in use and the other side in the lower card; **1VFO** shows only the side in use, larger, with no lower card. Dual watch still works in 1VFO, and <kbd>*</kbd> still swaps the sides.
+**2VFO, 1VFO and 4VFO.** Settings \> Display picks the home screen: **2VFO** shows the side in use and the other side in the lower card; **1VFO** shows only the side in use, larger, with no lower card; **4VFO** shows four VFO slots A-D in a 2 x 2 grid, with one active slot (blue border) and the other three watched. Dual watch still works in 2VFO and 1VFO, and <kbd>*</kbd> still swaps the sides there. In 4VFO, <kbd>*</kbd> cycles the active slot A-D; Up/Down, the knob and digit entry tune that slot. The active tile shows **RX** when a signal opens the squelch; a watched tile shows **LOOK** in orange while it is sampled. An empty slot shows `---.---` and **EMPTY**; its first knob step seeds it at 146.520 MHz and then steps from there. Each tile shows the shared squelch/monitor state (**SQ** or **MON**) and receive mode; VFO settings (step, squelch, tone/code, reverse, wide RX) are shared by all four slots.
 
 <a id="howto"></a>
 
@@ -72,8 +72,9 @@ The holds of <kbd>*</kbd>, <kbd>#</kbd>, <kbd>Back</kbd>, <kbd>P1</kbd> and <kbd
 | Switch between channels and the VFO | Press the upper side key. |
 | Go to the next channel | <kbd>Up</kbd> or <kbd>Down</kbd>, or turn the top knob. In FM radio, the top knob goes to the next saved station. |
 | Choose scan banks | Settings \> Banks: <kbd>Up</kbd>/<kbd>Down</kbd> picks a bank, <kbd>OK</kbd>, <kbd>P1</kbd> or <kbd>P2</kbd> turns it on or off, <kbd>#</kbd> turns all off (scan all channels). Press <kbd>*</kbd> to type the bank's name (up to 8 letters): <kbd>2</kbd>-<kbd>9</kbd> letters, <kbd>0</kbd> space, <kbd>1</kbd> . , - /, <kbd>*</kbd> digits, <kbd>#</kbd> deletes, <kbd>OK</kbd> saves, <kbd>Back</kbd> cancels; an empty name clears it. Or set Settings \> Top knob = Banks and turn the knob to step through single banks. |
-| Swap sides A and B | Press <kbd>*</kbd>. On a channel, its settings come with it: receive tone or code, repeater offset and receive mode. |
+| Swap sides A and B | Press <kbd>*</kbd>. On a channel, its settings come with it: receive tone or code, repeater offset and receive mode. In 4VFO, <kbd>*</kbd> goes to the next slot A-D instead. |
 | Show one larger VFO (1VFO) | Settings \> Display: 2VFO or 1VFO. |
+| Use four VFO slots (4VFO) | Settings \> Display: 4VFO. <kbd>*</kbd> cycles the active slot A-D; Up/Down, the knob or digits tune it; hold <kbd>P1</kbd> turns the 4VFO watch on or off. |
 | Type a frequency | On the VFO, type six digits: <kbd>1</kbd><kbd>4</kbd><kbd>6</kbd><kbd>5</kbd><kbd>2</kbd><kbd>0</kbd> is 146.520 MHz. |
 | Type a channel number | On channels, type three digits: <kbd>0</kbd><kbd>0</kbd><kbd>2</kbd> is channel 2. |
 | Scan | <kbd>#</kbd> starts and stops. During a channel scan, <kbd>Back</kbd> leaves that channel out from now on (skip), and <kbd>P1</kbd> locks it out until power off. |
@@ -83,7 +84,7 @@ The holds of <kbd>*</kbd>, <kbd>#</kbd>, <kbd>Back</kbd>, <kbd>P1</kbd> and <kbd
 | Listen to FM broadcast radio | Press the lower side key. Press it again to leave. |
 | Open the apps | <kbd>OK</kbd>. |
 | Open Settings | <kbd>OK</kbd>, then go down to the dock at the bottom, pick SETUP (the gear) with <kbd>P1</kbd> / <kbd>P2</kbd>, <kbd>OK</kbd>. |
-| Turn dual watch on or off | Hold <kbd>P1</kbd>, or the DUAL app. |
+| Turn dual watch or 4VFO watch on or off | Hold <kbd>P1</kbd>, or the DUAL app. In 4VFO this turns the 4VFO watch on or off; in 2VFO and 1VFO it is dual watch. |
 | Set a repeater offset | Hold <kbd>#</kbd>, type the offset in kHz, <kbd>Up</kbd> for +, <kbd>Down</kbd> for -, <kbd>OK</kbd> saves. |
 | Set a CTCSS tone or DCS code | On the VFO: Settings \> CTCSS or DCS, then Receive. A channel keeps its own tone or code; Settings \> CTCSS or DCS \> Ch squelch decides whether channels listen for theirs. |
 | Listen on a repeater's input | Hold <kbd>Back</kbd> (reverse). Again to stop. |
@@ -164,6 +165,8 @@ The radio has two sides, A and B. Each keeps its own channel or VFO frequency. W
 
 **Dual watch** (hold <kbd>P1</kbd>, or the DUAL app) listens to the other side between looks at yours. When a signal comes on the other side, that side becomes the one in use. It needs a squelch above 0, and the two sides on different frequencies. It works in both displays: 2VFO and 1VFO.
 
+**4VFO** (Settings \> Display = 4VFO, in VFO mode) holds four VFO slots A-D. One slot is active; the other three are watched in turn (round-robin, skipping the active slot, empty slots and slots on the active frequency; the sampled tile shows orange LOOK, but saver watch windows skip that repaint until a promotion). When a signal stays on a watched slot for two looks, that slot becomes active; after a signal opens the active slot the watch waits about three seconds of quiet before looking again. A key during a look first returns to the active slot. Hold <kbd>P1</kbd> or use the DUAL app to turn the 4VFO watch on or off. With the battery saver on, the watch naps between wake windows: windows alternate the active slot and the next watched slot in turn, and a watched signal for two looks promotes that slot and ends the nap. The four slots and the active slot are saved on their own flash page (`0x0801F800`) and survive power off; the first version keeps shared VFO settings for all slots. <kbd>#</kbd> scanning hides the grid and stopping returns to it; the upper side key (channels) and lower side key (FM) also hide the grid and return to it when you come back to 4VFO VFO.
+
 **FM watch** (Settings \> FM watch): while the FM radio plays, the radio keeps listening on your other side. When someone talks there, the music stops and you hear them; it comes back about 2.5 seconds after they stop. While FM watch plays the other side's voice, the red voice audio bar in the middle of the S-meter shows its level. The voice S-meter takes the FM meter slot and the last RDS station name, programme type and radio text stay below it, dimmed. When the music comes back, the same RDS text shows in full brightness again (RDS is not reset). With FM watch off, the radio chip sleeps fully while the FM chip plays, which saves battery; leaving FM or turning FM watch on wakes it.
 
 <a id="fm"></a>
@@ -184,7 +187,7 @@ Press the lower side key (or Settings \> Mode). 87.5 to 108 MHz on the radio's o
 - Saved stations (10.4scan): add up to 64 stations on the fork's My Radio page, **FM Radio** tab: name (up to 12 characters), frequency (87.5 to 108.0 MHz, 0.1 MHz steps) and **Force mono**, then send them to the radio. You can also save the tuned station on the radio itself: hold the top side key in FM radio. The name card shows the default name dim: the RDS station name if the station sends one, else `FM 92.5`. Press OK with no name to save the default, or type another name with the keys (2 to 9: letters, `*`: digits, `#`: delete; up to 12 characters). Hold the top side key on a saved station and press OK twice to remove it. Back cancels. The radio writes the same list, so My Radio Read and Send keep in sync. The scan bank numbers are hidden in FM radio. When the tuned frequency is a saved station, its name shows in larger text at the top of the screen, the preset number (P3, P12; the list order) shows beside FM RADIO, and **Force mono** sets the FM chip to mono. The pill after FM RADIO shows **ST** for a stereo station and **MONO** for mono.
 - Stations that send RDS: the station name (PS) and programme type (PTY) show below the signal meter in the medium font (PS white at the left, PTY dim at the right; the station-name line shows only the station name), and radio text (up to 64 characters) shows below them in the medium font, up to 18 characters at a time, scrolling when it is longer. The station name appears when the whole name is received twice without a change; the radio text appears when the whole text is received twice without a change, and the last text stays until the next one is in. This keeps weak-signal errors and mixed groups from garbling the text or moving the song title into the station-name line. Accented letters show as plain letters; other special characters show as their plain form or a space. RDS clears when you tune to another station.
 - The red bar through the middle of the FM signal meter follows the FM signal level. It is not a sound reading: the FM chip has no audio meter. In 2VFO the FM meter sits higher and has no "FM SIGNAL" label, to make room for the larger RDS text; 1VFO keeps the label.
-- <kbd>*</kbd>: leave the FM radio and swap sides. The lower side key again: back where you were.
+- <kbd>*</kbd>: leave the FM radio and swap sides (or, from 4VFO VFO, return to the grid on the next slot). The lower side key again: back where you were.
 
 With FM watch on, a call on your other side stops the music while it lasts. While it plays, the screen shows the voice S-meter and voice audio bar for that voice, and the last RDS station name, programme type and radio text stay below it, dimmed. When the music returns, the same RDS text shows in full brightness again.
 
@@ -216,7 +219,7 @@ The band around the frequency you are on, as bars and a waterfall. The bars use 
 
 ### SCAN, DUAL and FM
 
-SCAN (in the dock) starts a scan on the home screen ([Scanning](#scan)). DUAL turns dual watch on or off. FM opens the [FM radio](#fm).
+SCAN (in the dock) starts a scan on the home screen ([Scanning](#scan)). DUAL turns the 4VFO watch on or off in 4VFO VFO mode, and dual watch on or off in 2VFO/1VFO. FM opens the [FM radio](#fm).
 
 ### REPEAT
 
@@ -342,7 +345,7 @@ Open: <kbd>OK</kbd>, then go down to the dock at the bottom, pick SETUP (the gea
 |---|---|
 | Bluetooth | Its own page: Bluetooth on or off, Status (Off, Searching or Paired), Name, and Chip check. For the fork's [UV-32 Link page](https://rockislander.github.io/wavex-uv32S/link.html) and [My radio](https://rockislander.github.io/wavex-uv32S/radio.html) over Bluetooth. |
 | Mode | Channels, VFO or FM radio. |
-| Display | 2VFO or 1VFO. 2VFO shows the side in use and the other side in the lower card. 1VFO shows only the side in use, larger; dual watch still works. |
+| Display | 2VFO, 1VFO or 4VFO. 2VFO shows the side in use and the other side in the lower card. 1VFO shows only the side in use, larger; dual watch still works. 4VFO shows four VFO slots A-D in a 2 x 2 grid with watch of the other three (`*` cycles the active slot, hold P1 toggles watch). |
 | Offset | Opens the offset screen (as holding <kbd>#</kbd>). |
 | Squelch | 0 (open) to 9. |
 | Step | The VFO step: 5, 6.25, 12.5, 25 or 100 kHz. |
@@ -353,7 +356,7 @@ Open: <kbd>OK</kbd>, then go down to the dock at the bottom, pick SETUP (the gea
 | Colour | The colour theme: Cyan, Green, Yellow, White, Blue, Studio, or AU Light. Studio shows when you sent a Studio look. |
 | GPS | App only (on while a GPS app is open) or Always. |
 | Zone | Your time zone (US zones switch daylight saving by themselves; half-hour zones are included). |
-| Saver | Off, Light, Normal or Deep (default Normal): after ten quiet seconds the radio chip sleeps between 100 ms listen windows. Light sleeps 200 ms; Normal 300 ms, then 600 ms after two quiet minutes; Deep 600 ms, then 1000 ms after two quiet minutes. A key, the knob, the computer or a signal wakes it and restarts the quiet time. Dual watch alternates the sides on successive windows; weather alert looks run in the windows. Stays awake for scanning, Pager, monitor, squelch 0, open squelch, Bluetooth link, VOR band, weather alarm, menus and entry. The start of a call can be cut. |
+| Saver | Off, Light, Normal or Deep (default Normal): after ten quiet seconds the radio chip sleeps between 100 ms listen windows. Light sleeps 200 ms; Normal 300 ms, then 600 ms after two quiet minutes; Deep 600 ms, then 1000 ms after two quiet minutes. A key, the knob, the computer or a signal wakes it and restarts the quiet time. Dual watch alternates the sides on successive windows; 4VFO watch alternates the active slot and the next watched slot in turn; weather alert looks run in the windows. Stays awake for scanning, Pager, monitor, squelch 0, open squelch, Bluetooth link, VOR band, weather alarm, menus and entry. The start of a call can be cut. |
 | Prio | On a channel: makes the channel you are on the priority channel. Scans sample it between channels, but only when it is in the scan list. Press again to turn it off. |
 | CTCSS | Its own page: Receive (the VFO's receive tone), Ch squelch, Auto detect. <kbd>#</kbd> turns the tone off; digits type it. |
 | DCS | Its own page: Receive (the VFO's receive code), Ch squelch, Auto detect. <kbd>#</kbd> turns the code off; digits type it. <kbd>*</kbd> switches normal and inverted codes (N or I). |
