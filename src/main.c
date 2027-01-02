@@ -4420,10 +4420,10 @@ static void v4_disp_set(uint32_t m)
         }
     }
     v4_quiet = 0;
+    if (mode != was_mode)
+        set_flush();                               /* save the new VFO mode before the 4VFO record */
     v4_flush();
     of_put(V4_DISP_WORD, m + 1u);
-    if (mode != was_mode)
-        set_flush();                               /* keep the new VFO mode through power off */
 }
 static uint32_t v4_next_target(uint32_t *out)
 {
