@@ -20,10 +20,10 @@ jobs:
         run: python3 src/update_page.py --check
       - name: Check it matches the release binary
         run: |
-          if cmp src/wavex-uv32.bin firmware/wavex-uv32-10.4scan4.bin; then
+          if cmp src/wavex-uv32.bin firmware/wavex-uv32-10.4scan5.bin; then
             echo "identical to the release binary"
           else
-            echo "::error file=firmware/wavex-uv32-10.4scan4.bin::the built image differs from firmware/wavex-uv32-10.4scan4.bin; copy src/wavex-uv32.bin there" >&2
+            echo "::error file=firmware/wavex-uv32-10.4scan5.bin::the built image differs from firmware/wavex-uv32-10.4scan5.bin; copy src/wavex-uv32.bin there" >&2
             exit 1
           fi
       - uses: actions/upload-artifact@v4

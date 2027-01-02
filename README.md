@@ -59,7 +59,7 @@ You need: a UV-32, its USB programming cable (Kenwood-style two-pin, CH340), and
 4. When the radio shows a frequency, click **Done** and unplug the cable.
 5. Optional: pick a CHIRP export (.csv) on the page to replace the built-in channel list (up to 118 channels; power is ignored).
 
-**Already on WaveX 6.3 or newer?** Open the [fork UV-32 Link page](https://rockislander.github.io/wavex-uv32S/link.html) in Chrome or Edge, connect over Bluetooth, go to **Update** and choose the new `index.html` or `firmware/wavex-uv32-10.4scan4.bin`.
+**Already on WaveX 6.3 or newer?** Open the [fork UV-32 Link page](https://rockislander.github.io/wavex-uv32S/link.html) in Chrome or Edge, connect over Bluetooth, go to **Update** and choose the new `index.html` or `firmware/wavex-uv32-10.4scan5.bin`.
 
 ## Keys at a glance
 
@@ -87,7 +87,7 @@ python3 update_page.py --check       # checks ../index.html matches the built im
 WX_PAGER=1 sh build.sh               # optional POCSAG variant; run sh build.sh again to restore the default image
 ```
 
-`build.sh` writes the image, its version text and the saved-firmware file name into `../index.html` (`PROGRAMS.scan`). `update_page.py --check` fails if the page and the image differ; CI runs it on every push. CI also fails if `src/wavex-uv32.bin` differs from `firmware/wavex-uv32-10.4scan4.bin`. `build.sh` fails if `fw.elf` links `__aeabi_uidiv` or `__aeabi_uidivmod`. The build is plain C, no libraries, no hardware divide (Cortex-M0), `clang -Oz`, linked at `0x08001000` behind the factory loader. The image is about 111 KB (9.3 KB free of the 120 KB flash budget; 115 KB with the pager app).
+`build.sh` writes the image, its version text and the saved-firmware file name into `../index.html` (`PROGRAMS.scan`). `update_page.py --check` fails if the page and the image differ; CI runs it on every push. CI also fails if `src/wavex-uv32.bin` differs from `firmware/wavex-uv32-10.4scan5.bin`. `build.sh` fails if `fw.elf` links `__aeabi_uidiv` or `__aeabi_uidivmod`. The build is plain C, no libraries, no hardware divide (Cortex-M0), `clang -Oz`, linked at `0x08001000` behind the factory loader. The image is about 111 KB (9.3 KB free of the 120 KB flash budget; 115 KB with the pager app).
 
 ## Tests
 
@@ -97,7 +97,7 @@ cc -Wall -Wextra -Werror tests/test_pocsag_rx.c -o /tmp/test-pocsag && /tmp/test
 
 ## Status
 
-- Receive-only firmware. The scanner firmware has had a first radio test (bank scanning with Normal and Fast; the receive path is inherited from the main WaveX firmware). The remaining on-radio checks are in the checklist in [docs/SCANNER.md](docs/SCANNER.md) (latest 10.4scan4 build).
+- Receive-only firmware. The scanner firmware has had a first radio test (bank scanning with Normal and Fast; the receive path is inherited from the main WaveX firmware). The remaining on-radio checks are in the checklist in [docs/SCANNER.md](docs/SCANNER.md) (latest 10.4scan5 build).
 - The scanner branch drops the main firmware's transmit, TEXT, DTMF app, TTS, VOX and related settings. Older settings records load safely (removed fields are ignored).
 
 ## Legal and safety

@@ -1166,7 +1166,7 @@ static void *xr(uint32_t addr, uint32_t n, uint32_t slot)   /* n bytes of the ch
 #define RP_R(i) ((const Rptr *)xr(RPX_BASE + 16u + (i) * 24u, 24, 0))
 #define RP_N ((uint32_t)rp_n)
 #define FW_VER "10.4"
-#define FW_TAG "scan4"                             /* wavex_scanner: receive-only scanner build; 4VFO fix */
+#define FW_TAG "scan5"                             /* wavex_scanner: receive-only scanner build; 4VFO display switch */
 static uint32_t ch_hide(uint32_t i);
 static void pal_load(void);
 static uint16_t crc16x(const uint8_t *p, uint32_t n);
@@ -1294,6 +1294,7 @@ static struct {
 #define v4_quiet (v4s.quiet)
 static uint32_t vfo1;                              /* Settings > Display: 2VFO, 1VFO or 4VFO; vfo1 mirrors 1VFO */
 static uint32_t v4_f[4];
+static uint8_t v4_old;                             /* boot loaded a version 1 record (10.4scan4) */
 static uint32_t v4_okf(uint32_t f);
 /* 7.1 */
 static uint32_t saver_lv, ps_idle, ps_t0;          /* battery saver level (0 Off, 1 Light, 2 Normal, 3 Deep): see ps_step() */
@@ -4203,26 +4204,28 @@ static void set_load(void)
 }
 
 /* 4VFO state (first version): own flash page 0x0801F800, 32 records of 16 half-words, append-only.
-   w[0] magic, w[1] active(0-1) watch(2) display(3-4) version(5-7=1), w[2..9] four 28-bit frequencies
+   w[0] magic, w[1] active(0-1) watch(2) display(3-4) version(5-7: 2 now, 1 accepted), w[2..9] four 28-bit frequencies
    (10 Hz units, 0 = empty), w[10..14] zero, w[15] checksum. The display choice is also kept as
    display + 1 in the offsets page's free word 237, used when the 4VFO page has no valid record. */
 #define V4_PAGE   0x0801F800u
 #define V4_MAGIC  0x3456u
 #define V4_DISP_WORD 237u
+#define V4_VER    2u                               /* 1: 10.4scan4 record; 2: 10.4scan5 (mode switch saved) */
 static uint32_t v4_okf(uint32_t f)
 {
     return f >= 1400000u && f < 185000000u;
 }
 static uint32_t v4_valid(const uint16_t *w)
 {
-    return rec_valid(w, V4_MAGIC) && ((w[1] >> 5) & 7u) == 1u && ((w[1] >> 3) & 3u) <= DISP_4VFO;
+    uint32_t ver = (w[1] >> 5) & 7u;
+    return rec_valid(w, V4_MAGIC) && (ver == 1u || ver == V4_VER) && ((w[1] >> 3) & 3u) <= DISP_4VFO;
 }
 static void v4_pack(uint16_t *w)
 {
     for (uint32_t i = 0; i < REC_WORDS; i++)
         w[i] = 0;
     w[0] = V4_MAGIC;
-    w[1] = (uint16_t)((v4_active & 3u) | ((v4_watch & 1u) << 2) | ((disp_mode & 3u) << 3) | (1u << 5));
+    w[1] = (uint16_t)((v4_active & 3u) | ((v4_watch & 1u) << 2) | ((disp_mode & 3u) << 3) | (V4_VER << 5));
     for (uint32_t i = 0; i < 4u; i++) {
         w[2u + i * 2u] = (uint16_t)v4_f[i];
         w[3u + i * 2u] = (uint16_t)(v4_f[i] >> 16);
@@ -4233,6 +4236,7 @@ static void v4_load(void)
 {
     const uint16_t *w = rec_scan(V4_PAGE, v4_valid, &v4_slot);
     if (w) {
+        v4_old = ((w[1] >> 5) & 7u) != V4_VER ? 1u : 0u;
         disp_mode = (w[1] >> 3) & 3u;
         v4_active = w[1] & 3u;
         v4_watch = (w[1] >> 2) & 1u;
@@ -4241,6 +4245,7 @@ static void v4_load(void)
             v4_f[i] = v4_okf(f) ? f : 0u;
         }
     } else {
+        v4_old = 1u;
         disp_mode = vfo1 ? DISP_1VFO : DISP_2VFO;
         v4_watch = 1u;
         v4_active = 0u;
@@ -4392,6 +4397,7 @@ static void v4_watch_toggle(void)
 }
 static void v4_disp_set(uint32_t m)
 {
+    uint32_t was_mode = mode;
     if (m > DISP_4VFO)
         m = DISP_2VFO;
     if (m == disp_mode)
@@ -4402,15 +4408,22 @@ static void v4_disp_set(uint32_t m)
     }
     disp_mode = m;
     vfo1 = m == DISP_1VFO ? 1u : 0u;
-    if (m == DISP_4VFO && mode == M_VFO) {
-        v4_enter();
-        side_apply();
-        rf_tune();
-        t_retuned();
+    if (m == DISP_4VFO) {
+        if (mode != M_VFO) {
+            set_mode(M_VFO);                       /* 4VFO is the VFO home screen: leave Channels or FM so it shows at once */
+        } else {
+            scanning = 0;                          /* show the grid at once if a VFO scan was running */
+            v4_enter();
+            side_apply();
+            rf_tune();
+            t_retuned();
+        }
     }
     v4_quiet = 0;
     v4_flush();
     of_put(V4_DISP_WORD, m + 1u);
+    if (mode != was_mode)
+        set_flush();                               /* keep the new VFO mode through power off */
 }
 static uint32_t v4_next_target(uint32_t *out)
 {
@@ -5113,9 +5126,17 @@ static void menu_change(uint32_t more)
         set_mode(more ? (mode == M_FM ? M_CH : mode + 1) : (mode == M_CH ? M_FM : mode - 1));
         before_fm = mode == M_VFO ? M_VFO : M_CH;
         break;
-    case MI_DISP:
+    case MI_DISP: {
+        uint32_t was_mode = mode;
         v4_disp_set(more ? (disp_mode < DISP_4VFO ? disp_mode + 1u : DISP_2VFO) : (disp_mode ? disp_mode - 1u : DISP_4VFO));
+        if (mode != was_mode) {                    /* 4VFO switched Channels to VFO: the Mode row changed too */
+            for (uint32_t i = 0; i < MI_N; i++)
+                menu_row(i);
+            menu_foot();
+            return;
+        }
         break;
+    }
     case MI_OFFS:                                 /* its own screen: type it */
         of_open();
         return;
@@ -11706,6 +11727,12 @@ void main_c(void)
     if (disp_mode == DISP_4VFO && mode == M_VFO) {
         w4_next = v4_active;
         freq = v4_f[v4_active] ? v4_f[v4_active] : 14652000u;
+    } else if (disp_mode == DISP_4VFO && mode == M_CH && v4_old) {
+        mode = M_VFO;                              /* 10.4scan4 left 4VFO saved on Channels: show the grid */
+        w4_next = v4_active;
+        freq = v4_f[v4_active] ? v4_f[v4_active] : 14652000u;
+        set_flush();                               /* save VFO mode first, so a power cut cannot lose the grid */
+        v4_flush();                               /* rewrite as version 2 so a later Channels choice sticks */
     }
     if (mode == M_CH) {
         if (ch_hide(ch))
