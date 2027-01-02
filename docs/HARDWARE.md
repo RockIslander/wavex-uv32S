@@ -15,7 +15,7 @@ What WaveX knows about the radio, found by reading what the factory program does
 | `0x08000000`–`0x08000FFF` | Factory update loader. **Never written by WaveX.** |
 | `0x08001000`–`0x0801EFFF` | Program (120 KB max) |
 | `0x0801F400` | WaveX: typed repeater offsets |
-| `0x0801F800` | WaveX 4VFO state (`wavex_scanner`, first version): 32 append-only records of 16 half-words, magic `0x3456` in `w[0]`, active/watch/display/version in `w[1]` (version bits 5-7: 2 in 10.4scan5, 1 accepted from 10.4scan4), four 28-bit frequencies in 10 Hz units in `w[2..9]`, checksum `(sum w[0..14]) ^ 0xA5A5` in `w[15]`; the page is erased when all 32 records are used. Replaces the old GPS waypoint use on this branch; an older scanner-build `4F46` word there is ignored, the first 4VFO save writes the next blank slot (slot 1), and the old word stays until the page is erased |
+| `0x0801F800` | WaveX 4VFO state (`wavex_scanner`, first version): 32 append-only records of 16 half-words, magic `0x3456` in `w[0]`, active/watch/display/version in `w[1]` (version bits 5-7: 3 in 10.4scan6, 1 and 2 accepted from 10.4scan4 and 10.4scan5), four 28-bit frequencies in 10 Hz units in `w[2..9]`, checksum `(sum w[0..14]) ^ 0xA5A5` in `w[15]`; the page is erased when all 32 records are used. Replaces the old GPS waypoint use on this branch; an older scanner-build `4F46` word there is ignored, the first 4VFO save writes the next blank slot (slot 1), and the old word stays until the page is erased |
 | `0x0801FC00` | WaveX: settings (32 records of 16 half-words, wear-levelled) |
 
 | RAM | Use |

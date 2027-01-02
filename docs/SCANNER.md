@@ -1,10 +1,10 @@
 # WaveX Scanner (`wavex_scanner` branch)
 
 A receive-only build of WaveX for the Baofeng UV-32, based on the listen-only
-build. Version string: `10.4scan5` (FW_VER `10.4`, FW_TAG `scan5`), shown
+build. Version string: `10.4scan6` (FW_VER `10.4`, FW_TAG `scan6`), shown
 in Settings, Diagnostics, the boot screen and Bluetooth. Includes the first
-version of the 4VFO display and watch; the display choice is also backed up
-in the offsets page when the 4VFO page has no valid record.
+version of the 4VFO display and watch (Channels or VFO); the display choice is
+also backed up in the offsets page when the 4VFO page has no valid record.
 
 This file records what changed, the audit of the remaining code, and a list of
 scanner features (from Uniden, Whistler/GRE and others) that fit this radio.
@@ -602,12 +602,14 @@ scanner features (from Uniden, Whistler/GRE and others) that fit this radio.
     savings all need an on-radio check. Flash: see headroom below.
 
 26. **4VFO (first version, `wavex_scanner`).** Settings > Display now cycles
-    2VFO, 1VFO and 4VFO; `vfo1` mirrors only the 1VFO display. Selecting 4VFO
-    while the radio is in Channels or FM switches to VFO mode and saves it,
-    and stops a VFO scan, so the grid shows at once. A version-1 record
-    (10.4scan4) saved with 4VFO on Channels migrates to VFO on boot and is
-    rewritten as version 2; later Channels choices stay. In 4VFO VFO
-    mode the home screen is a 2 x 2 grid of tiles A-D at x = 6 / 122 and
+    2VFO, 1VFO and 4VFO; `vfo1` mirrors only the 1VFO display. 4VFO works in
+    both Channels and VFO modes: selecting it in Channels keeps Channels mode
+    selected and shows the grid, and selecting it in VFO keeps VFO; the Mode
+    row is not changed. Selecting it in FM leaves FM for VFO so the grid shows.
+    A running scan stops so the grid shows at once. Version 3 records store
+    the display; versions 1 (10.4scan4) and 2 (10.4scan5) are accepted, so an
+    old record saved with 4VFO on Channels now boots to the Channels grid.
+    The home screen in 4VFO mode is a 2 x 2 grid of tiles A-D at x = 6 / 122 and
     y = 40 / 164 (112 x 118 each), with the top bar, an empty bank strip and
     the GPS rows kept at the bottom. The active tile has a blue border and
     shows RX when open; a watched tile shows LOOK in orange while sampled and
@@ -616,13 +618,16 @@ scanner features (from Uniden, Whistler/GRE and others) that fit this radio.
     three decimals. An empty slot shows `---.---` and EMPTY (VFO or a saved
     channel name otherwise), with SQ/MON and the receive mode on each tile.
     Shared VFO settings apply to all slots. <kbd>*</kbd> cycles the active slot
-    A-D (also from FM when the previous mode was VFO); Up/Down, the knob and
-    digit entry tune the active slot and commit a valid frequency to it. An
+    A-D (also from FM with 4VFO display, back to the previous non-FM mode's
+    grid); Up/Down, the knob and digit entry tune the active slot and commit a
+    valid frequency to it. An
     empty active slot tunes a 146.520 MHz placeholder without writing the
-    slot; the first knob step seeds it at 146.520 and steps. <kbd>#</kbd> starts
-    a scan in the normal layout and stop restores the grid, committing the
-    stopped frequency. The upper side key/CH and the lower side key/FM hide
-    the grid; returning to 4VFO VFO restores it. Hold <kbd>P1</kbd> or the DUAL
+    slot; the first knob step seeds it at 146.520 and steps. <kbd>#</kbd> in
+    Channels scans channels in the normal layout and stop restores the grid
+    and active slot; in VFO it starts a VFO scan and stop restores the grid,
+    committing the stopped frequency. The upper side key/CH switches Channels
+    and VFO and the grid stays in both. The lower side key/FM hides the grid;
+    returning to Channels or VFO restores it. Hold <kbd>P1</kbd> or the DUAL
     app toggles the 4VFO watch (the 2VFO/1VFO dual watch is unchanged).
     Watch samples the other slots round-robin, skipping the active slot, empty
     slots and slots on the active frequency. It reuses the DUAL thresholds
@@ -642,8 +647,8 @@ scanner features (from Uniden, Whistler/GRE and others) that fit this radio.
     State is saved on its own flash page `0x0801F800`, using the same shared
     16-half-word record scan, validation, page erase and programming helpers as
     the settings page: 32 append-only records; `w[0]` magic `0x3456`; `w[1]` active slot (bits 0-1),
-    watch (bit 2), display (bits 3-4), version (bits 5-7 = 2; version 1 is
-    accepted from 10.4scan4); `w[2..9]` four
+    watch (bit 2), display (bits 3-4), version (bits 5-7 = 3; versions 1 and 2
+    are accepted from 10.4scan4 and 10.4scan5); `w[2..9]` four
     28-bit frequencies in 10 Hz units (0 = empty); `w[10..14]` zero;
     `w[15] = (sum w[0..14]) ^ 0xA5A5`. Records are validated (magic, version,
     display and checksum), invalid frequencies load as empty, and the newest
@@ -656,11 +661,13 @@ scanner features (from Uniden, Whistler/GRE and others) that fit this radio.
     migration takes the display from the old 1VFO flag, slot A from the active
     VFO (else 146.520), slot B from the other VFO side when it is a VFO (else
     446.000; a fresh radio's default other side is VFO 146.520, so A and B
-    both start at 146.520), leaves C/D empty, starts on A and turns watch on. Not in this first version:
-    per-slot tones/settings, channels or FM in slots, equal-time scan, and
-    link/CPS commands. Checked in the JavaScript emulator: first-run load and
+    both start at 146.520), leaves C/D empty, starts on A and turns watch on.
+    Not in this first version: per-slot tones/settings, channels or FM in slots,
+    equal-time scan, and link/CPS commands. Checked in the JavaScript emulator: first-run load and
     migration, Display menu cycling, slot cycling, empty-slot seed, digit
-    entry, scan/stop redraw, CH/FM redraws, watch
+    entry, Channels grid tuning and slot cycling, channel scan stop returning
+    to the active slot, leaving 4VFO restoring the selected channel, FM
+    hide/return, watch
     promotion/hold/round-robin/cancel/toggle, 4VFO saver naps (active/watched
     window alternation, round-robin, single watched slot, watched-slot
     promotion, key/hold wake, watch-off active-only saver), dual watch saver
@@ -703,7 +710,7 @@ scanner features (from Uniden, Whistler/GRE and others) that fit this radio.
   squelch): Normal caught the signals; Fast with the old half-time settle
   missed them. Changed in item 14; needs a retest on the radio. The receive
   path is inherited from the main firmware.
-- **On-radio test checklist (latest 10.4scan5 build, in this order).**
+- **On-radio test checklist (latest 10.4scan6 build, in this order).**
     1. Top bank strip (home, 2VFO and 1VFO): the top band is black; all 15
        bank numbers show (also for named banks; names show only under
        SCANNING), white when on for scan and dim when off (all dim for All
@@ -786,13 +793,17 @@ scanner features (from Uniden, Whistler/GRE and others) that fit this radio.
        watch On wakes it); FM watch On re-arms after sound and uses the wake
        word after a Chip change; FM music and the speaker amp return after
        every sound. Current use not measured.
-    6. 4VFO (item 26) on the updated `10.4scan5` build: Settings > Display
-       cycles 2VFO, 1VFO and 4VFO; from Channels or FM mode, selecting 4VFO
-       switches the Mode row to VFO and 4VFO shows the 2 x 2 grid at once and
-       after power off; a radio carrying 10.4scan4's Channels + 4VFO state
-       also boots to the grid; `*` cycles slots A-D; a missing or erased 4VFO
-       page still keeps the Display choice; the boot screen, Settings footer,
-       Diagnostics and Bluetooth/UV-32 Link show `10.4scan5`.
+    6. 4VFO (item 26) on the updated `10.4scan6` build: Settings > Display
+       cycles 2VFO, 1VFO and 4VFO. In Channels mode, selecting 4VFO keeps the
+       Mode row on Channels, shows the 2 x 2 grid at once and after power off,
+       and `*`, Up/Down, the knob, digit entry, watch and `#` scan/stop all
+       work (the scan runs in the channel layout and returns to the active
+       slot). In VFO mode the grid works as before; selecting 4VFO in FM
+       leaves FM for VFO. Leaving 4VFO for 2VFO/1VFO in Channels returns to
+       the selected channel and its tuning. A radio carrying 10.4scan4/scan5
+       Channels + 4VFO state boots to the Channels grid; a missing or erased
+       4VFO page still keeps the Display choice; the boot screen, Settings
+       footer, Diagnostics and Bluetooth/UV-32 Link show `10.4scan6`.
 - **Flash headroom:** see the build output (fits the 120 KB limit; pager
   variant also fits).
 

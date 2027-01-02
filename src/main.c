@@ -1166,7 +1166,7 @@ static void *xr(uint32_t addr, uint32_t n, uint32_t slot)   /* n bytes of the ch
 #define RP_R(i) ((const Rptr *)xr(RPX_BASE + 16u + (i) * 24u, 24, 0))
 #define RP_N ((uint32_t)rp_n)
 #define FW_VER "10.4"
-#define FW_TAG "scan5"                             /* wavex_scanner: receive-only scanner build; 4VFO display switch */
+#define FW_TAG "scan6"                             /* wavex_scanner: receive-only scanner build; 4VFO in Channels */
 static uint32_t ch_hide(uint32_t i);
 static void pal_load(void);
 static uint16_t crc16x(const uint8_t *p, uint32_t n);
@@ -1294,7 +1294,6 @@ static struct {
 #define v4_quiet (v4s.quiet)
 static uint32_t vfo1;                              /* Settings > Display: 2VFO, 1VFO or 4VFO; vfo1 mirrors 1VFO */
 static uint32_t v4_f[4];
-static uint8_t v4_old;                             /* boot loaded a version 1 record (10.4scan4) */
 static uint32_t v4_okf(uint32_t f);
 /* 7.1 */
 static uint32_t saver_lv, ps_idle, ps_t0;          /* battery saver level (0 Off, 1 Light, 2 Normal, 3 Deep): see ps_step() */
@@ -1304,7 +1303,7 @@ static uint8_t ps_sleep, ps_win, ps_skip, ps_alt, ps_watch_look;   /* nap left, 
 #define BANK_NLEN 8u
 static uint32_t bank_sel;                          /* scan banks selected for scan: bit 0 = bank 1; 0 = all channels */
 static uint32_t scan_grp, scan_delay, scan_resume, scan_fast, klock, rev;   /* scan group, delay s (0-5), resume (0 Normal, 1 Carrier, 2 Time), speed (0 Normal, 1 Fast), keys locked, reverse */
-static uint32_t am_on;                             /* the factory's AM set-up is in force */
+static uint8_t am_on;                              /* the factory's AM set-up is in force */
 /* 8.4c: two radio chips. chip_id19 = register 0 read 4819 (the FD6818); cp4819 = this radio is run with that
    chip's own set-up (see rf_start). chip_set is Settings > Chip, which only a radio whose chip reads 4819 can
    change: 0 Auto (its own set-up), 1 the 4829 set-up as up to 8.4. A chip that reads 4829 always gets the 4829
@@ -1369,7 +1368,7 @@ static int32_t ch_shift(uint32_t i)
    half-words 208-220, 0 = leave out, so a fresh page leaves none out. Settings > Skips clears them. */
 #define SK_WORD 208u
 static uint32_t cid, t_mdc, t_neg;                 /* Caller ID (MDC1200 receive) */
-static uint32_t wide_rx;
+static uint8_t wide_rx;
 static uint32_t sk_get(uint32_t i)
 {
     volatile const uint16_t *pg = (volatile const uint16_t *)OF_PAGE;
@@ -1438,9 +1437,13 @@ static uint32_t dual, dw_phase, dw_cnt, dw_hit, dw_hold;   /* dual watch: see li
 #define w4_cnt dw_cnt
 #define w4_hit dw_hit
 #define w4_hold dw_hold
-static uint32_t v4_ctx(void)
+static uint32_t v4_ctx(void)     /* 4VFO grid in use: VFO mode, or Channels with 4VFO (not while scanning or in a weather alarm) */
 {
-    return disp_mode == DISP_4VFO && mode == M_VFO;
+    return disp_mode == DISP_4VFO && (mode == M_VFO || (mode == M_CH && !scanning && !wx_alarm));
+}
+static uint32_t rx_channel(void) /* the selected channel and its own receive set-up are in use */
+{
+    return mode == M_CH && !v4_ctx();
 }
 static uint32_t home4(void)
 {
@@ -1478,7 +1481,7 @@ static uint32_t xf_dead;
    channel or frequency ends it. */
 static uint32_t shifted(void)
 {
-    return mode == M_CH ? freq + (uint32_t)ch_shift(ch) : mode == M_VFO ? freq + (uint32_t)vfo_shift() : freq;
+    return rx_channel() ? freq + (uint32_t)ch_shift(ch) : (mode == M_VFO || v4_ctx()) ? freq + (uint32_t)vfo_shift() : freq;
 }
 static uint32_t rxf(void)                          /* the frequency really listened on */
 {
@@ -1494,8 +1497,8 @@ static uint32_t is_am(void)
    The VFO's choice (vrx): 1-50 a CTCSS tone, 51-154 a DCS code from the table below (7.4). */
 static uint32_t chan_tone(void)
 {
-    return mode == M_CH ? (CH(ch).tone <= 50u ? CH(ch).tone : 0u)
-         : mode == M_VFO ? (rp_f && rp_f == freq && rp_tone ? rp_tone : (vrx <= 50u ? vrx : 0u)) : 0u;
+    return rx_channel() ? (CH(ch).tone <= 50u ? CH(ch).tone : 0u)
+         : (mode == M_VFO || v4_ctx()) ? (rp_f && rp_f == freq && rp_tone ? rp_tone : (vrx <= 50u ? vrx : 0u)) : 0u;
 }
 static uint32_t chan_dcs(void);
 #define NDCS 104u
@@ -1514,9 +1517,9 @@ static const uint16_t dcs_codes[NDCS] = {          /* the 104 standard DCS codes
 #define CH_RXD 16u                                 /* 9.0: ... it receives on its DCS code (else the CTCSS tone in dcs bits 9-14) */
 static uint32_t chan_dcs(void)
 {
-    if (mode == M_CH)                              /* 9.0: a channel that receives on a code */
+    if (rx_channel())                              /* 9.0: a channel that receives on a code */
         return (CH(ch).flags & (CH_XT | CH_DCS)) == CH_XT ? 0u : CH(ch).dcs & 0x1FFu;
-    if (mode == M_VFO && vrx > 50u && vrx <= 50u + NDCS && !(rp_f && rp_f == freq && rp_tone))
+    if ((mode == M_VFO || v4_ctx()) && vrx > 50u && vrx <= 50u + NDCS && !(rp_f && rp_f == freq && rp_tone))
         return dcs_codes[vrx - 51u];
     return 0;
 }
@@ -1524,21 +1527,21 @@ static uint32_t chan_dcs(void)
    for its own code when Settings > CTCSS > Ch squelch is on. */
 static uint32_t rx_tone(void)
 {
-    if (mode == M_CH) {
+    if (rx_channel()) {
         uint32_t fl = CH(ch).flags, t = (CH(ch).dcs >> 9) & 63u;
         if (fl & CH_XT)                            /* 9.0: its own receive tone (CHIRP TSQL / Cross), or none */
             return fl & CH_RXD || t > 50u ? 0u : t;
         return tsq ? chan_tone() : 0;
     }
-    return mode == M_VFO && vrx && vrx <= 50u ? vrx : 0;
+    return (mode == M_VFO || v4_ctx()) && vrx && vrx <= 50u ? vrx : 0;
 }
 static uint32_t rx_dcs(void)
 {
-    if (mode == M_CH) {
+    if (rx_channel()) {
         uint32_t fl = CH(ch).flags;
         return (fl & CH_XT ? fl & CH_RXD : tsq) ? CH(ch).dcs & 0x1FFu : 0u;
     }
-    return mode == M_VFO && vrx > 50u && vrx <= 50u + NDCS ? dcs_codes[vrx - 51u] : 0;
+    return (mode == M_VFO || v4_ctx()) && vrx > 50u && vrx <= 50u + NDCS ? dcs_codes[vrx - 51u] : 0;
 }
 /* The chip's sub-audible code registers for a DCS code, as the factory routine 0x08002358 writes them for
    transmit and for receive alike: 0x51 = CDCSS on (0xA000) with the factory's level, 0x07 = the 134.4 bit/s
@@ -1547,7 +1550,7 @@ static uint32_t rx_dcs(void)
 #define CH_RINV 64u                                /* 9.0c: ... and listens for it inverted (the polarity's second letter) */
 static uint32_t dcs_pol(uint32_t fl)               /* 1: inverted. Settings > DCS (*) turns every code over */
 {
-    return dcs_inv ^ (mode == M_CH && (CH(ch).flags & fl) ? 1u : 0u);
+    return dcs_inv ^ (rx_channel() && (CH(ch).flags & fl) ? 1u : 0u);
 }
 static void dcs_regs(uint32_t code, uint32_t inv)
 {
@@ -3586,11 +3589,11 @@ static void side_apply(void)                       /* the active side's own tuni
     if (is_open)
         squelch(0);                                /* a new channel or side starts with its own squelch state */
     ch_mp = 0;
-    if (mode == M_CH) {
+    if (rx_channel()) {
         freq = CH(ch).f;
         ch_mp = CH(ch).mp;
     } else
-        rp_match();                                /* VFO: a repeater of the list here? its shift, tone and call */
+        rp_match();                                /* VFO or 4VFO grid: a repeater of the list here? its shift, tone and call */
 }
 static void retune(void)
 {
@@ -3894,6 +3897,11 @@ static void scan_start(void)                       /* 9.1: a scan from a key or 
             bump(1);
             retune();
             draw_status();
+        } else if (was4) {                            /* leaving the grid: tune the selected channel first */
+            rev = 0;
+            side_apply();
+            rf_tune();
+            t_retuned();
         }
     } else
         scanning = 1;
@@ -3907,18 +3915,21 @@ static void scan_start(void)                       /* 9.1: a scan from a key or 
     draw_name();                                   /* 9.2: the screen says SCANNING (scan_word) until a signal */
 }
 
+static void ch_step(uint32_t up)                   /* next or previous channel; a scan follows its list */
+{
+    uint32_t tries = NCHAN;
+    do {
+        ch = up ? (ch + 1 < NCHAN ? ch + 1 : 0) : (ch ? ch - 1 : NCHAN - 1);
+        if (ch_hide(ch) == 0u && (scanning == 0u || (sc_ok[ch >> 3] & (1u << (ch & 7u)))))
+            break;                         /* a scan follows its list; otherwise over empty places */
+    } while (--tries);
+}
 static void bump(uint32_t up)
 {
     entry = nentry = 0;
-    if (mode == M_CH) {
-        uint32_t tries = NCHAN;
-        do {
-            ch = up ? (ch + 1 < NCHAN ? ch + 1 : 0) : (ch ? ch - 1 : NCHAN - 1);
-            if (ch_hide(ch) == 0u && (scanning == 0u || (sc_ok[ch >> 3] & (1u << (ch & 7u)))))
-                break;                         /* a scan follows its list; otherwise over empty places */
-        } while (--tries);
-    }
-    else if (mode == M_VFO) {
+    if (rx_channel())
+        ch_step(up);
+    else if (mode == M_VFO || v4_ctx()) {
         uint32_t s = rxm == 4u ? 10u : steps[step_i], lo = wide_rx ? 1400000u : 10000000u, top = wide_rx ? 185000000u : 60000000u;
         if (up) {
             freq = freq + s < top ? freq + s : lo;
@@ -3947,7 +3958,7 @@ static void move(uint32_t up)
     }
     bump(up);
     retune();
-    if (mode == M_CH)
+    if (rx_channel())
         draw_status();
 }
 static void bank_step(void)                         /* Studio key 84: on to the next bank, and say which */
@@ -3969,12 +3980,12 @@ static void bank_step(void)                         /* Studio key 84: on to the 
 static void set_mode(uint32_t m)
 {
     uint32_t was_fm_sleep = fm_sleep;
-    uint32_t was_grid = disp_mode == DISP_4VFO && mode == M_VFO && !in_menu && !scanning;
+    uint32_t was_grid = disp_mode == DISP_4VFO && mode != M_FM && !in_menu && !scanning;
     entry = nentry = 0;
     scanning = 0;
     rev = 0;
     w4_phase = w4_cnt = w4_hit = w4_hold = 0;
-    if (m == M_VFO && disp_mode == DISP_4VFO && !wx_alarm)
+    if (m != M_FM && disp_mode == DISP_4VFO && !wx_alarm)
         v4_enter();
     if (m == M_FM)
         t_bg_stop();                               /* FM broadcast: no background modem listener */
@@ -4204,13 +4215,13 @@ static void set_load(void)
 }
 
 /* 4VFO state (first version): own flash page 0x0801F800, 32 records of 16 half-words, append-only.
-   w[0] magic, w[1] active(0-1) watch(2) display(3-4) version(5-7: 2 now, 1 accepted), w[2..9] four 28-bit frequencies
+   w[0] magic, w[1] active(0-1) watch(2) display(3-4) version(5-7: 3 now, 1 and 2 accepted), w[2..9] four 28-bit frequencies
    (10 Hz units, 0 = empty), w[10..14] zero, w[15] checksum. The display choice is also kept as
    display + 1 in the offsets page's free word 237, used when the 4VFO page has no valid record. */
 #define V4_PAGE   0x0801F800u
 #define V4_MAGIC  0x3456u
 #define V4_DISP_WORD 237u
-#define V4_VER    2u                               /* 1: 10.4scan4 record; 2: 10.4scan5 (mode switch saved) */
+#define V4_VER    3u                               /* 1: scan4; 2: scan5; 3: scan6 (4VFO in Channels and VFO) */
 static uint32_t v4_okf(uint32_t f)
 {
     return f >= 1400000u && f < 185000000u;
@@ -4218,7 +4229,7 @@ static uint32_t v4_okf(uint32_t f)
 static uint32_t v4_valid(const uint16_t *w)
 {
     uint32_t ver = (w[1] >> 5) & 7u;
-    return rec_valid(w, V4_MAGIC) && (ver == 1u || ver == V4_VER) && ((w[1] >> 3) & 3u) <= DISP_4VFO;
+    return rec_valid(w, V4_MAGIC) && ver >= 1u && ver <= V4_VER && ((w[1] >> 3) & 3u) <= DISP_4VFO;
 }
 static void v4_pack(uint16_t *w)
 {
@@ -4236,7 +4247,6 @@ static void v4_load(void)
 {
     const uint16_t *w = rec_scan(V4_PAGE, v4_valid, &v4_slot);
     if (w) {
-        v4_old = ((w[1] >> 5) & 7u) != V4_VER ? 1u : 0u;
         disp_mode = (w[1] >> 3) & 3u;
         v4_active = w[1] & 3u;
         v4_watch = (w[1] >> 2) & 1u;
@@ -4245,7 +4255,6 @@ static void v4_load(void)
             v4_f[i] = v4_okf(f) ? f : 0u;
         }
     } else {
-        v4_old = 1u;
         disp_mode = vfo1 ? DISP_1VFO : DISP_2VFO;
         v4_watch = 1u;
         v4_active = 0u;
@@ -4358,7 +4367,7 @@ static void v4_enter(void)
 }
 static void v4_cycle(void)
 {
-    if (mode != M_VFO)
+    if (!v4_ctx())
         return;
     scanning = 0;
     entry = nentry = 0;
@@ -4375,6 +4384,24 @@ static void v4_cycle(void)
     v4_quiet = 0;
     if (!in_menu)
         home_draw();
+}
+static void v4_rehome(void)                        /* back on the active 4VFO slot after a Channels tool or scan */
+{
+    if (disp_mode != DISP_4VFO || mode != M_CH || in_menu || scanning || wx_alarm)
+        return;
+    uint32_t f = v4_f[v4_active] ? v4_f[v4_active] : 14652000u;
+    if (freq == f || (rp_f && rp_f == freq))
+        return;
+    w4_phase = w4_cnt = w4_hit = w4_hold = 0;
+    w4_next = v4_active;
+    freq = f;
+    rev = 0;
+    entry = nentry = 0;
+    sq_note = 0;
+    side_apply();
+    rf_tune();
+    t_retuned();
+    hi = lo = 0;
 }
 static void v4_cancel_look(void);
 static void v4_watch_toggle(void)
@@ -4397,31 +4424,36 @@ static void v4_watch_toggle(void)
 }
 static void v4_disp_set(uint32_t m)
 {
-    uint32_t was_mode = mode;
+    uint32_t was_mode = mode, was_disp = disp_mode;
     if (m > DISP_4VFO)
         m = DISP_2VFO;
     if (m == disp_mode)
         return;
-    if (disp_mode == DISP_4VFO && mode == M_VFO) {
+    if (disp_mode == DISP_4VFO && mode != M_FM) {  /* leaving the 4VFO grid in Channels or VFO */
         w4_phase = w4_cnt = w4_hit = w4_hold = 0;
         sq_note = 0;
     }
     disp_mode = m;
     vfo1 = m == DISP_1VFO ? 1u : 0u;
     if (m == DISP_4VFO) {
-        if (mode != M_VFO) {
-            set_mode(M_VFO);                       /* 4VFO is the VFO home screen: leave Channels or FM so it shows at once */
-        } else {
-            scanning = 0;                          /* show the grid at once if a VFO scan was running */
+        if (mode == M_FM)
+            set_mode(M_VFO);                       /* FM has its own screen: leave it so the grid shows */
+        else {
+            scanning = 0;                          /* show the grid at once if a scan was running */
             v4_enter();
             side_apply();
             rf_tune();
             t_retuned();
         }
+    } else if (was_disp == DISP_4VFO && mode == M_CH) {
+        side_apply();                              /* back from the grid: the selected channel again */
+        rf_tune();
+        t_retuned();
     }
     v4_quiet = 0;
+    hi = lo = 0;
     if (mode != was_mode)
-        set_flush();                               /* save the new VFO mode before the 4VFO record */
+        set_flush();                               /* save the new mode before the 4VFO record */
     v4_flush();
     of_put(V4_DISP_WORD, m + 1u);
 }
@@ -5088,6 +5120,7 @@ static void home_draw(void)
     in_menu = SCR_HOME;
     bt_sub = 0;
     scan_shown = 0;
+    v4_rehome();
     if (home4()) {
         draw_home4();
         return;
@@ -5129,7 +5162,7 @@ static void menu_change(uint32_t more)
     case MI_DISP: {
         uint32_t was_mode = mode;
         v4_disp_set(more ? (disp_mode < DISP_4VFO ? disp_mode + 1u : DISP_2VFO) : (disp_mode ? disp_mode - 1u : DISP_4VFO));
-        if (mode != was_mode) {                    /* 4VFO switched Channels to VFO: the Mode row changed too */
+        if (mode != was_mode) {                    /* 4VFO left FM for VFO: the Mode row changed too */
             for (uint32_t i = 0; i < MI_N; i++)
                 menu_row(i);
             menu_foot();
@@ -5256,7 +5289,7 @@ static void menu_change(uint32_t more)
         break;
     case MI_WIDE:                                  /* receive 14-660 and 840-1880 MHz in VFO */
         wide_rx ^= 1u;
-        if (!wide_rx && mode == M_VFO && (freq < 10000000u || freq >= 60000000u)) {
+        if (!wide_rx && (mode == M_VFO || v4_ctx()) && (freq < 10000000u || freq >= 60000000u)) {
             freq = 14652000u;                      /* back inside the normal range: 146.520 */
             if (v4_ctx()) {
                 v4_f[v4_active] = 14652000u;
@@ -5826,7 +5859,7 @@ static void of_draw(void)
 
 static void of_open(void)
 {
-    uint32_t r, m = mode == M_FM ? before_fm : mode;
+    uint32_t r, m = mode == M_FM ? before_fm : v4_ctx() ? M_VFO : mode;
     int32_t s;
     if (m == M_CH && ch >= OF_VFO)                 /* 8.4: past channel 200 the shift comes from the list */
         return;
@@ -8004,7 +8037,7 @@ static void bt_status(void)                        /* S;hz;name;S units;open;tx;
     put(';');                                      /* 6.0: mode;channel+1;level;squelch;scan;dual;screen */
     put(mode == M_FM ? 'F' : mode == M_CH ? 'C' : 'V');
     put(';');
-    bt_dec(mode == M_CH ? ch + 1u : mode == M_VFO ? chan_at(freq) : 0);
+    bt_dec(rx_channel() ? ch + 1u : (mode == M_VFO || v4_ctx()) ? chan_at(freq) : 0);
     put(';');
     bt_dec(mode == M_FM ? 0 : s_meter_value(rssi));
     put(';');
@@ -8798,7 +8831,7 @@ static void apps_launch(uint32_t i)
         scan_start();
         break;
     case 5:
-        v4_watch_toggle();                         /* 4VFO watch in 4VFO VFO mode, else the two-side DUAL watch */
+        v4_watch_toggle();                         /* 4VFO watch in the 4VFO grid (Channels or VFO), else the two-side DUAL watch */
         break;
     case 6:
         if (mode == M_FM)
@@ -10580,7 +10613,7 @@ static void cm_save(void)                           /* the name is typed: a new 
 }
 static void cm_key(uint32_t k)
 {
-    uint32_t d = k < 20u ? digit_of[k] : 0xFFu;
+    uint32_t d = k < 20u ? digit_of[k] : 0xFFu, go = 0;
     if (!cm_st) {
         if (k == K_BACK) {
             if (mode == M_CH && cm_bank != CH(ch).bank)
@@ -10642,6 +10675,7 @@ static void cm_key(uint32_t k)
         else if (k == K_OK && cm_hits) {
             ch = CM_HIT[cm_sel];
             mode = M_CH;
+            go = 1;
             k = K_BACK;
         }
         if (k != K_BACK) {
@@ -10676,8 +10710,12 @@ static void cm_key(uint32_t k)
     } else
         return;
     if (ch_hide(ch))                               /* the current channel was deleted */
-        bump(1);
+        ch_step(1);
     in_menu = SCR_HOME;
+    if (go && v4_ctx()) {                          /* Find > OK in the grid: active slot goes to that channel */
+        freq = CH(ch).f;
+        v4_quiet = 0;
+    }
     retune();
     home_draw();
 }
@@ -11053,6 +11091,8 @@ static void on_key(uint32_t k)
     }
     if (scanning && k != K_HASH) {                /* any other key stops a scan */
         scanning = 0;
+        if (disp_mode == DISP_4VFO && mode == M_CH)
+            v4_enter();                            /* back to the active 4VFO slot after a channel scan */
         retune();                                  /* 9.1: the full set-up on the channel it stopped on */
         if (home4())
             home_draw();
@@ -11065,8 +11105,8 @@ static void on_key(uint32_t k)
         nentry++;
         if (nentry == 1)
             ent_lead = digit_of[k];
-        want = mode == M_FM ? (ent_lead >= 8u ? 3u : 4u) : mode == M_CH ? 3u : 6u;   /* FM (8.5): 9 2 5 is 92.5, 1 0 1 5 is 101.5
-                                                                                   (a leading 0 still works); channels: 3 digits */
+        want = mode == M_FM ? (ent_lead >= 8u ? 3u : 4u) : rx_channel() ? 3u : 6u;   /* FM (8.5): 9 2 5 is 92.5, 1 0 1 5 is 101.5
+                                                                                   (a leading 0 still works); Channels (not 4VFO): 3 digits */
         if (nentry == 1)
             draw_name();
         if (nentry == want) {
@@ -11075,7 +11115,7 @@ static void on_key(uint32_t k)
             if (mode == M_FM) {
                 if (e >= 875u && e <= 1080u)
                     fm = e;
-            } else if (mode == M_CH) {
+            } else if (rx_channel()) {
                 for (uint32_t i = 0; i < NCHAN; i++)
                     if (CH(i).num == e)
                         ch = i;
@@ -11095,7 +11135,7 @@ static void on_key(uint32_t k)
         } else
             draw_freq();
     } else if (k == K_BACK) {
-        uint32_t stepped = !nentry && mode == M_VFO;
+        uint32_t stepped = !nentry && (mode == M_VFO || v4_ctx());
         if (stepped)                              /* nothing being typed: the back key changes the tuning step */
             step_i = step_i + 1u < NSTEPS ? step_i + 1 : 0;
         entry = nentry = 0;
@@ -11124,7 +11164,7 @@ static void on_key(uint32_t k)
     else if (k == K_OK)
         ;                                          /* handled above: opens the menu */
     else if (k == K_STAR) {                       /* * : next 4VFO slot in 4VFO, else the other side A or B */
-        if (disp_mode == DISP_4VFO && (v4_ctx() || (mode == M_FM && before_fm == M_VFO))) {
+        if (disp_mode == DISP_4VFO && (v4_ctx() || mode == M_FM)) {
             if (mode == M_FM)
                 set_mode(before_fm);
             v4_cycle();
@@ -11143,6 +11183,8 @@ static void on_key(uint32_t k)
     else if (k == K_HASH) {                       /* # : scan on and off */
         if (scanning) {
             scanning = 0;
+            if (disp_mode == DISP_4VFO && mode == M_CH)
+                v4_enter();                        /* back to the active 4VFO slot after a channel scan */
             retune();                              /* 9.1: the full set-up on the channel it stopped on */
             if (home4())
                 home_draw();
@@ -11724,26 +11766,22 @@ void main_c(void)
     meter_offset_db = S_METER_OFFSET_DEF;          /* 9.6: 42 dB until Settings > S-meter says otherwise */
     set_load();                                   /* then whatever was saved last time */
     v4_load();
-    if (disp_mode == DISP_4VFO && mode == M_VFO) {
+    if (disp_mode == DISP_4VFO) {
         w4_next = v4_active;
         freq = v4_f[v4_active] ? v4_f[v4_active] : 14652000u;
-    } else if (disp_mode == DISP_4VFO && mode == M_CH && v4_old) {
-        mode = M_VFO;                              /* 10.4scan4 left 4VFO saved on Channels: show the grid */
-        w4_next = v4_active;
-        freq = v4_f[v4_active] ? v4_f[v4_active] : 14652000u;
-        set_flush();                               /* save VFO mode first, so a power cut cannot lose the grid */
-        v4_flush();                               /* rewrite as version 2 so a later Channels choice sticks */
     }
     if (mode == M_CH) {
         if (ch_hide(ch))
-            bump(1);
-        freq = CH(ch).f;
-        ch_mp = CH(ch).mp;                          /* apply the memory's modulation and power before the first tune */
+            ch_step(1);
+        if (disp_mode != DISP_4VFO) {
+            freq = CH(ch).f;
+            ch_mp = CH(ch).mp;                      /* apply the memory's modulation and power before the first tune */
+        }
     }
     pal_load();
     lcd_clear();
     boot_show();                                  /* stays up until the home screen is drawn */
-    if (mode == M_VFO)
+    if (mode == M_VFO || v4_ctx())
         rp_match();
     batt_init();
     batt_read();
@@ -11874,8 +11912,11 @@ void main_c(void)
                         menu_move(0);
                 }
             } else {
-                uint32_t kb = knob_banks && mode == M_CH, was_scan = scanning;
+                uint32_t was_scan = scanning;
                 scanning = 0;
+                if (was_scan && disp_mode == DISP_4VFO && mode == M_CH)
+                    v4_enter();                    /* back to the active 4VFO slot after a channel scan */
+                uint32_t kb = knob_banks && mode == M_CH && !v4_ctx();
                 if (was_scan && home4())
                     home_draw();
                 if (kb) {
